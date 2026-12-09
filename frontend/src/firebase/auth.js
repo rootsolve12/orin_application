@@ -7,13 +7,9 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   updateProfile,
-  GoogleAuthProvider,
-  signInWithCredential,
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from './config';
-import { Capacitor } from '@capacitor/core';
-import { GoogleAuth } from '@codetrix-studio/capacitor-google-auth';
 
 /**
  * Create a new user with email & password, then
@@ -58,25 +54,7 @@ export const loginWithEmail = async (email, password) => {
  * Creates user doc on first sign-in.
  */
 export const loginWithGoogle = async () => {
-  let userCredential;
-
-  if (Capacitor.isNativePlatform()) {
-    // Initialize if needed (usually handled by capacitor, but safe to call)
-    GoogleAuth.initialize();
-    
-    // Trigger native Android Google Account bottom sheet
-    const googleUser = await GoogleAuth.signIn();
-    
-    // Create Firebase credential securely from idToken
-    const credential = GoogleAuthProvider.credential(googleUser.authentication.idToken);
-    
-    // Sign in to Firebase
-    userCredential = await signInWithCredential(auth, credential);
-  } else {
-    // Standard web popup
-    userCredential = await signInWithPopup(auth, googleProvider);
-  }
-
+  const userCredential = await signInWithPopup(auth, googleProvider);
   const user = userCredential.user;
 
   // Check if user doc already exists
