@@ -357,68 +357,6 @@ export default function Organizer() {
     setShowDiffModal(false);
   };
 
-  const handleAiReview = (sub) => {
-    setIsGeneratingAi(true);
-    setTimeout(() => {
-      const isGood = Math.random() > 0.3;
-      const simPercent = isGood ? 8 : 34;
-      setAiReviewResult({
-        summary: `Codebase utilizes React + Firebase modular structure. Git history indicates steady commits. Code patterns are consistent with modern standards.`,
-        plagiarismRisk: isGood ? 'Low (8% similarity)' : 'Medium (34% matching public repo code blocks)',
-        plagiarismDetails: {
-          similarity: simPercent,
-          sourceUrl: isGood ? 'github.com/open-source/sample-auth' : 'github.com/developer-templates/firebase-chat-app',
-          submittedCode: `// Student Submission - auth.js
-import { auth, db } from '../config';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-
-export async function loginUser(email, password) {
-  try {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    const userDoc = doc(db, 'users', cred.user.uid);
-    return { success: true, user: cred.user };
-  } catch (error) {
-    console.error("Auth Failure:", error.message);
-    return { success: false, error: error.message };
-  }
-}`,
-          matchedCode: `// Matched Source - auth-template.js
-import { auth, db } from '../config';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-
-export async function loginUser(email, password) {
-  try {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    const userDoc = doc(db, 'users', cred.user.uid);
-    return { success: true, user: cred.user };
-  } catch (err) {
-    console.error("Auth Error:", err.message);
-    return { success: false, error: err.message };
-  }
-}`
-        },
-        suggestedScores: {
-          innovation: isGood ? 8 : 5,
-          technicalDepth: isGood ? 9 : 6,
-          problemSolving: isGood ? 8 : 6,
-          feasibility: isGood ? 7 : 7,
-          impact: isGood ? 8 : 5,
-          presentation: 9
-        }
-      });
-      // Pre-fill rubric with suggested scores
-      setRubric({
-        innovation: isGood ? 8 : 5,
-        technicalDepth: isGood ? 9 : 6,
-        problemSolving: isGood ? 8 : 6,
-        feasibility: isGood ? 7 : 7,
-        impact: isGood ? 8 : 5,
-        presentation: 9
-      });
-      setIsGeneratingAi(false);
-    }, 2000);
-  };
-
   // Action: Manage Dropdown Options
   const handleDropdownAction = async (eventId, action) => {
     const targetEvent = events.find(e => e.id === eventId);
