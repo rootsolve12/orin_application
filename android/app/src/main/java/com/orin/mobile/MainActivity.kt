@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.FieldValue
 
 data class Event(val id: String, val title: String, val description: String, val status: String)
 class MainActivity : ComponentActivity() {
@@ -99,7 +99,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
     var selected by remember { mutableStateOf<Event?>(null) }
     var search by remember { mutableStateOf("") }
     DisposableEffect(uid, role) {
-        val query = if (role == "organizer") db.collection("events").whereEqualTo("organizerId", uid) else db.collection("events").whereEqualTo("status", "Published")
+        val query = if (role == "organizer") db.collection("events").whereEqualTo("organizerId", uid) else db.collection("events").whereIn("status", listOf("Published", "Active"))
         val listener = query.addSnapshotListener { snap, failure ->
             loading = false
             error = failure?.localizedMessage ?: ""
@@ -107,7 +107,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
         }
         onDispose { listener.remove() }
     }
-    Scaffold(bottomBar = { NavigationBar { listOf("Events", "Activity", "Settings").forEach { item -> NavigationBarItem(selected = tab == item, onClick = { tab = item; selected = null }, icon = { Text(item.take(1)) }, label = { Text(item) }) } } }) { padding ->
+    Scaffold(bottomBar = { NavigationBar { listOf("Events", if (role == "participant") "My journey" else "Operations", "Activity", "Settings").forEach { item -> NavigationBarItem(selected = tab == item, onClick = { tab = item; selected = null }, icon = { Text(item.take(1)) }, label = { Text(item) }) } } }) { padding ->
         Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (role == "organizer") "Organizer workspace" else "Discover opportunities", style = MaterialTheme.typography.headlineMedium)
             when (tab) {
@@ -117,6 +117,8 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                     Button(onClick = logout) { Text("Sign out") }
                 }
                 "Activity" -> ActivityList(db, uid, role)
+                "My journey" -> Journey(db, uid)
+                "Operations" -> OrganizerOperations(db, uid, events)
                 else -> {
                     val event = selected
                     if (event != null) {
@@ -168,3 +170,56 @@ fun ActivityList(db: FirebaseFirestore, uid: String, role: String) {
     if (error.isNotEmpty()) Text(error) else if (messages.isEmpty()) Text("No notifications yet.")
     LazyColumn { items(messages) { Text(it, Modifier.padding(vertical = 12.dp)) } }
 }
+
+@Composable
+fun Journey(db: FirebaseFirestore, uid: String) {
+    var ids by remember { mutableStateOf(emptyList<String>()) }
+    var certs by remember { mutableStateOf(emptyList<String>()) }
+    var error by remember { mutableStateOf("") }
+    DisposableEffect(uid) {
+        val a = db.collection("users").document(uid).addSnapshotListener { snap, err ->
+            ids = (snap?.get("registeredEvents") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            if (err != null) error = "Unable to load registrations."
+        }
+        val b = db.collection("certificates").whereEqualTo("userId", uid).addSnapshotListener { snap, err ->
+            certs = snap?.documents?.map { it.getString("eventTitle") ?: it.getString("title") ?: it.id } ?: emptyList()
+            if (err != null) error = "Unable to load credentials."
+        }
+        onDispose { a.remove(); b.remove() }
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("My registrations", style = MaterialTheme.typography.titleLarge); if (error.isNotBlank()) Text(error); if (ids.isEmpty()) Text("No registrations yet.") }
+        items(ids, key = { it }) { id ->
+            var title by remember(id) { mutableStateOf("Loading event…") }
+            DisposableEffect(id) {
+                val l = db.collection("events").document(id).addSnapshotListener { s, e -> title = if (e != null) "Event unavailable" else s?.getString("title") ?: "Event unavailable" }
+                onDispose { l.remove() }
+            }
+            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(title); RegistrationStatus(db, uid, id) } }
+        }
+        item { Text("Credentials", style = MaterialTheme.typography.titleLarge); if (certs.isEmpty()) Text("No credentials issued yet.") }
+        items(certs) { Text(it) }
+    }
+}
+@Composable
+fun OrganizerOperations(db: FirebaseFirestore, uid: String, events: List<Event>) {
+    var selected by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Text("Event communications", style = MaterialTheme.typography.titleLarge)
+    LazyColumn(Modifier.weightForList(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(events, key = { it.id }) { e -> FilterChip(selected = selected == e.id, onClick = { selected = e.id }, label = { Text(e.title) }) }
+    }
+    OutlinedTextField(message, { message = it }, label = { Text("Announcement") }, modifier = Modifier.fillMaxWidth())
+    Button(enabled = !busy && events.any { it.id == selected } && message.trim().length in 1..2000, onClick = {
+        busy = true
+        db.collection("events").document(selected).collection("announcements").add(mapOf("organizerId" to uid, "message" to message.trim(), "pinned" to false, "createdAt" to FieldValue.serverTimestamp())).addOnCompleteListener {
+            busy = false
+            result = if (it.isSuccessful) "Announcement published." else "Announcement failed."
+            if (it.isSuccessful) message = ""
+        }
+    }) { Text("Publish announcement") }
+    if (result.isNotEmpty()) Text(result)
+}
+private fun Modifier.weightForList(): Modifier = this.heightIn(max = 180.dp)
