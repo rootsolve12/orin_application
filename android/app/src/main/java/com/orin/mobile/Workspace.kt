@@ -43,12 +43,19 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                 else -> {
                     val event = events.find { it.id == selected?.id } ?: selected
                     if (event != null) {
-                        TextButton(onClick = { selected = null }) { Text("Back to events") }
-                        Text(event.title, style = MaterialTheme.typography.headlineSmall)
-                        Text(event.description, modifier = Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
-                        Text(event.status)
-                        if (role == "participant") { RegistrationStatus(db, uid, event.id); RegistrationForm(db, uid, event.id) }
-                        else Text("Approval and evaluation decisions are managed on ORIN Web.")
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextButton(onClick = { selected = null }) { Text("Back to events") }
+                            Text(event.title, style = MaterialTheme.typography.headlineSmall)
+                            Text(event.description)
+                            Text(event.status)
+                            if (role == "participant") {
+                                RegistrationStatus(db, uid, event.id)
+                                RegistrationForm(db, uid, event.id)
+                                if (event.phase == "Submission") ProjectScreen(db, uid, event.id)
+                            } else {
+                                Text("Approval and evaluation decisions are managed on ORIN Web.")
+                            }
+                        }
                     } else {
                         OutlinedTextField(search, { search = it }, label = { Text("Search events") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                         if (state.loading) CircularProgressIndicator()

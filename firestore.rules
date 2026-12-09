@@ -50,9 +50,12 @@ service cloud.firestore {
         || (exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid))));
       allow create: if isOrganizer()
         && request.resource.data.organizerId == request.auth.uid
-        && request.resource.data.registeredCount == 0;
+        && request.resource.data.registeredCount == 0
+        && request.resource.data.status in ['Draft', 'Active', 'Published']
+        && !request.resource.data.keys().hasAny(['resultsPublishedAt']);
       allow update: if isOrganizer() && resource.data.organizerId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt'])
+        && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed');
       allow delete: if isOrganizer() && resource.data.organizerId == request.auth.uid;
       
       // Registrations Subcollection
@@ -77,10 +80,16 @@ service cloud.firestore {
         allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
       }
 
-      // Submissions Subcollection
       match /submissions/{userId} {
-        allow read: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
-        allow write: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
+        allow read: if isOwner(userId) || ownsEvent(eventId);
+
+        match /evaluations/{evaluationId} {
+          allow read: if ownsEvent(eventId);
+        }
+      }
+
+      match /results/{userId} {
+        allow read: if isOwner(userId) || ownsEvent(eventId);
       }
     }
 

@@ -1,6 +1,6 @@
 const express = require('express');
 const { FieldValue } = require('firebase-admin/firestore');
-const requireWebOrganizer = require('../middleware/webOrganizer');
+const { requireWebOrganizer } = require('../middleware/webSession');
 
 const router = express.Router();
 const transitions = {

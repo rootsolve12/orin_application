@@ -33,11 +33,18 @@ jobs:
           cache-dependency-path: |
             frontend/package-lock.json
             selenium-testing/package-lock.json
-      - uses: browser-actions/setup-chrome@v1
-        id: chrome
-        with:
-          chrome-version: stable
-          install-chromedriver: true
+      - name: Install matching Chrome and ChromeDriver
+        env:
+          CHROME_FOR_TESTING_VERSION: 160.0.8195.19
+        run: |
+          browser_dir="$RUNNER_TEMP/orin-browser"
+          mkdir -p "$browser_dir"
+          for package in chrome chromedriver; do
+            curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_FOR_TESTING_VERSION/linux64/$package-linux64.zip" -o "$browser_dir/$package.zip"
+            unzip -q "$browser_dir/$package.zip" -d "$browser_dir"
+          done
+          echo "CHROME_BIN=$browser_dir/chrome-linux64/chrome" >> "$GITHUB_ENV"
+          echo "CHROMEDRIVER_BIN=$browser_dir/chromedriver-linux64/chromedriver" >> "$GITHUB_ENV"
       - run: npm ci && npm run lint && npm run build
         working-directory: frontend
         env:
@@ -54,8 +61,6 @@ jobs:
           APP_URL: http://127.0.0.1:5173
           BROWSER: chrome
           HEADLESS: 'true'
-          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
-          CHROMEDRIVER_BIN: ${{ steps.chrome.outputs.chromedriver-path }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -84,7 +89,7 @@ jobs:
           ORIN_FIREBASE_INTEGRATION: 'true'
         run: |
           mkdir -p backend/reports
-          npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore 'cd backend && npm test -- --test-reporter=tap' 2>&1 | tee backend/reports/firebase.tap
+          npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd backend && npm test -- --test-reporter=tap' 2>&1 | tee backend/reports/firebase.tap
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -115,7 +120,7 @@ jobs:
           name: orin-emulator-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - run: npm ci && npx appium driver install --source=npm appium-uiautomator2-driver@2.34.2
+      - run: npm ci && npx appium driver list --installed
         working-directory: appium-testing
       - name: Run Appium on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -124,7 +129,7 @@ jobs:
           arch: x86_64
           script: |
             gradle -p android :app:connectedDebugAndroidTest -PorinUseEmulators=true
-            npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore 'cd appium-testing && bash run-emulator-tests.sh'
+            npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd appium-testing && bash run-emulator-tests.sh'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

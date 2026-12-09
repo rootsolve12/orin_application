@@ -7,7 +7,10 @@ import {
   getEventRegistrations, 
   updateRegistrationStatus, 
   getEventSubmissions, 
-  evaluateSubmission, 
+  evaluateSubmission,
+  assignProjectEvaluator,
+  publishEventResults,
+  downloadSubmissionFile,
   advanceEventRound, 
   createEvent, 
   updateEvent, 
@@ -288,17 +291,25 @@ export default function Organizer() {
     }
   };
 
+  const handleAssignEvaluator = async () => {
+    if (!evaluationSubmission) return;
+    const email = window.prompt('Email address of the verified evaluator')?.trim();
+    if (!email) return;
+    try {
+      await assignProjectEvaluator(selectedEventId, evaluationSubmission.userId, email);
+      alert('Evaluator assigned. The project is in their evaluation queue.');
+    } catch (error) {
+      alert(error.message);
+    }
+  };
+
   // Action: Submit Rubric Evaluation
   const handleSaveEvaluation = async (isShortlisted) => {
     if (!evaluationSubmission) return;
-    const totalScore = Object.values(rubric).reduce((sum, val) => sum + Number(val), 0);
-    
     const evalData = {
       rubricScores: rubric,
-      totalScore,
       feedback: writtenFeedback,
-      isShortlisted,
-      evaluatedAt: new Date().toISOString()
+      isShortlisted
     };
 
     try {
@@ -410,7 +421,7 @@ export default function Organizer() {
   const handlePublishResults = async (eventId) => {
     if (window.confirm("Are you ready to publish final results and complete this event?")) {
       try {
-        await updateEvent(eventId, { status: 'Completed', currentRoundIndex: 8 }); // Results/Certification stage
+        await publishEventResults(eventId);
         alert("Results published successfully! The event is marked as Completed.");
         setRefreshKey(k => k + 1);
       } catch (err) {
@@ -1279,6 +1290,7 @@ export default function Organizer() {
                     Evaluate: {evaluationSubmission.autoFilledProfile?.name || evaluationSubmission.userId}
                   </h4>
                   <p style={{ fontSize: '12px', color: 'var(--text-light)', marginBottom: '16px' }}>Input rubric scores out of 10 points per criteria.</p>
+                  <button type="button" onClick={handleAssignEvaluator}>Assign evaluator</button>
 
                   {/* Submission Links & Artifacts */}
                   <div style={{ background: 'var(--surface)', padding: '12px', borderRadius: '8px', marginBottom: '20px', border: '1px solid var(--border-light)' }}>
@@ -1291,7 +1303,7 @@ export default function Organizer() {
                       ))}
                       {evaluationSubmission.files?.map((f, i) => (
                         <div key={i} style={{ fontSize: '13px' }}>
-                          <strong>File:</strong> <a href={f.url} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>{f.name}</a>
+                          <strong>File:</strong> <button type="button" onClick={() => downloadSubmissionFile(f).catch(() => alert('File unavailable.'))}>{f.name}</button>
                         </div>
                       ))}
                     </div>

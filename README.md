@@ -14,9 +14,9 @@ Use Node 22.12 or newer, Java 21 for Firebase emulators, and Android SDK 35 plus
 ## Validation
 
 - Web static checks and build: `cd frontend && npm run lint && npm run build`.
-- Firebase API, rules, and transactions: from the repository root run `ORIN_FIREBASE_INTEGRATION=true npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore 'cd backend && npm test'`.
+- Firebase API, rules, and transactions: from the repository root run `ORIN_FIREBASE_INTEGRATION=true npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd backend && npm test'`.
 - Selenium: run the frontend, then `cd selenium-testing && APP_URL=http://127.0.0.1:5173 HEADLESS=true npm run test:ci`.
-- Android QA: build with `-PorinUseEmulators=true`, start an Android emulator, and run `npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore 'cd appium-testing && bash run-emulator-tests.sh'` from the repository root. The CI emulator APK connects only to the isolated emulator setup. For native register and team flows, also start the Node API with the Firebase emulator environment variables and GCLOUD_PROJECT=demo-orin.
+- Android QA: build with `-PorinUseEmulators=true`, start an Android emulator, and run `npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd appium-testing && bash run-emulator-tests.sh'` from the repository root. The CI emulator APK connects only to the isolated emulator setup. For native register and team flows, also start the Node API with the Firebase emulator environment variables and GCLOUD_PROJECT=demo-orin.
 - Performance smoke: start the Node API and run `k6 run --summary-export=k6-summary.json load-testing/master-load.js`. This exercises HTTP health and latency, not registration throughput.
 
 See [architecture, configuration and feature status](docs/production-foundation.md) and [competitor comparison](docs/competitor-benchmark.md). Branch validation and downloadable CI artifacts are associated with [PR #2](https://github.com/rootsolve12/orin_application/pull/2).

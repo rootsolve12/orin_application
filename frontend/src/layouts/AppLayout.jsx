@@ -85,6 +85,7 @@ export default function AppLayout({ children }) {
   ];
 
   const secondaryItems = [
+    { path: '/evaluator', icon: <Award size={20} />, label: 'Evaluations' },
     ...(!isOrganizer ? [{ path: '/organizer/apply', icon: <Briefcase size={20} />, label: 'Organizer access' }] : []),
     { path: '/settings', icon: <Shield size={20} />, label: 'Settings' },
     { path: '/support', icon: <HelpCircle size={20} />, label: 'Help Center' },

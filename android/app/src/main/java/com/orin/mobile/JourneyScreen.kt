@@ -51,11 +51,24 @@ fun Journey(db: FirebaseFirestore, uid: String) {
         item { Text("My registrations", style = MaterialTheme.typography.titleLarge); if (error.isNotBlank()) Text(error); if (ids.isEmpty()) Text("No registrations yet.") }
         items(ids, key = { it }) { id ->
             var title by remember(id) { mutableStateOf("Loading event…") }
+            var result by remember(id) { mutableStateOf("") }
             DisposableEffect(id) {
-                val l = db.collection("events").document(id).addSnapshotListener { s, e -> title = if (e != null) "Event unavailable" else s?.getString("title") ?: "Event unavailable" }
-                onDispose { l.remove() }
+                val event = db.collection("events").document(id)
+                val titleSubscription = event.addSnapshotListener { snapshot, error ->
+                    title = if (error != null) "Event unavailable" else snapshot?.getString("title") ?: "Event unavailable"
+                }
+                val resultSubscription = event.collection("results").document(uid).addSnapshotListener { snapshot, _ ->
+                    result = if (snapshot?.exists() == true) "Rank ${snapshot.getLong("rank")} · Score ${snapshot.getLong("score")}/60" else ""
+                }
+                onDispose { titleSubscription.remove(); resultSubscription.remove() }
             }
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(title); RegistrationStatus(db, uid, id) } }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(title)
+                    RegistrationStatus(db, uid, id)
+                    if (result.isNotBlank()) Text(result)
+                }
+            }
         }
         item { Text("Credentials", style = MaterialTheme.typography.titleLarge); if (certs.isEmpty()) Text("No credentials issued yet.") }
         items(certs, key = { "credential-${it.id}" }) { certificate ->

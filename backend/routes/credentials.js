@@ -4,7 +4,7 @@ const { getApps, initializeApp } = require('firebase-admin/app');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
-const requireWebOrganizer = require('../middleware/webOrganizer');
+const { requireWebOrganizer } = require('../middleware/webSession');
 
 const router = express.Router();
 const documentId = /^[\w-]{1,128}$/;

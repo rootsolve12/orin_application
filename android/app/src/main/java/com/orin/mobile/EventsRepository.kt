@@ -5,7 +5,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
-data class Event(val id: String, val title: String, val description: String, val status: String)
+data class Event(val id: String, val title: String, val description: String, val status: String, val phase: String = "")
 
 class EventsRepository(private val db: FirebaseFirestore) {
     fun observeEvents(uid: String, isOrganizer: Boolean): Flow<List<Event>> = callbackFlow {
@@ -22,6 +22,8 @@ class EventsRepository(private val db: FirebaseFirestore) {
                         title = doc.getString("title") ?: "Untitled event",
                         description = doc.getString("description").orEmpty(),
                         status = doc.getString("status").orEmpty(),
+                        phase = (doc.get("rounds") as? List<*>)
+                            ?.getOrNull((doc.getLong("currentRoundIndex") ?: 0L).toInt()) as? String ?: "",
                     )
                 })
             }

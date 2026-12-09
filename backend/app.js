@@ -33,24 +33,26 @@ app.use(express.json({ limit: '64kb' }));
 app.use(requestLogger);
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 1000, standardHeaders: true, legacyHeaders: false }));
 
-const writeLimiter = rateLimit({
+const createWriteLimiter = () => rateLimit({
   windowMs: 60 * 1000,
   limit: 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Too many requests. Please try again in a minute.' },
 });
+const credentialWrites = createWriteLimiter();
 const privateRoute = (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 };
 
-app.use('/api/firebase-registrations', privateRoute, writeLimiter, require('./routes/firebaseRegistrations'));
-app.use('/api/registration-review', privateRoute, writeLimiter, require('./routes/registrationReview'));
-app.use('/api/teams', privateRoute, writeLimiter, require('./routes/teams'));
+app.use('/api/firebase-registrations', privateRoute, createWriteLimiter(), require('./routes/firebaseRegistrations'));
+app.use('/api/registration-review', privateRoute, createWriteLimiter(), require('./routes/registrationReview'));
+app.use('/api/projects', privateRoute, createWriteLimiter(), require('./routes/projects'));
+app.use('/api/teams', privateRoute, createWriteLimiter(), require('./routes/teams'));
 app.use('/api/public-events', require('./routes/publicEvents'));
 app.use('/api/credentials', (req, res, next) => {
-  if (req.method === 'POST') return writeLimiter(req, res, next);
+  if (req.method === 'POST') return credentialWrites(req, res, next);
   return next();
 }, require('./routes/credentials'));
 

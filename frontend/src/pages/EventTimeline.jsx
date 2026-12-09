@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Check, AlertCircle, Award, Lock, QrCode, Zap, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getEvent, getEventRegistration, getUserCertificateForEvent } from '../firebase/firestore';
+import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventResult } from '../firebase/firestore';
 import SubmissionManager from '../components/SubmissionManager';
 
 export default function EventTimeline() {
@@ -17,6 +17,7 @@ export default function EventTimeline() {
   const [event, setEvent] = useState(null);
   const [registration, setRegistration] = useState(null);
   const [certificate, setCertificate] = useState(null);
+  const [result, setResult] = useState(null);
   
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -42,6 +43,7 @@ export default function EventTimeline() {
 
         const certData = await getUserCertificateForEvent(eventId, currentUser.uid);
         setCertificate(certData);
+        setResult(eventData?.resultsPublishedAt ? await getEventResult(eventId, currentUser.uid) : null);
 
       } catch (err) {
         console.error("Error loading timeline data:", err);
@@ -293,6 +295,13 @@ export default function EventTimeline() {
             <section style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 20, padding: 24 }}>
               <h3>Assessment</h3>
               <p>In-app assessments are unavailable. Check event announcements for instructions from the organizer.</p>
+            </section>
+          )}
+
+          {result && (
+            <section style={{ border: '1px solid var(--border-light)', padding: 24, borderRadius: 20 }}>
+              <h3>Your result</h3>
+              <p>Rank {result.rank} · Score {result.score}/60</p>
             </section>
           )}
 

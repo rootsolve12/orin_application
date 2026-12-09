@@ -19,7 +19,7 @@ import {
   arrayUnion,
   arrayRemove,
 } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
 import { getToken } from 'firebase/app-check';
 import { appCheck, auth, db, storage } from './config';
 
@@ -101,11 +101,9 @@ export const createEvent = async (organizerId, eventData) => {
     ...eventData,
     organizerId,
     currentRoundIndex: 0,
-    rounds: [
-      'Registration', 'Screening', 'Assessment',
-      'Submission', 'Review', 'Shortlisting',
-      'Final', 'Results', 'Certification',
-    ],
+    rounds: eventData.submissionType === 'None'
+      ? ['Registration', 'Results', 'Certification']
+      : ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification'],
     registeredCount: 0,
     status: eventData.status || 'Active',
     createdAt: serverTimestamp(),
@@ -243,39 +241,35 @@ export const updateRegistrationStatus = (eventId, userId, status) =>
 // SUBMISSIONS
 // ─────────────────────────────────────────────
 
-/** Submit a project (link-based) */
-export const submitProject = async (eventId, userId, submissionData) => {
-  const subRef = doc(db, 'events', eventId, 'submissions', userId);
-  await setDoc(subRef, {
-    userId,
-    eventId,
-    ...submissionData,
-    status: 'Submitted',
-    submittedAt: serverTimestamp(),
-    versions: [{ ...submissionData, timestamp: new Date().toISOString() }],
+/** Save a draft or final submission through the trusted API. */
+export const submitProject = (eventId, submissionData) =>
+  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}`, submissionData);
+
+/** Upload project content without creating a public download link. */
+export const uploadSubmissionFile = (eventId, userId, file, onProgress) => {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-150);
+  const path = `submissions/${eventId}/${userId}/${crypto.randomUUID()}_${safeName}`;
+  const task = uploadBytesResumable(ref(storage, path), file);
+  return new Promise((resolve, reject) => {
+    task.on('state_changed', snapshot => {
+      onProgress?.((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
+    }, reject, () => resolve(path));
   });
 };
 
-/** Upload a file to Firebase Storage and return download URL */
-export const uploadSubmissionFile = async (eventId, userId, file, onProgress) => {
-  const path = `submissions/${eventId}/${userId}/${Date.now()}_${file.name}`;
-  const fileRef = ref(storage, path);
-  const uploadTask = uploadBytesResumable(fileRef, file);
-
-  return new Promise((resolve, reject) => {
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        if (onProgress) onProgress(progress);
-      },
-      reject,
-      async () => {
-        const url = await getDownloadURL(uploadTask.snapshot.ref);
-        resolve(url);
-      }
-    );
-  });
+export const downloadSubmissionFile = async file => {
+  if (!file.path) {
+    if (typeof file.url !== 'string' || !file.url.startsWith('https://')) throw new Error('File unavailable.');
+    window.open(file.url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const blob = await getBlob(ref(storage, file.path), 50 * 1024 * 1024);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
 
 /** Get all submissions for an event (organizer/judge view) */
@@ -284,13 +278,20 @@ export const getEventSubmissions = async (eventId) => {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
 
-/** Save evaluation/rubric score */
-export const evaluateSubmission = async (eventId, userId, evaluation) => {
-  await updateDoc(doc(db, 'events', eventId, 'submissions', userId), {
-    ...evaluation,
-    status: evaluation.isShortlisted ? 'Shortlisted' : 'Evaluated',
-    evaluatedAt: serverTimestamp(),
-  });
+/** Save a verified organizer's evaluation. */
+export const evaluateSubmission = (eventId, userId, evaluation) =>
+  postOrinAction(
+    `/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/evaluate`,
+    evaluation,
+    true,
+  );
+
+export const publishEventResults = eventId =>
+  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/publish-results`, {}, true);
+
+export const getEventResult = async (eventId, uid) => {
+  const snapshot = await getDoc(doc(db, 'events', eventId, 'results', uid));
+  return snapshot.exists() ? snapshot.data() : null;
 };
 
 // ─────────────────────────────────────────────
@@ -723,3 +724,18 @@ export const getUserSavedEvents = async (userId) => {
 };
 
 
+
+export const assignProjectEvaluator = (eventId, userId, email) =>
+  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/assign`, { email }, true);
+
+export const getEvaluationQueue = async () => {
+  const response = await postOrinAction('/api/projects/evaluator/queue', {}, true);
+  return (await response.json()).assignments;
+};
+
+export const submitAssignedEvaluation = (eventId, submissionUid, evaluation) =>
+  postOrinAction(
+    `/api/projects/evaluator/${encodeURIComponent(eventId)}/${encodeURIComponent(submissionUid)}`,
+    evaluation,
+    true,
+  );

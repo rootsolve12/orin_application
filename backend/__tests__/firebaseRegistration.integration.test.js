@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
-const { describe, it, before } = require('node:test');
+const { describe, it, before, mock } = require('node:test');
 const request = require('supertest');
 const { randomUUID } = require('node:crypto');
-const { initializeApp } = require('firebase-admin/app');
+const { getApp, initializeApp } = require('firebase-admin/app');
+const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const app = require('../app');
@@ -21,18 +22,19 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
   let draft;
   let expired;
 
-  async function account() {
+  async function account(role) {
     const tag = randomUUID();
     const email = `${tag}@example.test`;
     const password = `Test-${tag}`;
     const user = await auth.createUser({ email, password, emailVerified: true });
+    if (role) await auth.setCustomUserClaims(user.uid, { role });
     await db.collection('users').doc(user.uid).set({ institution: 'Test Institute' });
     const response = await fetch(
       `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) },
     );
     if (!response.ok) throw new Error(`Auth emulator sign-in failed with ${response.status}`);
-    return { uid: user.uid, token: (await response.json()).idToken };
+    return { uid: user.uid, email, token: (await response.json()).idToken };
   }
 
   before(async () => {
@@ -43,7 +45,7 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     const firebaseApp = initializeApp({ projectId });
     db = getFirestore(firebaseApp);
     auth = getAuth(firebaseApp);
-    [first, second, owner] = await Promise.all([account(), account(), account()]);
+    [first, second, owner] = await Promise.all([account(), account(), account('organizer')]);
     [visible, draft, expired] = ['visible', 'draft', 'expired'].map(name => db.collection('events').doc(`${name}-${randomUUID()}`));
     await Promise.all([
       visible.set({ title: 'Research showcase', organizerId: owner.uid, status: 'Published', maxCapacity: 1, registeredCount: 0, registrationDeadline: Timestamp.fromMillis(Date.now() + 60_000) }),
@@ -95,6 +97,72 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.deepEqual(saved.docs.map(doc => doc.id), [winner.uid]);
     assert.deepEqual(profile.get('registeredEvents'), [visible.id]);
     assert.equal(event.get('registeredCount'), 1);
+  });
+
+  it('versions drafts and rejects changes after a final submission', async () => {
+    const event = await db.collection('events').add({
+      title: 'Project showcase', status: 'Published', organizerId: owner.uid,
+      endDate: Timestamp.fromMillis(Date.now() + 60_000),
+      rounds: ['Registration', 'Submission'], currentRoundIndex: 1,
+    });
+    await event.collection('registrations').doc(first.uid).create({ status: 'Approved' });
+    const submit = (student, payload) => request(app).post(`/api/projects/${event.id}`)
+      .set('Authorization', `Bearer ${student.token}`).send(payload);
+    const project = { links: [{ type: 'Demo', url: 'https://projects.example/demo' }], files: [], isFinalLock: false };
+    await submit(second, project).expect(403);
+    await submit(first, { ...project, links: [{ type: 'Demo', url: 'javascript:alert(1)' }] }).expect(400);
+    await submit(first, project).expect(200);
+    await submit(first, { ...project, isFinalLock: true }).expect(200);
+    await submit(first, project).expect(409);
+    const stored = await event.collection('submissions').doc(first.uid).get();
+    assert.equal(stored.get('status'), 'Submitted');
+    assert.equal(stored.get('versions').length, 2);
+    assert.equal(stored.get('isFinalLock'), true);
+  });
+
+  it('enforces web assignment scope and records evaluated results and credentials', async () => {
+    const event = await db.collection('events').add({
+      title: 'Design review', status: 'Published', organizerId: owner.uid,
+      rounds: ['Registration', 'Submission', 'Review', 'Results', 'Certification'], currentRoundIndex: 2,
+    });
+    const entry = event.collection('registrations').doc(first.uid);
+    await entry.create({ status: 'Pending', userId: first.uid });
+    await event.collection('submissions').doc(first.uid).create({
+      isFinalLock: true, links: [{ type: 'Demo', url: 'https://projects.example/design' }], userId: first.uid,
+    });
+    const oldAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    // The emulator issues the user tokens. Stub only external App Check verification.
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const post = (path, user, body, appId = 'test-web-app') => request(app).post(path)
+      .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', appId).send(body);
+    try {
+      await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { status: 'Approved' }, 'android-app').expect(403);
+      await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { status: 'Approved' }).expect(204);
+      await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { action: 'check-in' }).expect(204);
+      await post(`/api/projects/${event.id}/${first.uid}/assign`, owner, { email: second.email }).expect(204);
+      const queue = await post('/api/projects/evaluator/queue', second, {}).expect(200);
+      assert.equal(queue.body.assignments[0].eventId, event.id);
+      const evaluation = {
+        rubricScores: { innovation: 10, technicalDepth: 9, problemSolving: 8, feasibility: 7, impact: 6, presentation: 5 },
+        feedback: 'Clear documentation and a working demo.', isShortlisted: false,
+      };
+      await post(`/api/projects/evaluator/${event.id}/${first.uid}`, first, evaluation).expect(404);
+      await post(`/api/projects/evaluator/${event.id}/${first.uid}`, second, evaluation).expect(204);
+      await post(`/api/projects/${event.id}/publish-results`, owner, {}).expect(204);
+      const result = await event.collection('results').doc(first.uid).get();
+      assert.equal(result.get('rank'), 1);
+      assert.equal(result.get('score'), 45);
+      await db.collection('users').doc(first.uid).update({ displayName: 'Alex Example' });
+      const issued = await post(`/api/credentials/${event.id}/${first.uid}/issue`, owner, {}).expect(200);
+      const again = await post(`/api/credentials/${event.id}/${first.uid}/issue`, owner, {}).expect(200);
+      assert.equal(again.body.certId, issued.body.certId);
+      await request(app).get(`/api/credentials/${issued.body.certId}`).expect(200);
+    } finally {
+      attestation.mock.restore();
+      if (oldAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = oldAppId;
+    }
   });
 
   it('keeps team membership and invite changes transactional', async () => {

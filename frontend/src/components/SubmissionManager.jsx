@@ -3,7 +3,7 @@ import { UploadCloud, Lock, CheckCircle, FileText, Trash2, Loader2, History, Plu
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
-import { submitProject, uploadSubmissionFile } from '../firebase/firestore';
+import { submitProject, uploadSubmissionFile, downloadSubmissionFile } from '../firebase/firestore';
 
 export default function SubmissionManager({ eventId, onComplete }) {
   const { currentUser } = useAuth();
@@ -61,13 +61,13 @@ export default function SubmissionManager({ eventId, onComplete }) {
 
     setUploadProgress(0);
     try {
-      const downloadUrl = await uploadSubmissionFile(eventId, currentUser.uid, selectedFile, (progress) => {
+      const path = await uploadSubmissionFile(eventId, currentUser.uid, selectedFile, (progress) => {
         setUploadProgress(Math.round(progress));
       });
       
       const newFileObj = {
         name: selectedFile.name,
-        url: downloadUrl,
+        path,
         size: (selectedFile.size / (1024 * 1024)).toFixed(2) + " MB",
         uploadedAt: new Date().toISOString()
       };
@@ -100,7 +100,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
         isFinalLock
       };
 
-      await submitProject(eventId, currentUser.uid, payload);
+      await submitProject(eventId, payload);
       
       if (isFinalLock) {
         setIsLocked(true);
@@ -263,7 +263,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
             </button>
           </div>
           <p style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '8px', textAlign: 'center' }}>
-            Warning: Locking prevents future updates. Submissions undergo automatic plagiarism screening.
+            A final submission cannot be edited.
           </p>
         </>
       )}
@@ -295,7 +295,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
                     <div style={{ marginBottom: '6px' }}>
                       <strong>Files:</strong>
                       {ver.files.map((f, i) => (
-                        <div key={i}><a href={f.url} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>{f.name}</a></div>
+                        <div key={i}><button type="button" onClick={() => downloadSubmissionFile(f).catch(() => alert('File unavailable.'))}>{f.name}</button></div>
                       ))}
                     </div>
                   )}
