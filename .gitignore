@@ -55,3 +55,15 @@ app.*.map.json
 
 # Test Reports
 selenium-testing/reports/
+
+# Generated validation and native build output
+**/reports/
+**/coverage/
+**/.gradle/
+frontend/android/**/build/
+frontend/android/local.properties
+*.apk
+*.aab
+*.tsbuildinfo
+**/.vite/
+**/audit-results.txt
