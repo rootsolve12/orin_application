@@ -351,7 +351,12 @@ export default function Organizer() {
     }
   };
 
-  // Action: Simulated AI Review Assistant
+  // Automated review requires a verified analysis service.
+  const handleAiReview = () => {
+    setAiReviewResult(null);
+    setShowDiffModal(false);
+  };
+
   const handleAiReview = (sub) => {
     setIsGeneratingAi(true);
     setTimeout(() => {
@@ -1377,10 +1382,10 @@ export async function loginUser(email, password) {
                   {/* AI Assistant */}
                   <button 
                     onClick={() => handleAiReview(evaluationSubmission)}
-                    disabled={isGeneratingAi}
+                    disabled={true}
                     style={{ width: '100%', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'rgba(123, 97, 255, 0.1)', color: 'var(--primary)', border: '1px solid var(--primary)', padding: '10px', borderRadius: '8px', fontWeight: '800', cursor: 'pointer' }}
                   >
-                    <Bot size={18} /> {isGeneratingAi ? 'AI Code Review in Progress...' : 'Run AI Evaluation Assistant'}
+                    <Bot size={18} /> {isGeneratingAi ? 'AI Code Review in Progress...' : 'Automated review unavailable — use manual rubric'}
                   </button>
 
                   {aiReviewResult && (
