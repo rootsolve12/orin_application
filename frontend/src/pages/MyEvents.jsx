@@ -37,54 +37,6 @@ export default function MyEvents() {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  // Fallback Mock Registrations if Firestore is fully empty
-  const MOCK_REGISTRATIONS = [
-    {
-      id: 'mock1',
-      title: 'Web3 Security Workshop',
-      date: new Date(Date.now() + 5 * 86400000).toISOString(),
-      endDate: new Date(Date.now() + 7 * 86400000).toISOString(),
-      registrationDeadline: new Date(Date.now() + 1 * 86400000).toISOString(),
-      status: 'Active',
-      registrationStatus: 'Approved',
-      location: 'Virtual Zoom Room',
-      startTime: '10:00',
-      endTime: '12:00',
-      mode: 'Online',
-      currentRoundIndex: 1,
-      rounds: ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification']
-    },
-    {
-      id: 'mock2',
-      title: 'Solidity Advanced Assessment',
-      date: new Date(Date.now() + 12 * 86400000).toISOString(),
-      endDate: new Date(Date.now() + 12 * 86400000).toISOString(),
-      registrationDeadline: new Date(Date.now() + 8 * 86400000).toISOString(),
-      status: 'Active',
-      registrationStatus: 'Approved',
-      location: 'Assessment Portal',
-      startTime: '14:00',
-      endTime: '16:00',
-      mode: 'Online',
-      currentRoundIndex: 2,
-      rounds: ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification']
-    },
-    {
-      id: 'mock3',
-      title: 'Orin Community Hackathon',
-      date: new Date(Date.now() + 20 * 86400000).toISOString(),
-      endDate: new Date(Date.now() + 23 * 86400000).toISOString(),
-      registrationDeadline: new Date(Date.now() + 15 * 86400000).toISOString(),
-      status: 'Active',
-      registrationStatus: 'Approved',
-      location: 'Main Auditorium & GitHub',
-      startTime: '09:00',
-      endTime: '18:00',
-      mode: 'Hybrid',
-      currentRoundIndex: 0,
-      rounds: ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification']
-    }
-  ];
 
   // Helper to parse any date format into local YYYY-MM-DD string safely
   const parseToLocalDateString = (dateInput) => {
@@ -159,7 +111,7 @@ export default function MyEvents() {
     fetchRegs();
   }, [currentUser]);
 
-  const activeEvents = registrations.length > 0 ? registrations : MOCK_REGISTRATIONS;
+  const activeEvents = registrations;
 
   // Dynamic Academic Activities Generator (color-coded)
   const getActivities = (events) => {
