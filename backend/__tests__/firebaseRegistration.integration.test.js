@@ -70,6 +70,18 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     await register(visible, first).send({ ...details, consent: false }).expect(400);
   });
 
+  it('rejects campus registration based only on self-entered affiliation', async () => {
+    const campusEvent = db.collection('events').doc(`campus-${randomUUID()}`);
+    await campusEvent.create({
+      title: 'Campus research day', status: 'Published', organizerId: owner.uid,
+      eligibility: 'In-Campus (Restricted to Hosting College)', hostingCollege: 'Test Institute',
+      registrationDeadline: Timestamp.fromMillis(Date.now() + 60_000), registeredCount: 0,
+    });
+    await register(campusEvent, first).send(details).expect(403);
+    const previews = await request(app).get('/api/public-events').expect(200);
+    assert.ok(!previews.body.events.some(event => event.id === campusEvent.id));
+  });
+
   it('reserves one slot across competing requests and handles retries idempotently', async () => {
     const results = await Promise.all([first, second].map(student => register(visible, student).send(details)));
     assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
@@ -83,6 +95,25 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.deepEqual(saved.docs.map(doc => doc.id), [winner.uid]);
     assert.deepEqual(profile.get('registeredEvents'), [visible.id]);
     assert.equal(event.get('registeredCount'), 1);
+  });
+
+  it('keeps team membership and invite changes transactional', async () => {
+    const action = (path, user, body = {}) => request(app).post(`/api/teams/${path}`)
+      .set('Authorization', `Bearer ${user.token}`).send(body);
+    const created = await action('create', first, { name: 'Research team' }).expect(201);
+    assert.match(created.body.inviteCode, /^[0-9A-F]{24}$/);
+    const teamId = created.body.id;
+    await action('join', second, { code: created.body.inviteCode }).expect(200, { id: teamId });
+    await action('join', second, { code: created.body.inviteCode }).expect(200, { id: teamId });
+    const team = db.collection('teams').doc(teamId);
+    assert.deepEqual((await team.get()).get('memberIds'), [first.uid, second.uid]);
+    await action(`${teamId}/disband`, second).expect(404);
+    await action(`${teamId}/leave`, first).expect(409);
+    await action(`${teamId}/leave`, second).expect(204);
+    await action(`${teamId}/disband`, first).expect(204);
+    await action('join', owner, { code: created.body.inviteCode }).expect(404);
+    assert.equal((await db.collection('users').doc(first.uid).get()).get('teamId'), null);
+    assert.equal((await db.collection('users').doc(second.uid).get()).get('teamId'), null);
   });
 
   it('verifies official credentials and returns a real QR-enabled PDF', async () => {

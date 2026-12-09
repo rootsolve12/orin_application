@@ -27,7 +27,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
     var selected by remember { mutableStateOf<Event?>(null) }
     var search by remember { mutableStateOf("") }
     BackHandler(selected != null) { selected = null }
-    Scaffold(bottomBar = { NavigationBar { listOf("Events", if (role == "participant") "My journey" else "Operations", "Activity", "Settings").forEach { item -> NavigationBarItem(selected = tab == item, onClick = { tab = item; selected = null }, icon = { Text(item.take(1)) }, label = { Text(item) }) } } }) { padding ->
+    Scaffold(bottomBar = { NavigationBar { (if (role == "participant") listOf("Events", "My journey", "Team", "Activity", "Settings") else listOf("Events", "Operations", "Activity", "Settings")).forEach { item -> NavigationBarItem(selected = tab == item, onClick = { tab = item; selected = null }, icon = { Text(item.take(1)) }, label = { Text(item) }) } } }) { padding ->
         Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (role == "organizer") "Organizer workspace" else "Discover opportunities", style = MaterialTheme.typography.headlineMedium)
             when (tab) {
@@ -38,6 +38,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                 }
                 "Activity" -> ActivityList(db, uid)
                 "My journey" -> Journey(db, uid)
+                "Team" -> TeamScreen(db, uid)
                 "Operations" -> OrganizerOperations(db, uid, events)
                 else -> {
                     val event = events.find { it.id == selected?.id } ?: selected

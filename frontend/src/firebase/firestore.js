@@ -297,49 +297,16 @@ export const evaluateSubmission = async (eventId, userId, evaluation) => {
 // TEAMS
 // ─────────────────────────────────────────────
 
-/** Get a team by id */
-export const getTeam = async (teamId) => {
-  const snap = await getDoc(doc(db, 'teams', teamId));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+/** Create a team for the signed-in member. */
+export const createTeam = async (name, eventId) => {
+  const response = await postOrinAction('/api/teams/create', { name, eventId });
+  return response.json();
 };
 
-/** Get all teams associated with a specific event */
-export const getEventTeams = async (eventId) => {
-  const q = query(collection(db, 'teams'), where('eventId', '==', eventId));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-};
-
-/** Create a new team */
-export const createTeam = async (leaderId, teamName, eventId) => {
-  const inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-  const ref = doc(collection(db, 'teams'));
-  await setDoc(ref, {
-    name: teamName,
-    leaderId,
-    eventId: eventId || null,
-    memberIds: [leaderId],
-    inviteCode,
-    tasks: [],
-    links: [],
-    vault: [],
-    createdAt: serverTimestamp(),
-  });
-  await setDoc(doc(db, 'users', leaderId), { teamId: ref.id }, { merge: true });
-  return { id: ref.id, inviteCode };
-};
-
-/** Join a team via invite code */
-export const joinTeam = async (userId, inviteCode) => {
-  const q = query(collection(db, 'teams'), where('inviteCode', '==', inviteCode));
-  const snap = await getDocs(q);
-  if (snap.empty) throw new Error('Invalid invite code');
-  const teamDoc = snap.docs[0];
-  await updateDoc(doc(db, 'teams', teamDoc.id), {
-    memberIds: arrayUnion(userId),
-  });
-  await setDoc(doc(db, 'users', userId), { teamId: teamDoc.id }, { merge: true });
-  return { id: teamDoc.id, ...teamDoc.data() };
+/** Join a team using its invitation code. */
+export const joinTeam = async code => {
+  const response = await postOrinAction('/api/teams/join', { code });
+  return response.json();
 };
 
 export const subscribeToTeam = (teamId, callback) => {
@@ -352,20 +319,8 @@ export const subscribeToTeam = (teamId, callback) => {
   });
 };
 
-export const disbandTeam = async (teamId) => {
-  const teamRef = doc(db, 'teams', teamId);
-  const teamSnap = await getDoc(teamRef);
-  if (!teamSnap.exists()) return;
-  const memberIds = teamSnap.data().memberIds || [];
-  
-  // Remove teamId reference from all members
-  await Promise.all(
-    memberIds.map(id => setDoc(doc(db, 'users', id), { teamId: null }, { merge: true }))
-  );
-  
-  // Delete the team document
-  await deleteDoc(teamRef);
-};
+export const disbandTeam = teamId =>
+  postOrinAction(`/api/teams/${encodeURIComponent(teamId)}/disband`, {});
 
 export const updateTeamLinks = async (teamId, linksArray) => {
   await updateDoc(doc(db, 'teams', teamId), {
@@ -547,16 +502,8 @@ export const addTeamVaultFile = async (teamId, fileData) => {
 };
 
 /** Leave a team workspace */
-export const leaveTeam = async (userId, teamId) => {
-  await updateDoc(doc(db, 'teams', teamId), {
-    memberIds: arrayRemove(userId),
-    updatedAt: serverTimestamp(),
-  });
-  await updateDoc(doc(db, 'users', userId), {
-    teamId: null,
-    updatedAt: serverTimestamp(),
-  });
-};
+export const leaveTeam = teamId =>
+  postOrinAction(`/api/teams/${encodeURIComponent(teamId)}/leave`, {});
 
 /** Get all communities */
 export const getCommunities = async () => {

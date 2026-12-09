@@ -47,6 +47,7 @@ const privateRoute = (req, res, next) => {
 
 app.use('/api/firebase-registrations', privateRoute, writeLimiter, require('./routes/firebaseRegistrations'));
 app.use('/api/registration-review', privateRoute, writeLimiter, require('./routes/registrationReview'));
+app.use('/api/teams', privateRoute, writeLimiter, require('./routes/teams'));
 app.use('/api/public-events', require('./routes/publicEvents'));
 app.use('/api/credentials', (req, res, next) => {
   if (req.method === 'POST') return writeLimiter(req, res, next);

@@ -132,12 +132,12 @@ export default function TeamWorkspace() {
     if (!newTeamName.trim()) return alert("Enter team name!");
     setIsSubmitting(true);
     try {
-      await createTeam(currentUser.uid, newTeamName, selectedEventId || null);
+      await createTeam(newTeamName, selectedEventId || null);
       alert('Team created successfully!');
       await refreshProfile();
     } catch (err) {
       console.error(err);
-      alert('Failed to create team.');
+      alert(err.message || 'Failed to create team.');
     } finally {
       setIsSubmitting(false);
     }
@@ -148,12 +148,12 @@ export default function TeamWorkspace() {
     if (!inviteCodeInput.trim()) return alert("Enter invite code!");
     setIsSubmitting(true);
     try {
-      await joinTeam(currentUser.uid, inviteCodeInput.trim().toUpperCase());
+      await joinTeam(inviteCodeInput.trim().toUpperCase());
       alert('Successfully joined the team!');
       await refreshProfile();
     } catch (err) {
       console.error(err);
-      alert('Invalid code or failed to join.');
+      alert(err.message || 'Failed to join team.');
     } finally {
       setIsSubmitting(false);
     }
@@ -254,7 +254,7 @@ export default function TeamWorkspace() {
     if (!team?.id) return;
     if (window.confirm("Are you sure you want to leave this team?")) {
       try {
-        await leaveTeam(currentUser.uid, team.id);
+        await leaveTeam(team.id);
         alert('You have successfully left the team.');
         setTeam(null);
         setTeamMembers([]);

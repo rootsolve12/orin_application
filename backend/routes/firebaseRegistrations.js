@@ -66,7 +66,7 @@ router.post('/:eventId', async (req, res) => {
     }
     if (capacity > 0 && count >= capacity) return [409, 'Event is full.'];
     const college = typeof data.hostingCollege === 'string' ? data.hostingCollege.trim().toLowerCase() : '';
-    const institution = profileDoc.get('institution');
+    const institution = actor.verifiedInstitution;
     if (data.eligibility === 'In-Campus (Restricted to Hosting College)' &&
       (!college || typeof institution !== 'string' || institution.trim().toLowerCase() !== college)) {
       return [403, 'Campus eligibility not met.'];

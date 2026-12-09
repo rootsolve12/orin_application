@@ -49,8 +49,8 @@ describe('Native Android sign-in', function () {
       body: JSON.stringify({ email, password, returnSecureToken: true }),
     });
     expect(response.status).to.equal(200);
-    await driver.$('~Email address').setValue(email);
-    await driver.$('~Account password').setValue(password);
+    await driver.$('android=new UiSelector().className("android.widget.EditText").instance(0)').setValue(email);
+    await driver.$('android=new UiSelector().className("android.widget.EditText").instance(1)').setValue(password);
     await driver.hideKeyboard().catch(() => {});
     await driver.$('android=new UiSelector().text("Sign in")').click();
     await driver.$('android=new UiSelector().text("Discover opportunities")').waitForDisplayed({ timeout: 20000 });
