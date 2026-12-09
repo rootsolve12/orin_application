@@ -138,7 +138,6 @@ export default function Settings() {
               </button>
             ))}
           </div>
-          <a href="./experience-lab.html">Open isolated experience lab</a>
         </section>
         {/* Form Card */}
         <form onSubmit={handleSaveSettings} style={{ 
