@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,9 +126,9 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                     if (event != null) {
                         TextButton(onClick = { selected = null }) { Text("Back to events") }
                         Text(event.title, style = MaterialTheme.typography.headlineSmall)
-                        Text(event.description)
+                        Text(event.description, modifier = Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
                         Text(event.status)
-                        if (role == "participant") RegistrationStatus(db, uid, event.id)
+                        if (role == "participant") { RegistrationStatus(db, uid, event.id); RegistrationForm(db, uid, event.id) }
                         else Text("Approval and evaluation decisions are managed on ORIN Web.")
                     } else {
                         OutlinedTextField(search, { search = it }, label = { Text("Search events") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -223,3 +225,70 @@ fun OrganizerOperations(db: FirebaseFirestore, uid: String, events: List<Event>)
     if (result.isNotEmpty()) Text(result)
 }
 private fun Modifier.weightForList(): Modifier = this.heightIn(max = 180.dp)
+
+@Composable
+fun RegistrationForm(db: FirebaseFirestore, uid: String, eventId: String) {
+    var registered by remember(eventId) { mutableStateOf<Boolean?>(null) }
+    var open by remember(eventId) { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var institution by remember { mutableStateOf("") }
+    var mobile by remember { mutableStateOf("") }
+    var agreed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    DisposableEffect(uid, eventId) {
+        val l = db.collection("events").document(eventId).collection("registrations").document(uid).addSnapshotListener { s, e ->
+            registered = if (e == null) s?.exists() else null
+        }
+        onDispose { l.remove() }
+    }
+    if (registered == false) Button(onClick = { open = true }) { Text("Request registration") }
+    if (open) AlertDialog(
+        onDismissRequest = { if (!busy) open = false },
+        title = { Text("Event registration") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Full name") })
+                OutlinedTextField(institution, { institution = it }, label = { Text("Institution") })
+                OutlinedTextField(mobile, { mobile = it }, label = { Text("Mobile number") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                Row { Checkbox(agreed, { agreed = it }); Text("I agree to submit these details to the event organizer.") }
+                if (error.isNotBlank()) Text(error)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && agreed && name.isNotBlank() && institution.isNotBlank() && mobile.isNotBlank(), onClick = {
+                busy = true; error = ""
+                val event = db.collection("events").document(eventId)
+                val reg = event.collection("registrations").document(uid)
+                val user = db.collection("users").document(uid)
+                val details = mapOf("firstName" to name.trim().substringBefore(" "), "lastName" to name.trim().substringAfter(" ", ""), "institute" to institution.trim(), "mobile" to mobile.trim())
+                db.runTransaction { tx ->
+                    val e = tx.get(event)
+                    val existing = tx.get(reg)
+                    val profile = tx.get(user)
+                    require(e.exists() && profile.exists()) { "Event or profile unavailable" }
+                    require(!existing.exists()) { "Already registered" }
+                    require(e.getString("status") in listOf("Active", "Published")) { "Registration closed" }
+                    val deadline = when (val raw = e.get("registrationDeadline")) {
+                        is com.google.firebase.Timestamp -> raw.toDate().time
+                        is String -> runCatching { java.time.Instant.parse(raw).toEpochMilli() }.getOrElse { java.time.LocalDate.parse(raw).plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                        else -> throw IllegalStateException("Registration deadline unavailable")
+                    }
+                    require(deadline > System.currentTimeMillis()) { "Registration deadline passed" }
+                    val cap = e.get("maxCapacity")?.toString()?.toDoubleOrNull() ?: 0.0
+                    require(cap <= 0 || (e.getLong("registeredCount") ?: 0) < cap) { "Event full" }
+                    if (e.getString("eligibility") == "In-Campus (Restricted to Hosting College)") {
+                        require(!e.getString("hostingCollege").isNullOrBlank() && profile.getString("institution")?.trim()?.equals(e.getString("hostingCollege")?.trim(), true) == true) { "Campus eligibility not met" }
+                    }
+                    tx.set(reg, mapOf("userId" to uid, "eventId" to eventId, "status" to "Pending", "formData" to mapOf("registrationData" to details), "registeredAt" to FieldValue.serverTimestamp()))
+                    tx.update(event, "registeredCount", FieldValue.increment(1))
+                    tx.update(user, "registeredEvents", FieldValue.arrayUnion(eventId))
+                }.addOnCompleteListener { task ->
+                    busy = false
+                    if (task.isSuccessful) open = false else error = task.exception?.localizedMessage ?: "Registration failed."
+                }
+            }) { Text(if (busy) "Submitting…" else "Submit request") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = { open = false }) { Text("Cancel") } }
+    )
+}
