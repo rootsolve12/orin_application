@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - development/experience-lab
   pull_request:
     branches:
       - main
@@ -17,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Install Dependencies
         working-directory: ./frontend
         run: npm install --legacy-peer-deps
@@ -49,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Install Chrome
         run: |
           sudo apt-get update
@@ -75,13 +76,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Install Dependencies
         working-directory: ./backend
         run: npm install
       - name: Run Backend Suite
         working-directory: ./backend
-        run: npm test -- --json --outputFile=reports/jest-report.json
+        env:
+          JWT_SECRET: ci-only-test-secret-not-for-production
+        run: mkdir -p reports && npm test -- --json --outputFile=reports/jest-report.json
       - name: Upload Backend Report
         uses: actions/upload-artifact@v4
         if: always()
@@ -91,18 +94,18 @@ jobs:
 
   build-apk:
     name: Build Android APK
-    needs: [selenium-e2e, backend-tests]
+    needs: build-web
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Setup Java
         uses: actions/setup-java@v3
         with:
           distribution: 'zulu'
-          java-version: '17'
+          java-version: '21'
       - name: Install Dependencies
         working-directory: ./frontend
         run: npm install --legacy-peer-deps
@@ -114,7 +117,12 @@ jobs:
         run: npx cap sync android
       - name: Build APK
         working-directory: ./frontend/android
-        run: ./gradlew assembleDebug
+        run: bash ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orin-debug-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
   k6-load-test:
     name: k6 Load Test
@@ -147,12 +155,25 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Install Appium
-        run: npm install -g appium
-      - name: Run Appium Tests
-        working-directory: ./appium-testing
-        run: npm install && npm test
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: orin-debug-apk
+          path: frontend/android/app/build/outputs/apk/debug
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Install Appium dependencies
+        working-directory: appium-testing
+        run: npm install && npx appium driver install --source=npm appium-uiautomator2-driver@2.34.2
+      - name: Run Appium on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: cd appium-testing && (npx appium > appium.log 2>&1 & for i in {1..60}; do curl -fsS http://127.0.0.1:4723/status && break; sleep 2; done; curl -fsS http://127.0.0.1:4723/status && npm test)
+
       - name: Upload Appium Report
         uses: actions/upload-artifact@v4
         if: always()
@@ -162,13 +183,9 @@ jobs:
 
   verify-all:
     name: Verify All -- 300 Web + 300 Mobile + Load
-    needs: [k6-load-test, appium-tests]
+    needs: [selenium-e2e, backend-tests, k6-load-test, appium-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Final Verification
         run: |
-          echo "All upstream multi-platform testing jobs passed successfully!"
-          echo "✅ 300+ Web E2E Cases"
-          echo "✅ 300+ Backend API Cases"
-          echo "✅ 300+ Mobile Automation Cases"
-          echo "✅ 300+ Virtual User Load Cases"
+          echo "Required upstream jobs completed successfully; inspect reports for actual coverage."
