@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Check, AlertCircle, Award, Lock, QrCode, Zap, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventResult } from '../firebase/firestore';
+import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
 import SubmissionManager from '../components/SubmissionManager';
 
 export default function EventTimeline() {
@@ -18,6 +18,8 @@ export default function EventTimeline() {
   const [registration, setRegistration] = useState(null);
   const [certificate, setCertificate] = useState(null);
   const [result, setResult] = useState(null);
+  const [pass, setPass] = useState(null);
+  const [passMessage, setPassMessage] = useState('');
   
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -53,6 +55,17 @@ export default function EventTimeline() {
     };
     fetchData();
   }, [eventId, currentUser, refreshKey]);
+
+  async function requestPass() {
+    setPassMessage('Creating attendance pass…');
+    try {
+      setPass(null);
+      setPass(await getAttendancePass(eventId));
+      setPassMessage('');
+    } catch (error) {
+      setPassMessage(error.message);
+    }
+  }
 
   if (loading) {
     return <div style={{ padding: '40px', textAlign: 'center', color: '#6C757D' }}>Loading Event Timeline...</div>;
@@ -270,17 +283,18 @@ export default function EventTimeline() {
                 <QrCode size={18} color="var(--primary)" /> Digital Check-In Pass
               </h3>
               
-              <div style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'inline-block', marginBottom: '16px' }}>
-                {/* Styled barcode check pass */}
-                <div style={{ padding: '12px', background: 'white', border: '2px solid #1A1A1A', borderRadius: '8px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <div style={{ width: '120px', height: '120px', background: '#F8F9FA', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px dashed #6C757D' }}>
-                    <span style={{ fontSize: '10px', color: '#6C757D', fontWeight: 'bold' }}>ORIN VERIFIED PASS</span>
-                  </div>
-                  <div style={{ fontSize: '10px', fontWeight: 'bold', fontFamily: 'monospace', letterSpacing: '1px', marginTop: '8px', color: '#1A1A1A' }}>
-                    ORIN-{eventId.substring(0, 4).toUpperCase()}-{currentUser.uid.substring(0, 4).toUpperCase()}
-                  </div>
+              {!registration.checkedIn && (
+                <div style={{ padding: 16 }}>
+                  {pass && (
+                    <div>
+                      <img src={pass.qr} alt="ORIN attendance QR pass" width="180" height="180" />
+                      <p>Valid until {new Date(pass.expiresAt).toLocaleTimeString()}.</p>
+                    </div>
+                  )}
+                  <button type="button" onClick={requestPass}>{pass ? 'Refresh pass' : 'Show QR pass'}</button>
+                  {passMessage && <p role="status">{passMessage}</p>}
                 </div>
-              </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: registration.checkedIn ? 'rgba(40,167,69,0.08)' : 'rgba(255,161,22,0.08)', borderRadius: '10px', border: '1px solid', borderColor: registration.checkedIn ? 'rgba(40,167,69,0.2)' : 'rgba(255,161,22,0.2)', fontSize: '13px' }}>
                 <span style={{ fontWeight: '600' }}>Attendance Status</span>

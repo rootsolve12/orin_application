@@ -97,9 +97,11 @@ export const getOrganizerEvents = async (organizerId) => {
 
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
+  const { claims } = await auth.currentUser.getIdTokenResult();
   const ref = await addDoc(collection(db, 'events'), {
     ...eventData,
     organizerId,
+    institutionScope: claims.verifiedInstitution ?? null,
     currentRoundIndex: 0,
     rounds: eventData.submissionType === 'None'
       ? ['Registration', 'Results', 'Certification']
@@ -739,3 +741,29 @@ export const submitAssignedEvaluation = (eventId, submissionUid, evaluation) =>
     evaluation,
     true,
   );
+
+export const getGovernanceOverview = async () => {
+  const response = await postOrinAction('/api/governance/overview', {}, true);
+  return response.json();
+};
+
+export const governanceAction = (path, body) => postOrinAction(`/api/governance${path}`, body, true);
+
+
+export const getAttendancePass = async eventId => {
+  const response = await postOrinAction(`/api/attendance/${encodeURIComponent(eventId)}/pass`, {});
+  return response.json();
+};
+
+
+export const requestAccountDeletion = () => postOrinAction('/api/account/deletion-request', {});
+
+export const downloadAccountData = async () => {
+  const response = await postOrinAction('/api/account/export', {});
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'orin-account-data.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};

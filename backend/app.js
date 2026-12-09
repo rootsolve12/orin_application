@@ -48,6 +48,9 @@ const privateRoute = (req, res, next) => {
 
 app.use('/api/firebase-registrations', privateRoute, createWriteLimiter(), require('./routes/firebaseRegistrations'));
 app.use('/api/registration-review', privateRoute, createWriteLimiter(), require('./routes/registrationReview'));
+app.use('/api/account', privateRoute, createWriteLimiter(), require('./routes/account'));
+app.use('/api/attendance', privateRoute, createWriteLimiter(), require('./routes/attendance'));
+app.use('/api/governance', privateRoute, createWriteLimiter(), require('./routes/governance'));
 app.use('/api/projects', privateRoute, createWriteLimiter(), require('./routes/projects'));
 app.use('/api/teams', privateRoute, createWriteLimiter(), require('./routes/teams'));
 app.use('/api/public-events', require('./routes/publicEvents'));

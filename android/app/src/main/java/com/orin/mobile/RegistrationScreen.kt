@@ -16,13 +16,19 @@ import kotlinx.coroutines.launch
 @Composable
 fun RegistrationStatus(db: FirebaseFirestore, uid: String, eventId: String) {
     var status by remember(eventId) { mutableStateOf("Loading registration…") }
+    var mayRequestPass by remember(eventId) { mutableStateOf(false) }
     DisposableEffect(uid, eventId) {
-        val listener = db.collection("events").document(eventId).collection("registrations").document(uid).addSnapshotListener { snap, err ->
-            status = if (err != null) "Unable to load registration" else if (snap?.exists() == true) snap.getString("status") ?: "Registered" else "Not registered"
-        }
+        val listener = db.collection("events").document(eventId).collection("registrations").document(uid)
+            .addSnapshotListener { snapshot, error ->
+                status = if (error != null) "Unable to load registration"
+                else if (snapshot?.exists() == true) snapshot.getString("status") ?: "Registered"
+                else "Not registered"
+                mayRequestPass = error == null && status == "Approved" && snapshot?.getBoolean("checkedIn") != true
+            }
         onDispose { listener.remove() }
     }
     Text(status)
+    if (mayRequestPass) AttendancePass(eventId)
 }
 @Composable
 fun RegistrationForm(db: FirebaseFirestore, uid: String, eventId: String) {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, Users, FileText, CheckCircle, X, Bot, AlertTriangle, Award, ChevronRight, QrCode, AlertCircle } from 'lucide-react';
+import { Activity, Users, FileText, CheckCircle, Award, ChevronRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   getOrganizerEvents, 
@@ -19,6 +19,12 @@ import {
   checkInParticipant,
   addEmergencyAlert
 } from '../firebase/firestore';
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safe = /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
 
 export default function Organizer() {
   const navigate = useNavigate();
@@ -58,13 +64,8 @@ export default function Organizer() {
     presentation: 0
   });
   const [writtenFeedback, setWrittenFeedback] = useState('');
-  const [aiReviewResult, setAiReviewResult] = useState(null);
-  const [showDiffModal, setShowDiffModal] = useState(false);
 
   // Additional states for Phase 4
-  const [showScannerModal, setShowScannerModal] = useState(false);
-  const [scanInputCode, setScanInputCode] = useState('');
-  const [scannerFeedback, setScannerFeedback] = useState('');
   const [emergencyText, setEmergencyText] = useState('');
 
   // CSV Export functions
@@ -87,7 +88,7 @@ export default function Organizer() {
       const checkedIn = reg.checkedIn ? "Yes" : "No";
       const checkedInAt = reg.checkedInAt ? (typeof reg.checkedInAt.toDate === 'function' ? reg.checkedInAt.toDate().toISOString() : (reg.checkedInAt.seconds ? new Date(reg.checkedInAt.seconds * 1000).toISOString() : String(reg.checkedInAt))) : "N/A";
       
-      csvContent += `"${name}","${email}","${institution}","${degree}","${year}","${status}","${checkedIn}","${checkedInAt}"\n`;
+      csvContent += [name, email, institution, degree, year, status, checkedIn, checkedInAt].map(csvCell).join(',') + '\n';
     });
     
     const encodedUri = encodeURI(csvContent);
@@ -123,7 +124,7 @@ export default function Organizer() {
       const total = sub.totalScore || 0;
       const feedback = (sub.feedback || "").replace(/"/g, '""').replace(/,/g, " ");
       
-      csvContent += `"${idx + 1}","${name}","${userId}","${status}","${innovation}","${technicalDepth}","${problemSolving}","${feasibility}","${impact}","${presentation}","${total}","${feedback}"\n`;
+      csvContent += [idx + 1, name, userId, status, innovation, technicalDepth, problemSolving, feasibility, impact, presentation, total, feedback].map(csvCell).join(',') + '\n';
     });
     
     const encodedUri = encodeURI(csvContent);
@@ -143,57 +144,6 @@ export default function Organizer() {
     } catch (err) {
       console.error(err);
       alert('Failed to check in participant.');
-    }
-  };
-
-  const handleVerifyScan = async () => {
-    setScannerFeedback('');
-    if (!scanInputCode) {
-      setScannerFeedback('Please enter a valid pass code.');
-      return;
-    }
-    
-    const parts = scanInputCode.trim().toUpperCase().split('-');
-    if (parts.length !== 3 || parts[0] !== 'ORIN') {
-      setScannerFeedback('Invalid code format. Expected: ORIN-XXXX-YYYY');
-      return;
-    }
-    
-    const [, eventSuffix, userSuffix] = parts;
-    if (eventSuffix !== selectedEventId.slice(0, 4).toUpperCase()) {
-      setScannerFeedback('This pass belongs to a different event.');
-      return;
-    }
-    
-    const matches = registrations.filter(r => r.userId.slice(0, 4).toUpperCase() === userSuffix);
-    if (matches.length > 1) {
-      setScannerFeedback('This pass matches multiple participants. Verify identity before checking in.');
-      return;
-    }
-    const [matchedReg] = matches;
-    if (!matchedReg) {
-      setScannerFeedback('No approved participant found matching this pass code.');
-      return;
-    }
-    
-    if (matchedReg.status !== 'Approved') {
-      setScannerFeedback(`Participant registration is currently: ${matchedReg.status}. Only approved participants can check in.`);
-      return;
-    }
-    
-    if (matchedReg.checkedIn) {
-      setScannerFeedback(`Participant (${matchedReg.autoFilledProfile?.name || matchedReg.userId}) is already checked in.`);
-      return;
-    }
-    
-    try {
-      await checkInParticipant(selectedEventId, matchedReg.userId);
-      setScannerFeedback(`SUCCESS: Checked in ${matchedReg.autoFilledProfile?.name || matchedReg.userId} successfully!`);
-      setScanInputCode('');
-      setRefreshKey(k => k + 1);
-    } catch (err) {
-      console.error(err);
-      setScannerFeedback('Failed to update check-in in database.');
     }
   };
 
@@ -325,18 +275,11 @@ export default function Organizer() {
         presentation: 0
       });
       setWrittenFeedback('');
-      setAiReviewResult(null);
       setRefreshKey(k => k + 1);
     } catch (err) {
       console.error(err);
       alert('Failed to save evaluation.');
     }
-  };
-
-  // Automated review requires a verified analysis service.
-  const handleAiReview = () => {
-    setAiReviewResult(null);
-    setShowDiffModal(false);
   };
 
   // Action: Manage Dropdown Options
@@ -996,24 +939,6 @@ export default function Organizer() {
               <h3 style={{ fontSize: '16px', fontWeight: '800' }}>Manage Participants & Approvals</h3>
               <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
                 <button
-                  onClick={() => { setShowScannerModal(true); setScannerFeedback(''); }}
-                  style={{
-                    background: 'var(--primary)',
-                    color: 'white',
-                    border: 'none',
-                    padding: '8px 16px',
-                    borderRadius: '8px',
-                    fontWeight: '700',
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}
-                >
-                  <QrCode size={16} /> Verify QR Check-In
-                </button>
-                <button
                   onClick={handleExportRegistrations}
                   style={{
                     background: 'white',
@@ -1245,7 +1170,7 @@ export default function Organizer() {
                 {submissions.map(sub => (
                   <div 
                     key={sub.id}
-                    onClick={() => { setEvaluationSubmission(sub); setAiReviewResult(null); }}
+                    onClick={() => { setEvaluationSubmission(sub); }}
                     style={{
                       padding: '16px',
                       borderRadius: '12px',
@@ -1308,48 +1233,6 @@ export default function Organizer() {
                       ))}
                     </div>
                   </div>
-
-                  {/* AI Assistant */}
-                  <button 
-                    onClick={() => handleAiReview(evaluationSubmission)}
-                    disabled={true}
-                    style={{ width: '100%', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'rgba(123, 97, 255, 0.1)', color: 'var(--primary)', border: '1px solid var(--primary)', padding: '10px', borderRadius: '8px', fontWeight: '800', cursor: 'pointer' }}
-                  >
-                    <Bot size={18} /> Automated review unavailable. Use the manual rubric.
-                  </button>
-
-                  {aiReviewResult && (
-                    <div style={{ padding: '16px', background: '#FFF9E6', border: '1px solid #FFE699', borderRadius: '12px', marginBottom: '20px', fontSize: '13px' }}>
-                      <div style={{ display: 'flex', gap: '6px', color: '#B27D00', fontWeight: '700', marginBottom: '8px' }}>
-                        <AlertTriangle size={16} /> AI Plagiarism & Review Summary
-                      </div>
-                      <p style={{ color: '#664D03', marginBottom: '8px' }}>{aiReviewResult.summary}</p>
-                      
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                        <strong style={{ color: '#664D03' }}>Plagiarism Match: {aiReviewResult.plagiarismRisk}</strong>
-                        
-                        {aiReviewResult.plagiarismDetails && (
-                          <button
-                            type="button"
-                            onClick={() => setShowDiffModal(true)}
-                            style={{ 
-                              background: 'var(--primary)', 
-                              color: 'white', 
-                              border: 'none', 
-                              padding: '8px 12px', 
-                              borderRadius: '6px', 
-                              fontSize: '11px', 
-                              fontWeight: '700', 
-                              cursor: 'pointer',
-                              width: 'fit-content'
-                            }}
-                          >
-                            🔎 Compare Code Match (Side-by-Side Diff)
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Rubric Points */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
@@ -1580,250 +1463,6 @@ export default function Organizer() {
 
       {activeTab === 'rankings' && (
         <button className="btn-primary" type="button" onClick={handleRevokeCert}>Revoke credential</button>
-      )}
-
-      {/* Manual attendance dialog */}
-      {showScannerModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 10001, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? '16px' : '0' }}>
-          <style>{`
-            @keyframes laserScan {
-              0% { top: 10%; }
-              50% { top: 90%; }
-              100% { top: 10%; }
-            }
-          `}</style>
-          <div style={{ background: 'white', padding: isMobile ? '20px' : '32px', borderRadius: '20px', width: '100%', maxWidth: '460px', boxShadow: '0 12px 36px rgba(0,0,0,0.15)' }}>
-            <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <QrCode size={20} color="var(--primary)" /> Manual attendance check-in
-            </h3>
-            <p style={{ fontSize: '12px', color: 'var(--text-light)', marginBottom: '20px' }}>
-              Enter the participant pass code or select an approved participant.
-            </p>
-
-            {/* Pass code entry */}
-            <div style={{
-              background: '#1A1A1A',
-              height: '160px',
-              borderRadius: '12px',
-              position: 'relative',
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              border: '2px solid #333',
-              marginBottom: '20px'
-            }}>
-              {/* Laser line animation */}
-              <div style={{
-                position: 'absolute',
-                left: '5%',
-                right: '5%',
-                height: '3px',
-                background: '#FF3366',
-                boxShadow: '0 0 10px #FF3366, 0 0 20px #FF3366',
-                animation: 'laserScan 3s infinite linear'
-              }} />
-              
-              {/* Center target box */}
-              <div style={{
-                width: '100px',
-                height: '100px',
-                border: '2px dashed rgba(255, 255, 255, 0.4)',
-                borderRadius: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'rgba(255, 255, 255, 0.4)',
-                fontSize: '11px',
-                fontWeight: 'bold',
-                fontFamily: 'monospace'
-              }}>
-                [ QR TICKET ]
-              </div>
-            </div>
-
-            {/* Quick Auto-Selector Dropdown */}
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '6px' }}>
-                Auto-fill from Approved Attendees:
-              </label>
-              <select
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val) {
-                    const eventCode = selectedEventId.substring(0, 4).toUpperCase();
-                    const userCode = val.substring(0, 4).toUpperCase();
-                    setScanInputCode(`ORIN-${eventCode}-${userCode}`);
-                  }
-                }}
-                defaultValue=""
-                className="form-input"
-                style={{ fontSize: '13px' }}
-              >
-                <option value="" disabled>Select participant to scan...</option>
-                {registrations.filter(r => r.status === 'Approved' && !r.checkedIn).map(reg => (
-                  <option key={reg.id} value={reg.userId}>
-                    {reg.autoFilledProfile?.name || reg.userId} ({reg.userId.substring(0, 6)})
-                  </option>
-                ))}
-                {registrations.filter(r => r.status === 'Approved' && !r.checkedIn).length === 0 && (
-                  <option disabled>No approved participants pending check-in</option>
-                )}
-              </select>
-            </div>
-
-            {/* Input field */}
-            <div style={{ marginBottom: '20px' }}>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '6px' }}>
-                QR Pass Code String:
-              </label>
-              <input
-                type="text"
-                value={scanInputCode}
-                onChange={e => setScanInputCode(e.target.value.toUpperCase())}
-                placeholder="ORIN-XXXX-YYYY"
-                className="form-input"
-                style={{ fontFamily: 'monospace', letterSpacing: '1px', textTransform: 'uppercase' }}
-              />
-            </div>
-
-            {/* Scanner Feedback message */}
-            {scannerFeedback && (
-              <div style={{
-                padding: '12px',
-                borderRadius: '8px',
-                fontSize: '13px',
-                fontWeight: '600',
-                marginBottom: '20px',
-                background: scannerFeedback.startsWith('SUCCESS') ? 'rgba(40,167,69,0.1)' : 'rgba(220,53,69,0.1)',
-                color: scannerFeedback.startsWith('SUCCESS') ? '#28A745' : '#DC3545',
-                border: '1px solid',
-                borderColor: scannerFeedback.startsWith('SUCCESS') ? 'rgba(40,167,69,0.2)' : 'rgba(220,53,69,0.2)'
-              }}>
-                {scannerFeedback}
-              </div>
-            )}
-
-            {/* Modal Buttons */}
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-              <button
-                onClick={() => { setShowScannerModal(false); setScanInputCode(''); setScannerFeedback(''); }}
-                className="btn-primary"
-                style={{ background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
-              >
-                Close Scanner
-              </button>
-              <button
-                onClick={handleVerifyScan}
-                className="btn-primary"
-              >
-                Verify & Check In
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Plagiarism Code Diff Inspector Modal */}
-      {showDiffModal && aiReviewResult?.plagiarismDetails && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', zIndex: 10002, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
-          <div style={{ background: 'white', width: '95%', maxWidth: '1000px', borderRadius: '20px', display: 'flex', flexDirection: 'column', height: isMobile ? '92vh' : '85vh', boxShadow: '0 20px 50px rgba(0,0,0,0.3)', overflow: 'hidden' }}>
-            
-            {/* Modal Header */}
-            <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8F9FA' }}>
-              <div>
-                <h3 style={{ fontSize: '18px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px', color: '#1A1A1A' }}>
-                  <AlertTriangle color="#FFA116" size={20} /> AI Plagiarism Code Diff Inspector
-                </h3>
-                <p style={{ fontSize: '12px', color: '#6C757D', marginTop: '2px' }}>
-                  Comparing submission with matched public repository source: <a href={`https://${aiReviewResult.plagiarismDetails.sourceUrl}`} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', textDecoration: 'underline', fontWeight: '600' }}>{aiReviewResult.plagiarismDetails.sourceUrl}</a>
-                </p>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <span style={{ background: aiReviewResult.plagiarismDetails.similarity > 20 ? '#FFF3CD' : '#D1E7DD', color: aiReviewResult.plagiarismDetails.similarity > 20 ? '#856404' : '#0F5132', fontSize: '12px', fontWeight: '800', padding: '6px 12px', borderRadius: '12px' }}>
-                  Similarity: {aiReviewResult.plagiarismDetails.similarity}%
-                </span>
-                <button 
-                  onClick={() => setShowDiffModal(false)}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6C757D', padding: '4px' }}
-                >
-                  <X size={24} />
-                </button>
-              </div>
-            </div>
-
-            {/* Side-by-Side Diff Panels */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: isMobile ? 'column' : 'row', overflow: 'hidden', background: '#1E1E1E' }}>
-              
-              {/* Left Panel: Submitted */}
-              <div style={{ flex: 1, borderRight: isMobile ? 'none' : '1px solid #333', borderBottom: isMobile ? '1px solid #333' : 'none', display: 'flex', flexDirection: 'column', height: isMobile ? '50%' : '100%' }}>
-                <div style={{ background: '#2D2D2D', padding: '10px 16px', color: '#D4D4D4', fontSize: '12px', fontWeight: '700', borderBottom: '1px solid #333' }}>
-                  📂 Submitted File: auth.js
-                </div>
-                <div style={{ flex: 1, overflowY: 'auto', padding: '16px', fontFamily: '"Fira Code", Monaco, Consolas, monospace', fontSize: '12px', color: '#D4D4D4', lineHeight: '1.6', whiteSpace: 'pre' }}>
-                  {aiReviewResult.plagiarismDetails.submittedCode.split('\n').map((line, i) => {
-                    const lineNum = i + 1;
-                    const isMatchedLine = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13].includes(lineNum);
-                    return (
-                      <div 
-                        key={i} 
-                        style={{ 
-                          background: isMatchedLine ? 'rgba(255, 161, 22, 0.15)' : 'transparent',
-                          borderLeft: isMatchedLine ? '3px solid #FFA116' : '3px solid transparent',
-                          padding: '2px 8px',
-                          display: 'flex'
-                        }}
-                      >
-                        <span style={{ color: '#5A5A5A', width: '24px', userSelect: 'none', display: 'inline-block' }}>{lineNum}</span>
-                        <span style={{ color: isMatchedLine ? '#FFE0B2' : '#D4D4D4' }}>{line}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right Panel: Matched Public Source */}
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: isMobile ? '50%' : '100%' }}>
-                <div style={{ background: '#2D2D2D', padding: '10px 16px', color: '#D4D4D4', fontSize: '12px', fontWeight: '700', borderBottom: '1px solid #333' }}>
-                  🌐 Matched Template: auth-template.js
-                </div>
-                <div style={{ flex: 1, overflowY: 'auto', padding: '16px', fontFamily: '"Fira Code", Monaco, Consolas, monospace', fontSize: '12px', color: '#D4D4D4', lineHeight: '1.6', whiteSpace: 'pre' }}>
-                  {aiReviewResult.plagiarismDetails.matchedCode.split('\n').map((line, i) => {
-                    const lineNum = i + 1;
-                    const isMatchedLine = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13].includes(lineNum);
-                    return (
-                      <div 
-                        key={i} 
-                        style={{ 
-                          background: isMatchedLine ? 'rgba(255, 161, 22, 0.15)' : 'transparent',
-                          borderLeft: isMatchedLine ? '3px solid #FFA116' : '3px solid transparent',
-                          padding: '2px 8px',
-                          display: 'flex'
-                        }}
-                      >
-                        <span style={{ color: '#5A5A5A', width: '24px', userSelect: 'none', display: 'inline-block' }}>{lineNum}</span>
-                        <span style={{ color: isMatchedLine ? '#FFE0B2' : '#D4D4D4' }}>{line}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-            </div>
-
-            {/* Modal Footer */}
-            <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-light)', display: 'flex', justifyContent: 'flex-end', background: '#F8F9FA' }}>
-              <button 
-                onClick={() => setShowDiffModal(false)}
-                className="btn-primary"
-                style={{ padding: '8px 20px', fontSize: '13px' }}
-              >
-                Close Inspector
-              </button>
-            </div>
-
-          </div>
-        </div>
       )}
 
     </div>

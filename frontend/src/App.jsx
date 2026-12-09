@@ -12,6 +12,7 @@ import MyEvents from './pages/MyEvents';
 import MyRegistrations from './pages/MyRegistrations';
 import Organizer from './pages/Organizer';
 import Evaluator from './pages/Evaluator';
+import Governance from './pages/Governance';
 import OrganizerApplication from './pages/OrganizerApplication';
 import CreateEvent from './pages/CreateEvent';
 import EventDetails from './pages/EventDetails';
@@ -68,6 +69,7 @@ export default function App() {
               <Route path="/organizer" element={<ProtectedRoute requireOrganizer><Organizer /></ProtectedRoute>} />
               <Route path="/organizer/apply" element={<ProtectedRoute><OrganizerApplication /></ProtectedRoute>} />
               <Route path="/organizer/create" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
+              <Route path="/governance" element={<ProtectedRoute requireGovernance><Governance /></ProtectedRoute>} />
               <Route path="/evaluator" element={<ProtectedRoute><Evaluator /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/support" element={<ProtectedRoute><Support /></ProtectedRoute>} />

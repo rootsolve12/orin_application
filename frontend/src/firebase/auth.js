@@ -32,7 +32,11 @@ export const signUpWithEmail = async (email, password, displayName) => {
 export async function ensureUserProfile(user, displayName = user.displayName) {
   const profile = doc(db, 'users', user.uid);
   await runTransaction(db, async tx => {
-    if ((await tx.get(profile)).exists()) return;
+    const snapshot = await tx.get(profile);
+    if (snapshot.exists()) {
+      if (displayName && !snapshot.get('displayName')) tx.update(profile, { displayName });
+      return;
+    }
     tx.set(profile, {
       photoURL: user.photoURL,
       uid: user.uid,

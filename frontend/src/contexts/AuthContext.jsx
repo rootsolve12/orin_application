@@ -10,6 +10,7 @@ const defaultContextValue = {
   loading: true,
   refreshProfile: () => Promise.resolve(),
   isOrganizer: false,
+  isGovernance: false,
   isParticipant: true,
   onboardingComplete: false,
 };
@@ -30,17 +31,21 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let version = 0;
     const unsubscribe = onAuthChange(async (user) => {
+      const request = ++version;
       setLoading(true); // Ensure loading state during auth transition
       if (user) {
         try {
           setCurrentUser(user);
           const { claims } = await user.getIdTokenResult();
+          if (request !== version) return;
           setRole(claims.role === 'organizer' && claims.email_verified !== true
             ? 'participant'
             : claims.role ?? 'participant');
           await ensureUserProfile(user);
           const profile = await getUserProfile(user.uid);
+          if (request !== version) return;
           setUserProfile(profile);
           if (profile) {
             const todayStr = new Date().toLocaleDateString('en-CA');
@@ -58,6 +63,7 @@ export const AuthProvider = ({ children }) => {
                 loginStreak: newStreak,
                 lastLoginDate: todayStr
               });
+              if (request !== version) return;
               setUserProfile(prev => prev ? { ...prev, loginStreak: newStreak, lastLoginDate: todayStr } : null);
             }
           }
@@ -69,10 +75,10 @@ export const AuthProvider = ({ children }) => {
         setUserProfile(null);
         setCurrentUser(null);
       }
-      setLoading(false);
+      if (request === version) setLoading(false);
     });
 
-    return unsubscribe;
+    return () => { version++; unsubscribe(); };
   }, []);
 
   // Refresh user profile — call this after onboarding or profile updates
@@ -93,6 +99,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     refreshProfile,
     isOrganizer: role === 'organizer',
+    isGovernance: ['admin', 'institution'].includes(role),
     isParticipant: role === 'participant',
     onboardingComplete: userProfile?.onboardingComplete === true,
   };

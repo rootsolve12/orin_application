@@ -9,7 +9,7 @@ import { getAllEvents, getAllUsers } from '../firebase/firestore';
 export default function AppLayout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentUser, userProfile, isOrganizer } = useAuth();
+  const { currentUser, userProfile, isOrganizer, isGovernance } = useAuth();
   
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const [openMenuPath, setOpenMenuPath] = useState(null);
@@ -85,6 +85,7 @@ export default function AppLayout({ children }) {
   ];
 
   const secondaryItems = [
+    ...(isGovernance ? [{ path: '/governance', icon: <Shield size={20} />, label: 'Oversight' }] : []),
     { path: '/evaluator', icon: <Award size={20} />, label: 'Evaluations' },
     ...(!isOrganizer ? [{ path: '/organizer/apply', icon: <Briefcase size={20} />, label: 'Organizer access' }] : []),
     { path: '/settings', icon: <Shield size={20} />, label: 'Settings' },

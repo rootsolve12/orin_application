@@ -27,7 +27,7 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     const email = `${tag}@example.test`;
     const password = `Test-${tag}`;
     const user = await auth.createUser({ email, password, emailVerified: true });
-    if (role) await auth.setCustomUserClaims(user.uid, { role });
+    if (role) await auth.setCustomUserClaims(user.uid, typeof role === 'string' ? { role } : role);
     await db.collection('users').doc(user.uid).set({ institution: 'Test Institute' });
     const response = await fetch(
       `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator`,
@@ -139,7 +139,12 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     try {
       await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { status: 'Approved' }, 'android-app').expect(403);
       await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { status: 'Approved' }).expect(204);
-      await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { action: 'check-in' }).expect(204);
+      const pass = await post(`/api/attendance/${event.id}/pass`, first, {}).expect(200);
+      assert.match(pass.body.qr, /^data:image\/png;base64,/);
+      await post(`/api/attendance/${event.id}/check-in`, second, { code: pass.body.code }).expect(403);
+      await post(`/api/attendance/${event.id}/check-in`, owner, { code: pass.body.code }).expect(204);
+      await post(`/api/attendance/${event.id}/check-in`, owner, { code: pass.body.code }).expect(204);
+      assert.equal((await entry.collection('decisions').get()).size, 2);
       await post(`/api/projects/${event.id}/${first.uid}/assign`, owner, { email: second.email }).expect(204);
       const queue = await post('/api/projects/evaluator/queue', second, {}).expect(200);
       assert.equal(queue.body.assignments[0].eventId, event.id);
@@ -219,6 +224,30 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.equal(permitted.status, 200, await permitted.text());
     const registration = await patch(`events/${draft.id}/registrations/${first.uid}`, { status: { stringValue: 'Approved' } });
     assert.equal(registration.status, 403, await registration.text());
+  });
+
+  it('limits institution oversight and prevents unauthorized governance actions', async () => {
+    const administrator = await account('admin');
+    const scoped = await account({ role: 'institution', verifiedInstitution: 'Scoped Institute' });
+    const event = await db.collection('events').add({ title: 'Scoped workshop', status: 'Published', institutionScope: 'Scoped Institute' });
+    const originalAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const post = (path, user, body = {}) => request(app).post(`/api/governance${path}`)
+      .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send(body);
+    try {
+      await post('/overview', first).expect(403);
+      const overview = await post('/overview', scoped).expect(200);
+      assert.deepEqual(overview.body.events.map(item => item.id), [event.id]);
+      assert.deepEqual(overview.body.accounts, []);
+      await post(`/events/${event.id}/pause`, scoped).expect(403);
+      await post(`/events/${event.id}/pause`, administrator).expect(204);
+      assert.equal((await event.get()).get('moderationStatus'), 'Paused');
+    } finally {
+      attestation.mock.restore();
+      if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = originalAppId;
+    }
   });
 
   it('denies browser origins outside the allowlist', async () => {

@@ -3,7 +3,7 @@ import { Settings as SettingsIcon, Save, Lock, ArrowLeft, Loader2, CheckCircle2,
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { updateUserProfile } from '../firebase/firestore';
+import { downloadAccountData, requestAccountDeletion, updateUserProfile } from '../firebase/firestore';
 import { resetPassword, logout } from '../firebase/auth';
 
 export default function Settings() {
@@ -25,6 +25,27 @@ export default function Settings() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
+  const [privacyMessage, setPrivacyMessage] = useState('');
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+
+  async function runPrivacyAction(deletion) {
+    if (deletion && !window.confirm('Request deletion of your ORIN account? The privacy team will review the request.')) return;
+    setPrivacyBusy(true);
+    setPrivacyMessage('');
+    try {
+      if (deletion) {
+        await requestAccountDeletion();
+        setPrivacyMessage('Your account deletion request has been recorded.');
+      } else {
+        await downloadAccountData();
+        setPrivacyMessage('Account data downloaded.');
+      }
+    } catch (error) {
+      setPrivacyMessage(error.message);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }
 
   const displayName = nameDraft ?? userProfile?.displayName ?? '';
   const institution = institutionDraft ?? userProfile?.institution ?? '';
@@ -404,6 +425,12 @@ export default function Settings() {
         </div>
 
       </div>
+      <section style={{ marginTop: 24, border: '1px solid var(--border-light)', padding: 20, borderRadius: 16 }}>
+        <h2>Account data and privacy</h2>
+        <button type="button" disabled={privacyBusy} onClick={() => runPrivacyAction(false)}>Export account data</button>
+        {' '}<button type="button" disabled={privacyBusy} onClick={() => runPrivacyAction(true)}>Request account deletion</button>
+        {privacyMessage && <p role="status">{privacyMessage}</p>}
+      </section>
     </div>
   );
 }
