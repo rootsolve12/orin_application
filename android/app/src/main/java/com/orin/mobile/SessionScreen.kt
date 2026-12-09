@@ -5,9 +5,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
@@ -15,8 +18,12 @@ import kotlinx.coroutines.tasks.await
 
 @Composable
 fun OrinApp(theme: String, setTheme: (String) -> Unit) {
-    val auth = remember { FirebaseAuth.getInstance() }
-    val db = remember { FirebaseFirestore.getInstance() }
+    val app = remember {
+        if (BuildConfig.USE_FIREBASE_EMULATORS) FirebaseApp.getInstance("orin-local-tests")
+        else FirebaseApp.getInstance()
+    }
+    val auth = remember(app) { FirebaseAuth.getInstance(app) }
+    val db = remember(app) { FirebaseFirestore.getInstance(app) }
     var uid by remember { mutableStateOf(auth.currentUser?.uid) }
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { uid = it.currentUser?.uid }
@@ -59,8 +66,8 @@ fun Login(auth: FirebaseAuth) {
         Spacer(Modifier.height(32.dp))
         Text("ORIN", style = MaterialTheme.typography.displayMedium)
         Text("Your academic journey, connected.", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Email address" })
+        OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Account password" })
         Button(enabled = !busy && email.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
             busy = true; error = ""
             auth.signInWithEmailAndPassword(email.trim(), password).addOnCompleteListener { busy = false; if (!it.isSuccessful) error = "Sign-in failed. Check your credentials and connection." }

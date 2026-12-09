@@ -42,6 +42,7 @@ fun RegistrationForm(db: FirebaseFirestore, uid: String, eventId: String) {
         }
         onDispose { l.remove() }
     }
+    val details = RegistrationDetails(name, institution, mobile, agreed)
     if (registered == false) Button(onClick = { open = true }) { Text("Request registration") }
     if (open) AlertDialog(
         onDismissRequest = { if (!busy) open = false },
@@ -56,17 +57,11 @@ fun RegistrationForm(db: FirebaseFirestore, uid: String, eventId: String) {
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && agreed && name.isNotBlank() && institution.isNotBlank() && mobile.isNotBlank(), onClick = {
+            TextButton(enabled = !busy && details.canSubmit, onClick = {
                 busy = true; error = ""
-                val details = mapOf(
-                    "firstName" to name.trim().substringBefore(" "),
-                    "lastName" to name.trim().substringAfter(" ", ""),
-                    "institute" to institution.trim(),
-                    "mobile" to mobile.trim()
-                )
                 scope.launch {
                     try {
-                        repository.register(eventId, details)
+                        repository.register(eventId, details.toRequestFields())
                         open = false
                     } catch (failure: CancellationException) {
                         throw failure

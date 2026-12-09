@@ -10,27 +10,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.firestore.FirebaseFirestore
-
-data class Event(val id: String, val title: String, val description: String, val status: String)
 
 @Composable
 fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, setTheme: (String) -> Unit, logout: () -> Unit) {
     var tab by remember { mutableStateOf("Events") }
-    var events by remember { mutableStateOf(emptyList<Event>()) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf("") }
+    val repository = remember(db) { EventsRepository(db) }
+    val workspace: WorkspaceViewModel = viewModel(
+        key = "workspace-$uid-$role",
+        factory = WorkspaceViewModel.factory(repository, uid, role == "organizer"),
+    )
+    val state by workspace.state.collectAsStateWithLifecycle()
+    val events = state.events
     var selected by remember { mutableStateOf<Event?>(null) }
     var search by remember { mutableStateOf("") }
-    DisposableEffect(uid, role) {
-        val query = if (role == "organizer") db.collection("events").whereEqualTo("organizerId", uid) else db.collection("events").whereIn("status", listOf("Published", "Active"))
-        val listener = query.addSnapshotListener { snap, failure ->
-            loading = false
-            error = failure?.localizedMessage ?: ""
-            events = snap?.documents?.map { Event(it.id, it.getString("title") ?: "Untitled event", it.getString("description") ?: "", it.getString("status") ?: "") } ?: emptyList()
-        }
-        onDispose { listener.remove() }
-    }
     BackHandler(selected != null) { selected = null }
     Scaffold(bottomBar = { NavigationBar { listOf("Events", if (role == "participant") "My journey" else "Operations", "Activity", "Settings").forEach { item -> NavigationBarItem(selected = tab == item, onClick = { tab = item; selected = null }, icon = { Text(item.take(1)) }, label = { Text(item) }) } } }) { padding ->
         Column(Modifier.padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -45,7 +40,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                 "My journey" -> Journey(db, uid)
                 "Operations" -> OrganizerOperations(db, uid, events)
                 else -> {
-                    val event = selected
+                    val event = events.find { it.id == selected?.id } ?: selected
                     if (event != null) {
                         TextButton(onClick = { selected = null }) { Text("Back to events") }
                         Text(event.title, style = MaterialTheme.typography.headlineSmall)
@@ -55,8 +50,8 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                         else Text("Approval and evaluation decisions are managed on ORIN Web.")
                     } else {
                         OutlinedTextField(search, { search = it }, label = { Text("Search events") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        if (loading) CircularProgressIndicator()
-                        else if (error.isNotEmpty()) Text("Unable to load events: " + error)
+                        if (state.loading) CircularProgressIndicator()
+                        else if (state.error != null) Text("Unable to load events: ${state.error}")
                         else if (events.isEmpty()) Text("No events available yet.")
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(events.filter { it.title.contains(search, true) }, key = { it.id }) { e ->

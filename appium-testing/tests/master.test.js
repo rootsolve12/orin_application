@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { remote } = require('webdriverio');
 const { expect } = require('chai');
 
@@ -36,4 +37,24 @@ describe('Native Android sign-in', function () {
     const signIn = await driver.$('android=new UiSelector().text("Sign in")');
     expect(await signIn.isEnabled()).to.equal(false);
   });
+
+  it('signs into the student workspace using the Auth emulator', async function () {
+    const email = `${randomUUID()}@example.test`;
+    const password = `Test-${randomUUID()}`;
+    const base = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+    if (!/^(localhost|127\.0\.0\.1):\d+$/.test(base)) throw new Error('Appium fixtures require a local Auth emulator.');
+    const response = await fetch(`http://${base}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=emulator`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    });
+    expect(response.status).to.equal(200);
+    await driver.$('~Email address').setValue(email);
+    await driver.$('~Account password').setValue(password);
+    await driver.hideKeyboard().catch(() => {});
+    await driver.$('android=new UiSelector().text("Sign in")').click();
+    await driver.$('android=new UiSelector().text("Discover opportunities")').waitForDisplayed({ timeout: 20000 });
+    expect(await driver.$('android=new UiSelector().text("My journey")').isDisplayed()).to.equal(true);
+  });
+
 });

@@ -19,12 +19,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val configured = FirebaseApp.initializeApp(this) != null
+        val configured = configureFirebase()
+
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
             var theme by remember { mutableStateOf(prefs.getString("theme", "System") ?: "System") }
@@ -36,5 +40,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun configureFirebase(): Boolean {
+        if (!BuildConfig.USE_FIREBASE_EMULATORS) return FirebaseApp.initializeApp(this) != null
+        val appName = "orin-local-tests"
+        if (FirebaseApp.getApps(this).none { it.name == appName }) {
+            val options = FirebaseOptions.Builder()
+                .setProjectId("demo-orin")
+                .setApplicationId("1:1234567890:android:localemulator")
+                .setApiKey("emulator")
+                .build()
+            val app = FirebaseApp.initializeApp(this, options, appName)
+            FirebaseAuth.getInstance(app).useEmulator("10.0.2.2", 9099)
+            FirebaseFirestore.getInstance(app).useEmulator("10.0.2.2", 8087)
+        }
+        return true
     }
 }

@@ -13,6 +13,10 @@ describe('Public and protected navigation', function () {
 
   before(async function () { driver = await DriverFactory.create(); });
   after(async function () { if (driver) await driver.quit(); });
+  afterEach(function () {
+    const { title, state, duration, err } = this.currentTest;
+    (global.__e2eResults ??= []).push({ suite: 'Public and protected navigation', title, status: state, duration, err });
+  });
 
   it('shows the landing page and opens sign-in', async function () {
     await open('/');

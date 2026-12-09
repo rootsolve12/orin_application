@@ -43,10 +43,12 @@ class DriverFactory {
           });
         }
 
-        driver = await new Builder()
-          .forBrowser('chrome')
-          .setChromeOptions(opts)
-          .build();
+        if (process.env.CHROME_BIN) opts.setChromeBinaryPath(process.env.CHROME_BIN);
+        const builder = new Builder().forBrowser('chrome').setChromeOptions(opts);
+        if (process.env.CHROMEDRIVER_BIN) {
+          builder.setChromeService(new chrome.ServiceBuilder(process.env.CHROMEDRIVER_BIN));
+        }
+        driver = await builder.build();
         break;
       }
 

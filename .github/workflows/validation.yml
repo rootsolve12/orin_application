@@ -34,6 +34,7 @@ jobs:
             frontend/package-lock.json
             selenium-testing/package-lock.json
       - uses: browser-actions/setup-chrome@v1
+        id: chrome
         with:
           chrome-version: stable
           install-chromedriver: true
@@ -53,6 +54,8 @@ jobs:
           APP_URL: http://127.0.0.1:5173
           BROWSER: chrome
           HEADLESS: 'true'
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+          CHROMEDRIVER_BIN: ${{ steps.chrome.outputs.chromedriver-path }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -100,22 +103,16 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Configure Firebase and compile native APK
+      - name: Compile native APK for the Firebase emulators
         working-directory: android
-        env:
-          FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
-          ORIN_API_URL: ${{ vars.ORIN_API_URL }}
-        run: |
-          test -n "$FIREBASE_ANDROID_CONFIG"
-          printf '%s' "$FIREBASE_ANDROID_CONFIG" > app/google-services.json
-          gradle :app:testDebugUnitTest :app:assembleDebug -PorinApiUrl="$ORIN_API_URL"
+        run: gradle :app:testDebugUnitTest :app:assembleDebug -PorinUseEmulators=true
       - uses: actions/upload-artifact@v4
         with:
-          name: orin-debug-apk
+          name: orin-emulator-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - run: npm ci && npx appium driver install --source=npm appium-uiautomator2-driver@2.34.2
@@ -126,11 +123,8 @@ jobs:
           api-level: 35
           arch: x86_64
           script: |
-            cd appium-testing
-            npx appium > appium.log 2>&1 &
-            for i in {1..45}; do curl -fsS http://127.0.0.1:4723/status && break; sleep 1; done
-            curl -fsS http://127.0.0.1:4723/status
-            npm test
+            gradle -p android :app:connectedDebugAndroidTest -PorinUseEmulators=true
+            npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore 'cd appium-testing && bash run-emulator-tests.sh'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -139,6 +133,7 @@ jobs:
             appium-testing/appium.log
             appium-testing/reports/
             android/app/build/test-results/
+            android/app/build/outputs/androidTest-results/
 
   audit:
     runs-on: ubuntu-latest
