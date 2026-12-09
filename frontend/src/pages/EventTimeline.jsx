@@ -1,28 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  Check, 
-  AlertCircle, 
-  Award, 
-  PlayCircle, 
-  Lock, 
-  Calendar, 
-  FileText, 
-  ChevronRight,
-  Clock,
-  BookOpen,
-  Terminal,
-  Code2,
-  CheckSquare,
-  Sparkles,
-  Loader2,
-  QrCode,
-  Zap,
-  ArrowRight
-} from 'lucide-react';
+import { ArrowLeft, Check, AlertCircle, Award, Lock, QrCode, Zap, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getAssessment, submitAssessment, updateUserProfile } from '../firebase/firestore';
+import { getEvent, getEventRegistration, getUserCertificateForEvent } from '../firebase/firestore';
 import SubmissionManager from '../components/SubmissionManager';
 
 export default function EventTimeline() {
@@ -37,7 +17,6 @@ export default function EventTimeline() {
   const [event, setEvent] = useState(null);
   const [registration, setRegistration] = useState(null);
   const [certificate, setCertificate] = useState(null);
-  const [assessment, setAssessment] = useState(null);
   
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -50,71 +29,11 @@ export default function EventTimeline() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Assessment Workspace States
-  const [showWorkspace, setShowWorkspace] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(600); // 10 minutes
-  const [selectedAnswers, setSelectedAnswers] = useState({});
-  const [selectedLanguage, setSelectedLanguage] = useState('JavaScript');
-  const [editorCode, setEditorCode] = useState('// Write a function to check if a number is prime\nfunction isPrime(num) {\n  \n}');
-  const [isRunningTests, setIsRunningTests] = useState(false);
-  const [testResult, setTestResult] = useState('');
-  const [isSubmittingAssess, setIsSubmittingAssess] = useState(false);
-
-  // Assessment Timer Effect
-  useEffect(() => {
-    if (!showWorkspace) return;
-    if (timeLeft <= 0) {
-      handleAutoSubmit();
-      return;
-    }
-    const timer = setInterval(() => {
-      setTimeLeft(prev => prev - 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [showWorkspace, timeLeft]);
-
   // Load Timeline Data
   useEffect(() => {
     if (!currentUser || !eventId) return;
     const fetchData = async () => {
       try {
-        if (eventId && eventId.startsWith('mock')) {
-          const mockData = {
-            id: eventId,
-            title: eventId === 'mock1' ? 'Web3 Security Workshop' : eventId === 'mock2' ? 'Solidity Advanced Assessment' : 'Orin Community Hackathon',
-            category: 'Conference',
-            level: 'Intermediate',
-            date: new Date(Date.now() + 5 * 86400000).toISOString(),
-            endDate: new Date(Date.now() + 7 * 86400000).toISOString(),
-            format: 'Online',
-            registeredCount: 342,
-            maxCapacity: 500,
-            certificate: 'Yes',
-            isTeamEvent: eventId === 'mock3',
-            description: 'A comprehensive educational event and competition for student developers.',
-            venue: 'Virtual Room',
-            eligibility: 'Open to all students',
-            teamSize: '1 - 4 members',
-            prizes: [
-              { label: 'Winner', value: '₹50,000' }
-            ],
-            skills: ['Blockchain', 'Security', 'React'],
-            schedule: [
-              { day: 'Day 1', time: '10:00 AM', title: 'Introduction', desc: 'Orientation session' }
-            ],
-            faqs: [
-              { q: 'Is it free?', a: 'Yes, it is completely free.' }
-            ],
-            organizer: 'Orin Community',
-            currentRoundIndex: eventId === 'mock1' ? 1 : eventId === 'mock2' ? 2 : 0,
-            rounds: ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification']
-          };
-          setEvent(mockData);
-          setRegistration({ status: 'Approved' });
-          setLoading(false);
-          return;
-        }
-
         const eventData = await getEvent(eventId);
         setEvent(eventData);
 
@@ -124,8 +43,6 @@ export default function EventTimeline() {
         const certData = await getUserCertificateForEvent(eventId, currentUser.uid);
         setCertificate(certData);
 
-        const assessData = await getAssessment(eventId, currentUser.uid);
-        setAssessment(assessData);
       } catch (err) {
         console.error("Error loading timeline data:", err);
       } finally {
@@ -164,90 +81,6 @@ export default function EventTimeline() {
   const currentStageName = mapRoundToStage(rounds[currentRoundIndex] || 'Registration');
   const activeStageIndex = stages.indexOf(currentStageName);
 
-  const MCQ_QUESTIONS = [
-    {
-      id: 1,
-      q: "What is the time complexity of searching in a balanced Binary Search Tree (BST)?",
-      options: ["O(1)", "O(log N)", "O(N)", "O(N log N)"],
-      correct: "O(log N)"
-    },
-    {
-      id: 2,
-      q: "Which Firebase database service offers native offline support and complex nested array updates?",
-      options: ["Realtime Database", "Cloud Storage", "Cloud Firestore", "Authentication"],
-      correct: "Cloud Firestore"
-    },
-    {
-      id: 3,
-      q: "Which React hook is designed specifically for side-effect data fetching on mount?",
-      options: ["useState", "useEffect", "useMemo", "useContext"],
-      correct: "useEffect"
-    }
-  ];
-
-  const runCodeTests = () => {
-    setTestResult('Code execution is unavailable. No tests have been run.');
-  };
-
-  const handleAutoSubmit = () => {
-    alert("Time has expired! Submitting your workspace answers automatically.");
-    submitWorkspaceAnswers();
-  };
-
-  const submitWorkspaceAnswers = async () => {
-    setIsSubmittingAssess(true);
-    try {
-      let correct = 0;
-      let wrong = 0;
-      
-      MCQ_QUESTIONS.forEach(q => {
-        const selected = selectedAnswers[q.id];
-        if (selected) {
-          if (selected === q.correct) {
-            correct += 1;
-          } else {
-            wrong += 1;
-          }
-        }
-      });
-
-      // Calculate score (+4 correct, -1 wrong)
-      const mcqScore = (correct * 4) - (wrong * 1);
-      
-      const payload = {
-        mcqScore,
-        correctAnswersCount: correct,
-        wrongAnswersCount: wrong,
-        editorCode,
-        selectedLanguage,
-        totalMcqQuestions: MCQ_QUESTIONS.length,
-        submittedAt: new Date().toISOString()
-      };
-
-      await submitAssessment(eventId, currentUser.uid, payload);
-      try {
-        await updateUserProfile(currentUser.uid, { assessmentCompleted: true });
-      } catch (err) {
-        console.error("Non-fatal profile update error:", err);
-      }
-      alert('Assessment submitted successfully!');
-      setAssessment(payload);
-      setShowWorkspace(false);
-      setRefreshKey(k => k + 1);
-    } catch (err) {
-      console.error(err);
-      alert('Failed to submit assessment.');
-    } finally {
-      setIsSubmittingAssess(false);
-    }
-  };
-
-  const formatTime = (secs) => {
-    const mins = Math.floor(secs / 60);
-    const remainingSecs = secs % 60;
-    return `${mins}:${remainingSecs < 10 ? '0' : ''}${remainingSecs}`;
-  };
-
   return (
     <div style={{ maxWidth: '900px', margin: '0 auto', padding: '0 24px 40px', color: '#1A1A1A' }}>
       
@@ -268,20 +101,15 @@ export default function EventTimeline() {
             </div>
             <h2 style={{ fontSize: '24px', fontWeight: '800', marginBottom: '12px' }}>Welcome to the Action Center!</h2>
             <p style={{ color: 'var(--text-light)', fontSize: '15px', marginBottom: '32px', lineHeight: '1.6' }}>
-              Your registration is confirmed. To secure your spot and unlock the next stages, please proceed to your active tasks.
+              Your registration request has been submitted. Follow its status and the event schedule here.
             </p>
             
             <button 
-              onClick={() => {
-                setShowWelcomeModal(false);
-                if (currentStageName === 'Assessment' || rounds[currentRoundIndex] === 'Screening') {
-                   setShowWorkspace(true);
-                }
-              }}
+              onClick={() => setShowWelcomeModal(false)}
               className="btn-primary" 
               style={{ width: '100%', fontSize: '16px', padding: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
             >
-              Start Active Assessment <ArrowRight size={18} />
+              View event timeline <ArrowRight size={18} />
             </button>
             <button 
               onClick={() => setShowWelcomeModal(false)}
@@ -461,39 +289,11 @@ export default function EventTimeline() {
             </div>
           )}
 
-          {/* Timed Assessment Engine Section */}
-          {registration?.status === 'Approved' && rounds[currentRoundIndex] === 'Assessment' && (
-            <div style={{ background: 'white', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '24px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <BookOpen size={18} color="var(--primary)" /> Timed Screening Assessment
-              </h3>
-
-              {assessment ? (
-                <div style={{ background: 'rgba(40,167,69,0.04)', border: '1px solid rgba(40,167,69,0.2)', padding: '16px', borderRadius: '12px', textAlign: 'center' }}>
-                  <CheckCircle size={32} color="#28A745" style={{ margin: '0 auto 10px' }} />
-                  <h4 style={{ fontWeight: '700', fontSize: '14px', color: '#28A745' }}>Assessment Logged</h4>
-                  <p style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '6px' }}>
-                    Your screening score has been recorded.
-                  </p>
-                  <div style={{ marginTop: '12px', fontSize: '13px', fontWeight: '800', color: 'var(--primary)' }}>
-                    MCQ Score: {assessment.mcqScore} / 12 points
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <p style={{ fontSize: '13px', color: 'var(--text-light)', lineHeight: '1.6', marginBottom: '16px' }}>
-                    Complete the timed screening questions to unlock the next stages. Assessment contains MCQs (negative marking active) and a code editor.
-                  </p>
-                  <button 
-                    onClick={() => setShowWorkspace(true)} 
-                    className="btn-primary" 
-                    style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-                  >
-                    <PlayCircle size={18} /> Launch Assessment Workspace
-                  </button>
-                </div>
-              )}
-            </div>
+          {registration?.status === 'Approved' && currentStageName === 'Assessment' && (
+            <section style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 20, padding: 24 }}>
+              <h3>Assessment</h3>
+              <p>In-app assessments are unavailable. Check event announcements for instructions from the organizer.</p>
+            </section>
           )}
 
           {/* Submission Gate */}
@@ -538,145 +338,6 @@ export default function EventTimeline() {
       </div>
 
       {/* TIMED ASSESSMENT WORKSPACE FULL MODAL */}
-      {showWorkspace && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'var(--background)', zIndex: 10005, display: 'flex', flexDirection: 'column' }}>
-          
-          {/* Top Timer Bar */}
-          <div style={{ height: '70px', background: 'white', borderBottom: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 32px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <BookOpen color="var(--primary)" size={20} />
-              <h3 style={{ fontSize: '16px', fontWeight: '800' }}>Assessment Workspace</h3>
-            </div>
-            
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', background: timeLeft < 60 ? '#FFF0F0' : 'rgba(123,97,255,0.08)', borderRadius: '20px', border: '1.5px solid', borderColor: timeLeft < 60 ? '#FFD0D0' : 'var(--primary)' }}>
-              <Clock size={16} color={timeLeft < 60 ? '#DC3545' : 'var(--primary)'} />
-              <strong style={{ fontSize: '15px', fontFamily: 'monospace', color: timeLeft < 60 ? '#DC3545' : 'var(--primary)' }}>
-                {formatTime(timeLeft)}
-              </strong>
-            </div>
-
-            <button 
-              onClick={() => { if (window.confirm("Quit assessment? All active inputs will be lost.")) setShowWorkspace(false); }}
-              className="btn-primary" 
-              style={{ background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)', padding: '6px 16px', fontSize: '13px' }}
-            >
-              Quit Test
-            </button>
-          </div>
-
-          {/* Split Screen Workspace Panel */}
-          <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-            
-            {/* Left Side: MCQ Section */}
-            <div style={{ width: '50%', borderRight: '1px solid var(--border-light)', overflowY: 'auto', padding: '32px', background: 'white' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h4 style={{ fontWeight: '800', fontSize: '16px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <CheckSquare size={16} color="var(--primary)" /> MCQ Question Set
-                </h4>
-                <span style={{ fontSize: '11px', background: '#FFF3CD', color: '#856404', padding: '4px 8px', borderRadius: '6px', fontWeight: '700' }}>
-                  ⚠️ Correct: +4 | Wrong: -1 points
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
-                {MCQ_QUESTIONS.map((q, idx) => (
-                  <div key={q.id} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ fontSize: '14px', fontWeight: '700', lineHeight: '1.5' }}>
-                      {idx + 1}. {q.q}
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                      {q.options.map(opt => {
-                        const isSelected = selectedAnswers[q.id] === opt;
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() => setSelectedAnswers(prev => ({ ...prev, [q.id]: opt }))}
-                            style={{
-                              padding: '12px',
-                              borderRadius: '10px',
-                              border: '1.5px solid',
-                              borderColor: isSelected ? 'var(--primary)' : 'var(--border-light)',
-                              background: isSelected ? 'rgba(123, 97, 255, 0.04)' : 'var(--surface)',
-                              cursor: 'pointer',
-                              textAlign: 'left',
-                              fontSize: '13px',
-                              fontWeight: isSelected ? '700' : '500',
-                              transition: 'all 0.1s'
-                            }}
-                          >
-                            {opt}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Right Side: Coding Simulator Workspace */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#282C34', color: '#ABB2BF', padding: '24px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                <h4 style={{ fontWeight: '800', fontSize: '14px', color: 'white', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Code2 size={16} /> Code Editor Sandbox
-                </h4>
-                
-                <select 
-                  value={selectedLanguage}
-                  onChange={(e) => setSelectedLanguage(e.target.value)}
-                  style={{ background: '#21252B', border: '1px solid #4C525D', color: '#ABB2BF', padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: '700', outline: 'none' }}
-                >
-                  <option>JavaScript</option>
-                  <option>Python</option>
-                  <option>Java</option>
-                </select>
-              </div>
-
-              {/* Text editor mock */}
-              <textarea 
-                value={editorCode}
-                onChange={e => setEditorCode(e.target.value)}
-                style={{ flex: 1, background: '#21252B', border: '1px solid #3E4451', borderRadius: '12px', color: '#98C379', fontFamily: 'monospace', padding: '16px', fontSize: '13px', resize: 'none', outline: 'none', lineHeight: '1.6' }}
-              />
-
-              {/* Test Cases Output */}
-              <div style={{ height: '120px', background: '#1E222B', border: '1px solid #3E4451', borderRadius: '12px', marginTop: '16px', padding: '12px', fontFamily: 'monospace', fontSize: '12px', overflowY: 'auto' }}>
-                <div style={{ color: '#E5C07B', fontWeight: '700', marginBottom: '6px' }}>Sandbox Console:</div>
-                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', color: '#61AFEF' }}>
-                  {testResult || 'Code execution service is not connected.'}
-                </pre>
-              </div>
-
-              {/* Code Panel Actions */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16px' }}>
-                <button 
-                  onClick={runCodeTests}
-                  disabled={true}
-                  className="btn-primary" 
-                  style={{ background: '#3E4451', border: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}
-                >
-                  {isRunningTests ? <Loader2 size={14} className="animate-spin" /> : <Terminal size={14} />} 
-                  {isRunningTests ? 'Compiling tests...' : 'Code execution unavailable'}
-                </button>
-
-                <button 
-                  onClick={() => { if (window.confirm("Are you ready to submit your screening assessment?")) submitWorkspaceAnswers(); }}
-                  disabled={isSubmittingAssess}
-                  className="btn-primary" 
-                  style={{ background: '#28A745', border: 'none', padding: '10px 24px', fontWeight: '800', fontSize: '13px' }}
-                >
-                  {isSubmittingAssess ? 'Logging results...' : 'Submit Assessment'}
-                </button>
-              </div>
-
-            </div>
-
-          </div>
-
-        </div>
-      )}
-
     </div>
   );
 }

@@ -1,15 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Search, SlidersHorizontal, Loader2, Calendar, MapPin, Users, Award, 
-  Clock, ArrowRight, TrendingUp, ChevronRight, Bookmark 
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, SlidersHorizontal } from 'lucide-react';
 import { getAllEvents, getUserProfile } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 
 
 export default function Explore() {
-  const { currentUser, userProfile } = useAuth();
+  const { currentUser } = useAuth();
   const [dbEvents, setDbEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   

@@ -1,16 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserProfile, getUserRegistrations, getUserCertificates, updateUserProfile } from '../firebase/firestore';
-import { 
-  Trophy, Award, BookOpen, Settings, MapPin, Edit2, Camera, Download, Share2, 
-  CheckCircle, Plus, Search, Check, Briefcase, GraduationCap, Mail, X, TrendingUp, 
-  PieChart, Activity, Zap, Star, Shield, PlayCircle, FolderOpen, Heart, ShieldAlert,
-  Users, Clock
-} from 'lucide-react';
+import { Trophy, Award, BookOpen, Edit2, Camera, Download, Share2, CheckCircle, Plus, Search, Briefcase, GraduationCap, Mail, X, TrendingUp, Activity, Zap, Star, Shield, PlayCircle, ShieldAlert, Clock } from 'lucide-react';
 
 export default function Profile() {
-  const { currentUser } = useAuth();
+  const { currentUser, isOrganizer } = useAuth();
   const navigate = useNavigate();
   
   const [profileData, setProfileData] = useState(null);
@@ -177,7 +172,7 @@ export default function Profile() {
                 {profileData.displayName || currentUser.displayName || 'Developer'}
               </h1>
               <span style={{ background: 'var(--primary-light)', color: 'var(--primary)', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '800', textTransform: 'uppercase' }}>
-                {profileData.role === 'organizer' ? 'Organizer' : 'Participant'}
+                {isOrganizer ? 'Organizer' : 'Participant'}
               </span>
             </div>
             

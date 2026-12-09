@@ -6,9 +6,10 @@ import {
   signOut,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from './config';
 
 /**
@@ -23,23 +24,31 @@ export const signUpWithEmail = async (email, password, displayName) => {
   await updateProfile(user, { displayName });
 
   // Create Firestore user document
-  await setDoc(doc(db, 'users', user.uid), {
-    uid: user.uid,
-    email: user.email,
-    displayName,
-    role: 'participant',
-    createdAt: serverTimestamp(),
-    onboardingComplete: false,
-    emailVerified: true,
-    skills: [],
-    eventsJoined: 0,
-    certificates: 0,
-    communities: 0,
-    skillsEarned: 0,
-  });
-
+  await ensureUserProfile(user, displayName);
+  await sendEmailVerification(user);
   return user;
 };
+
+export async function ensureUserProfile(user, displayName = user.displayName) {
+  const profile = doc(db, 'users', user.uid);
+  await runTransaction(db, async tx => {
+    if ((await tx.get(profile)).exists()) return;
+    tx.set(profile, {
+      photoURL: user.photoURL,
+      uid: user.uid,
+      email: user.email,
+      displayName,
+      role: 'participant',
+      createdAt: serverTimestamp(),
+      onboardingComplete: false,
+      skills: [],
+      eventsJoined: 0,
+      certificates: 0,
+      communities: 0,
+      skillsEarned: 0,
+    });
+  });
+}
 
 /**
  * Sign in with email & password.
@@ -57,25 +66,7 @@ export const loginWithGoogle = async () => {
   const userCredential = await signInWithPopup(auth, googleProvider);
   const user = userCredential.user;
 
-  // Check if user doc already exists
-  const userDoc = await getDoc(doc(db, 'users', user.uid));
-  if (!userDoc.exists()) {
-    await setDoc(doc(db, 'users', user.uid), {
-      uid: user.uid,
-      email: user.email,
-      displayName: user.displayName,
-      photoURL: user.photoURL,
-      role: 'participant',
-      createdAt: serverTimestamp(),
-      onboardingComplete: false,
-      skills: [],
-      eventsJoined: 0,
-      certificates: 0,
-      communities: 0,
-      skillsEarned: 0,
-    });
-  }
-
+  await ensureUserProfile(user);
   return user;
 };
 

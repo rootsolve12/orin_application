@@ -1,25 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { 
-  Trophy, 
-  Award, 
-  BookOpen, 
-  MapPin, 
-  Plus, 
-  Trash2, 
-  Edit, 
-  ExternalLink, 
-  Globe, 
-  Calendar, 
-  ArrowLeft, 
-  X, 
-  Briefcase, 
-  FileText, 
-  Code,
-  Loader2,
-  CheckCircle,
-  AlertCircle
-} from 'lucide-react';
+import { Trophy, Award, MapPin, Plus, Trash2, Edit, ExternalLink, Globe, Calendar, ArrowLeft, X, Briefcase, FileText, Code, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   getUserProfile, 
@@ -74,8 +55,7 @@ export default function Portfolio() {
   const [formDescription, setFormDescription] = useState('');
   const [formLink, setFormLink] = useState('');
 
-  const fetchPortfolioData = async () => {
-    setLoading(true);
+  const fetchPortfolioData = useCallback(async () => {
     try {
       if (username) {
         // Query profile by username
@@ -103,11 +83,11 @@ export default function Portfolio() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUser, username]);
 
   useEffect(() => {
-    fetchPortfolioData();
-  }, [currentUser, username]);
+    void Promise.resolve().then(fetchPortfolioData);
+  }, [fetchPortfolioData]);
 
   const openAddModal = () => {
     setModalType('add');

@@ -2,180 +2,101 @@ name: ORIN Validation
 
 on:
   push:
-    branches:
-      - main
-      - development/experience-lab
+    branches: [main, development/experience-lab]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+
 concurrency:
   group: orin-validation-${{ github.ref }}
   cancel-in-progress: true
+
 env:
   NODE_VERSION: '22'
+# Bash propagates failures from test commands piped to artifact reports.
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  build-web:
-    name: Build Web App
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Install Dependencies
-        working-directory: ./frontend
-        run: npm install --legacy-peer-deps
-      - name: Build React
-        working-directory: ./frontend
-        run: npm run build
-
-  selenium-e2e:
-    name: E2E Tests (${{ matrix.browser }})
-    runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chrome]
-
-    steps:
-      # ── 1. Checkout ───────────────────────────────────────────────────────
-      - name: 📥 Checkout repository
-        uses: actions/checkout@v4
-
-      # ── 2. Node.js Setup ──────────────────────────────────────────────────
-      - name: 🟢 Setup Node.js 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
           cache-dependency-path: |
             frontend/package-lock.json
             selenium-testing/package-lock.json
-
-      # ── 3. Install Frontend Dependencies ─────────────────────────────────
-      - name: 📦 Install Frontend Dependencies
-        run: npm ci
-        working-directory: frontend
-
-      # ── 4. Build Frontend ─────────────────────────────────────────────────
-      - name: 🏗️ Build React Application
-        run: npm run build
-        working-directory: frontend
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-
-      # ── 5. Start Dev Server in background ────────────────────────────────
-      - name: 🚀 Start Vite Dev Server
-        run: |
-          npm run dev &
-          echo "Waiting for dev server to be ready..."
-          npx wait-on http://localhost:5173 --timeout 60000
-        working-directory: frontend
-        env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
-          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
-          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
-          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
-
-      # ── 6. Setup Chrome ───────────────────────────────────────────────────
-      - name: 🌐 Setup Chrome Browser
-        uses: browser-actions/setup-chrome@v1
-        if: matrix.browser == 'chrome'
+      - uses: browser-actions/setup-chrome@v1
         with:
           chrome-version: stable
-
-      # ── 7. Install Selenium Framework Dependencies ────────────────────────
-      - name: 📦 Install Selenium Framework Dependencies
-        run: npm install
-        working-directory: selenium-testing
-
-      # ── 8. Run E2E Tests ──────────────────────────────────────────────────
-      - name: 🧪 Run E2E Tests
-        run: npm run test:ci
-        working-directory: selenium-testing
+          install-chromedriver: true
+      - run: npm ci && npm run lint && npm run build
+        working-directory: frontend
         env:
-          APP_URL: http://localhost:5173
-          BROWSER: ${{ matrix.browser }}
-          HEADLESS: ${{ 'true' }}
-          TEST_USER_EMAIL: ${{ secrets.E2E_TEST_USER_EMAIL }}
-          TEST_USER_PASSWORD: ${{ secrets.E2E_TEST_USER_PASSWORD }}
-          NODE_ENV: ci
-
-      # ── 9. Upload Test Reports ────────────────────────────────────────────
-      - name: 📊 Upload HTML Test Report
-        uses: actions/upload-artifact@v4
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - run: npm ci
+        working-directory: selenium-testing
+      - name: Run Selenium against the built frontend
+        run: |
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 5173 > web.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5173 >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173 >/dev/null
+          npm --prefix selenium-testing run test:ci
+        env:
+          APP_URL: http://127.0.0.1:5173
+          BROWSER: chrome
+          HEADLESS: 'true'
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-html-report-${{ matrix.browser }}
-          path: selenium-testing/reports/html/
-          retention-days: 30
+          name: web-test-report
+          path: |
+            web.log
+            selenium-testing/reports/
 
-      - name: 📊 Upload Excel Test Report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-excel-report-${{ matrix.browser }}
-          path: selenium-testing/reports/*.xlsx
-          retention-days: 30
-
-      - name: 📸 Upload Failure Screenshots
-        uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: e2e-screenshots-${{ matrix.browser }}
-          path: selenium-testing/reports/screenshots/
-          retention-days: 14
-
-      - name: 📄 Upload Logs
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: e2e-logs-${{ matrix.browser }}
-          path: selenium-testing/reports/logs/
-          retention-days: 7
-
-
-  backend-tests:
-    name: Backend API Tests
-    needs: build-web
+  backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - name: Install Dependencies
-        working-directory: ./backend
-        run: npm install
-      - name: Run Backend Suite
-        working-directory: ./backend
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+        working-directory: backend
+      - name: Run API tests against isolated Firebase emulators
         env:
-          JWT_SECRET: ci-only-test-secret-not-for-production
-        run: mkdir -p reports && npm test -- --json --outputFile=reports/jest-report.json
-      - name: Upload Backend Report
-        uses: actions/upload-artifact@v4
+          ORIN_FIREBASE_INTEGRATION: 'true'
+        run: |
+          mkdir -p backend/reports
+          npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore 'cd backend && npm test -- --test-reporter=tap' 2>&1 | tee backend/reports/firebase.tap
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: backend-api-report
+          name: backend-test-report
           path: backend/reports/
 
-  build-apk:
-    name: Build Native Android APK
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: appium-testing/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -183,176 +104,81 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Configure Firebase
+      - name: Configure Firebase and compile native APK
         working-directory: android
         env:
           FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
+          ORIN_API_URL: ${{ vars.ORIN_API_URL }}
         run: |
           test -n "$FIREBASE_ANDROID_CONFIG"
           printf '%s' "$FIREBASE_ANDROID_CONFIG" > app/google-services.json
-      - name: Build native APK
-        working-directory: android
-        run: gradle :app:assembleDebug
+          gradle :app:testDebugUnitTest :app:assembleDebug -PorinApiUrl="$ORIN_API_URL"
       - uses: actions/upload-artifact@v4
         with:
           name: orin-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-  k6-load-test:
-    name: k6 Load Test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install k6
-        run: |
-          sudo gpg -k
-          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
-          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
-          sudo apt-get update
-          sudo apt-get install k6
-      - name: Run Load Test
-        working-directory: ./load-testing
-        run: k6 run --summary-export=reports/k6-summary.json master-load.js
-      - name: Upload k6 Report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: k6-load-report
-          path: load-testing/reports/
-
-  appium-tests:
-    name: Appium Mobile Tests
-    needs: build-apk
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/download-artifact@v4
-        with:
-          name: orin-debug-apk
-          path: android/app/build/outputs/apk/debug
-      - uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: '21'
-      - name: Install Appium dependencies
+      - run: npm ci && npx appium driver install --source=npm appium-uiautomator2-driver@2.34.2
         working-directory: appium-testing
-        run: npm install && npx appium driver install --source=npm appium-uiautomator2-driver@2.34.2
       - name: Run Appium on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
-          script: cd appium-testing && (npx appium > appium.log 2>&1 & for i in {1..60}; do curl -fsS http://127.0.0.1:4723/status && break; sleep 2; done; curl -fsS http://127.0.0.1:4723/status && npm test)
-
-      - name: Upload Appium Report
-        uses: actions/upload-artifact@v4
+          script: |
+            cd appium-testing
+            npx appium > appium.log 2>&1 &
+            for i in {1..45}; do curl -fsS http://127.0.0.1:4723/status && break; sleep 1; done
+            curl -fsS http://127.0.0.1:4723/status
+            npm test
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: appium-mobile-report
-          path: appium-testing/reports/
+          name: android-test-report
+          path: |
+            appium-testing/appium.log
+            appium-testing/reports/
+            android/app/build/test-results/
 
-  security-tests:
-    name: 🔐 Security Assessment
+  audit:
     runs-on: ubuntu-latest
-
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [frontend, backend]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-
-      # Run npm audit on backend
-      - name: Install Backend Dependencies
-        working-directory: backend
-        run: npm ci --ignore-scripts 2>/dev/null || npm install --ignore-scripts
-
-      - name: Run npm audit
-        working-directory: backend
-        run: |
-          echo "## 🔍 Dependency Audit Results" >> $GITHUB_STEP_SUMMARY
-          npm audit --omit=dev --audit-level=high 2>&1 | tee audit-results.txt
-          echo '```' >> $GITHUB_STEP_SUMMARY
-          head -n 50 audit-results.txt >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
-
-      # Scan for hardcoded secrets
-      - name: Scan for Hardcoded Secrets
-        continue-on-error: true
-        run: |
-          echo "## 🔑 Hardcoded Secrets Scan" >> $GITHUB_STEP_SUMMARY
-          FOUND=0
-          if grep -rn "super_secret_key" backend/ --include="*.js" | grep -v node_modules; then
-            echo "⚠️ **CRITICAL**: Hardcoded JWT secret found" >> $GITHUB_STEP_SUMMARY
-            FOUND=1
-          fi
-          if [ $FOUND -ne 0 ]; then exit 1; fi
-          if [ $FOUND -eq 0 ]; then
-            echo "✅ No hardcoded secrets detected." >> $GITHUB_STEP_SUMMARY
-          fi
-
-      # Check security configuration
-      - name: Check Security Configuration
-        continue-on-error: true
-        run: |
-          echo "## ⚙️ Security Configuration" >> $GITHUB_STEP_SUMMARY
-          if grep -q "helmet" backend/package.json; then
-            echo "✅ helmet security headers installed" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ helmet not installed" >> $GITHUB_STEP_SUMMARY
-          fi
-          if grep -q "compression" backend/package.json; then
-            echo "✅ compression middleware installed" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ compression not installed" >> $GITHUB_STEP_SUMMARY
-          fi
-          if [ -f "backend/Dockerfile" ]; then
-            echo "✅ Dockerfile present" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ No Dockerfile found" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      # Install security report generator dependencies
-      - name: Install Security Report Dependencies
-        working-directory: vulnerability-test-results
-        run: npm ci 2>/dev/null || npm install
-
-      # Generate all security Excel reports
-      - name: Generate Security Findings Report
-        working-directory: vulnerability-test-results
-        run: node generate-excel.js
-
-      - name: Generate Security Test Cases Report (310 cases)
-        working-directory: vulnerability-test-results
-        run: node generate-test-cases.js
-
-      # Upload all security Excel reports as artifacts
-      - name: Upload Security Reports
+      - run: npm audit --omit=dev --audit-level=high --json | tee audit.json
+        working-directory: ${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: security-assessment-reports
-          path: |
-            vulnerability-test-results/findings.xlsx
-            vulnerability-test-results/endpoint-inventory.xlsx
-            vulnerability-test-results/security-test-cases.xlsx
-            vulnerability-test-results/security-review.md
-            vulnerability-test-results/executive-summary.md
-            vulnerability-test-results/dependency-report.md
-          retention-days: 30
+          name: dependency-audit-${{ matrix.project }}
+          path: ${{ matrix.project }}/audit.json
 
-
-  verify-all:
-    name: Verify All -- 300 Web + 300 Mobile + Load
-    needs: [selenium-e2e, backend-tests, k6-load-test, appium-tests, security-tests]
+  load:
     runs-on: ubuntu-latest
     steps:
-      - name: Final Verification
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: grafana/setup-k6-action@v1
+      - run: npm ci
+        working-directory: backend
+      - name: Start backend and run k6
         run: |
-          echo "Required upstream jobs completed successfully; inspect reports for actual coverage."
+          node backend/server.js > load-backend.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5000/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5000/health
+          k6 run --summary-export=k6-summary.json load-testing/master-load.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-test-report
+          path: |
+            k6-summary.json
+            load-backend.log

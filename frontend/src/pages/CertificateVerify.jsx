@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { CheckCircle, ShieldCheck, Download, Award, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
-import { verifyCertificate } from '../firebase/firestore';
+import { CheckCircle, ShieldCheck, Download, Award, AlertTriangle, Loader2 } from 'lucide-react';
+import { certificatePdfUrl, verifyCertificate } from '../firebase/firestore';
 
 export default function CertificateVerify() {
   const { id } = useParams();
@@ -121,9 +121,9 @@ export default function CertificateVerify() {
       </div>
 
       <div style={{ marginTop: '40px', display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
-        <button className="btn-primary" onClick={() => window.print()} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
-          <Download size={18} /> Print Certificate
-        </button>
+        <a className="btn-primary" href={certificatePdfUrl(certData.certId)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
+          <Download size={18} /> Download PDF
+        </a>
         <button onClick={handleCopyVerifyLink} className="btn-primary" style={{ background: 'white', color: 'var(--text)', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
           <CheckCircle size={18} color="#28A745" /> Copy Verification Link
         </button>

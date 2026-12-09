@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { signUpWithEmail, loginWithGoogle } from '../firebase/auth';
 import { updateUserProfile } from '../firebase/firestore';
 import { 
@@ -24,8 +24,8 @@ const ROLES = [
   },
   {
     id: 'organizer',
-    label: 'Organizer',
-    desc: 'Create, launch, and manage events, and evaluate submissions',
+    label: 'Request organizer access',
+    desc: 'Apply to create and manage academic events',
     icon: <Shield size={32} />
   },
 ];
@@ -58,36 +58,14 @@ export default function Signup() {
   const [selectedRole, setSelectedRole] = useState('participant');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
 
-  // Password Requirements State
-  const [strengthScore, setStrengthScore] = useState(0);
-  const [checks, setChecks] = useState({
-    length: false,
-    uppercase: false,
-    number: false,
-    special: false
-  });
-
-  // Calculate Password Strength in real time
-  useEffect(() => {
-    const nextChecks = {
-      length: password.length >= 6,
-      uppercase: /[A-Z]/.test(password),
-      number: /[0-9]/.test(password),
-      special: /[^A-Za-z0-9]/.test(password),
-    };
-    setChecks(nextChecks);
-
-    let score = 0;
-    if (password.length > 0) {
-      if (nextChecks.length) score += 25;
-      if (nextChecks.uppercase) score += 25;
-      if (nextChecks.number) score += 25;
-      if (nextChecks.special) score += 25;
-    }
-    setStrengthScore(score);
-  }, [password]);
+  const checks = {
+    length: password.length >= 6,
+    uppercase: /[A-Z]/.test(password),
+    number: /[0-9]/.test(password),
+    special: /[^A-Za-z0-9]/.test(password),
+  };
+  const strengthScore = Object.values(checks).filter(Boolean).length * 25;
 
   // Validation Checkers
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -118,7 +96,9 @@ export default function Signup() {
     setLoading(true);
     try {
       const user = await signUpWithEmail(email, password, name);
-      await updateUserProfile(user.uid, { role: selectedRole });
+      if (selectedRole === 'organizer') {
+        await updateUserProfile(user.uid, { organizerInterest: true });
+      }
       // Onboarding state triggers redirect in GuestRoute automatically
     } catch (err) {
       setError(err.message || 'An error occurred during account creation.');

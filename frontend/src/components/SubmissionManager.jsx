@@ -1,18 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  UploadCloud, 
-  Link as LinkIcon, 
-  Lock, 
-  CheckCircle, 
-  FileText, 
-  Trash2, 
-  Loader2, 
-  History, 
-  Plus, 
-  ExternalLink,
-  ChevronDown,
-  ChevronUp
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { UploadCloud, Lock, CheckCircle, FileText, Trash2, Loader2, History, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';

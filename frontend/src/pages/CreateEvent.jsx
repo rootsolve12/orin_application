@@ -1,13 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff,
-  Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Trophy, User, 
-  Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, 
-  FileText, CheckCircle2, Shield, Settings2, Info, ArrowRight, Save, Layout
-} from 'lucide-react';
+import { Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff, Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, FileText, Shield, Info, Save, Layout } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { createEvent, uploadEventBanner, updateUserProfile } from '../firebase/firestore';
+import { createEvent, uploadEventBanner } from '../firebase/firestore';
 import EventCard from '../components/EventCard';
 
 const PHASES = [
@@ -48,7 +43,7 @@ const TEMPLATES = [
 
 export default function CreateEvent() {
   const navigate = useNavigate();
-  const { currentUser, userProfile, refreshProfile } = useAuth();
+  const { currentUser, userProfile } = useAuth();
   
   const [currentPhase, setCurrentPhase] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -60,14 +55,6 @@ export default function CreateEvent() {
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
-  // Auto-upgrade user to organizer role in Firestore if they are logged in as a participant
-  useEffect(() => {
-    if (currentUser && userProfile && userProfile.role !== 'organizer') {
-      updateUserProfile(currentUser.uid, { role: 'organizer' }).then(() => {
-        refreshProfile();
-      });
-    }
-  }, [currentUser, userProfile, refreshProfile]);
 
   // Layout responsiveness
   useEffect(() => {
@@ -228,13 +215,6 @@ export default function CreateEvent() {
   const addFaq = () => setFormData(prev => ({ ...prev, faqs: [...prev.faqs, { q: '', a: '' }] }));
   const removeFaq = (index) => setFormData(prev => ({ ...prev, faqs: prev.faqs.filter((_, i) => i !== index) }));
 
-  const handleResourceChange = (index, field, value) => {
-    const updated = [...formData.resources];
-    updated[index][field] = value;
-    setFormData(prev => ({ ...prev, resources: updated }));
-  };
-  const addResource = () => setFormData(prev => ({ ...prev, resources: [...prev.resources, { title: '', url: '' }] }));
-  const removeResource = (index) => setFormData(prev => ({ ...prev, resources: prev.resources.filter((_, i) => i !== index) }));
 
   // Saving
   const handleSaveDraft = async () => {

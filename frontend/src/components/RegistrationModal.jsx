@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { registerForEvent } from '../firebase/firestore';
 import { ChevronRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
@@ -11,7 +11,7 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
   // Basic Details State
   const [firstName, setFirstName] = useState(profile?.name?.split(' ')[0] || '');
   const [lastName, setLastName] = useState(profile?.name?.split(' ').slice(1).join(' ') || '');
-  const [email, setEmail] = useState(currentUser?.email || '');
+  const email = currentUser?.email || '';
   const [mobile, setMobile] = useState(profile?.mobile || '');
   const [gender, setGender] = useState('Male'); // Default or pull from profile if exists
   const [institute, setInstitute] = useState(profile?.institution || '');
@@ -27,21 +27,21 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
   // Terms State
   const [agreed, setAgreed] = useState(false);
 
+  const [registrationError, setRegistrationError] = useState('');
+
   const handleRegister = async () => {
+    setRegistrationError('');
     if (!agreed) return alert('You must agree to the Terms & Conditions.');
     setIsSubmitting(true);
     try {
-      await registerForEvent(event.id, currentUser.uid, {
-        registrationData: {
-          firstName, lastName, email, mobile, gender, institute,
-          userType, domain, course, specialization, gradYear, duration
-        },
-        autoFilledProfile: profile
+      await registerForEvent(event.id, {
+        firstName, lastName, email, mobile, gender, institute,
+        userType, domain, course, specialization, gradYear, duration,
       });
       onSuccess('Registration Successful');
     } catch (err) {
       console.error(err);
-      onSuccess('Failed to register. You might be already registered.');
+      setRegistrationError(err.message || 'Registration failed. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -287,6 +287,7 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
           )}
 
         </div>
+        {registrationError && <p role="alert" style={{ padding: "0 32px" }}>{registrationError}</p>}
 
         {/* Footer Actions */}
         <div style={{ padding: '24px 32px', borderTop: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', background: 'var(--surface)' }}>

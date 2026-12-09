@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Settings as SettingsIcon, Save, Lock, ArrowLeft, Loader2, CheckCircle2, User, Bell, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
@@ -12,13 +12,13 @@ export default function Settings() {
   const { currentUser, userProfile, refreshProfile } = useAuth();
   
   // Profile states
-  const [displayName, setDisplayName] = useState('');
-  const [institution, setInstitution] = useState('');
-  const [bio, setBio] = useState('');
+  const [nameDraft, setDisplayName] = useState(null);
+  const [institutionDraft, setInstitution] = useState(null);
+  const [bioDraft, setBio] = useState(null);
 
   // Notification states
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [activityUpdates, setActivityUpdates] = useState(true);
+  const [emailAlertsDraft, setEmailAlerts] = useState(null);
+  const [activityUpdatesDraft, setActivityUpdates] = useState(null);
   
   // Operation states
   const [isSaving, setIsSaving] = useState(false);
@@ -26,20 +26,11 @@ export default function Settings() {
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
 
-  // Load current values
-  useEffect(() => {
-    if (userProfile) {
-      setDisplayName(userProfile.displayName || '');
-      setInstitution(userProfile.institution || '');
-      setBio(userProfile.bio || '');
-      
-      if (userProfile.notificationSettings) {
-        const ns = userProfile.notificationSettings;
-        setEmailAlerts(ns.emailAlerts !== false);
-        setActivityUpdates(ns.activityUpdates !== false);
-      }
-    }
-  }, [userProfile]);
+  const displayName = nameDraft ?? userProfile?.displayName ?? '';
+  const institution = institutionDraft ?? userProfile?.institution ?? '';
+  const bio = bioDraft ?? userProfile?.bio ?? '';
+  const emailAlerts = emailAlertsDraft ?? userProfile?.notificationSettings?.emailAlerts ?? true;
+  const activityUpdates = activityUpdatesDraft ?? userProfile?.notificationSettings?.activityUpdates ?? true;
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();

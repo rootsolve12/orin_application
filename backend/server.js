@@ -1,7 +1,9 @@
 const app = require('./app');
-const PORT = process.env.PORT || 5000;
+const port = process.env.PORT || 5000;
+const server = app.listen(port, () => console.log(`ORIN API listening on port ${port}`));
 
-app.listen(PORT, () => {
-  console.log(`\n🚀 Orin Backend Server running successfully on port ${PORT}`);
-});
-
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, () => {
+    server.close(error => { if (error) process.exitCode = 1; });
+  });
+}

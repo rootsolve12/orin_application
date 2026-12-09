@@ -1,16 +1,5 @@
 import React, { useState } from 'react';
-import { 
-  HelpCircle, 
-  ChevronDown, 
-  ChevronUp, 
-  Mail, 
-  CheckCircle, 
-  MessageSquare,
-  AlertTriangle,
-  FileText,
-  Search,
-  Loader2
-} from 'lucide-react';
+import { HelpCircle, ChevronDown, ChevronUp, Mail, CheckCircle, Search, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { createSupportTicket } from '../firebase/firestore';
 

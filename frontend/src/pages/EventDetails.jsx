@@ -1,12 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, Bookmark, Globe, Users, Award, MapPin, 
-  ChevronRight, ArrowRight, Check, Plus, UserPlus, 
-  Share2, MessageSquare, Edit3, Heart, Clock, Zap
-} from 'lucide-react';
+import { ArrowLeft, Globe, Users, Award, MapPin, ArrowRight, Share2, MessageSquare, Heart, Zap } from 'lucide-react';
 import RegistrationModal from '../components/RegistrationModal';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventTeams, createTeam, joinTeam, getTeam, toggleSaveEvent } from '../firebase/firestore';
+import { getEvent, getEventRegistration, toggleSaveEvent } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function EventDetails() {
@@ -16,17 +12,8 @@ export default function EventDetails() {
 
   const [event, setEvent] = useState(null);
   const [registration, setRegistration] = useState(null);
-  const [certificate, setCertificate] = useState(null);
   const [showRegistrationModal, setShowRegistrationModal] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  // Team states
-  const [eventTeams, setEventTeams] = useState([]);
-  const [myTeam, setMyTeam] = useState(null);
-  const [inviteCodeInput, setInviteCodeInput] = useState('');
-  const [newTeamName, setNewTeamName] = useState('');
-  const [isTeamingAction, setIsTeamingAction] = useState(false);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -43,27 +30,12 @@ export default function EventDetails() {
         if (data) {
           setEvent(data);
         } else {
-          // If no data found for the ID, we could show an error, but for this demo if they click a mock event, we just supply safe fallback values.
           setEvent({ id, title: 'Event Not Found', description: 'This event could not be loaded.' });
         }
         
         if (currentUser && data) {
           const reg = await getEventRegistration(id, currentUser.uid);
           setRegistration(reg);
-          const cert = await getUserCertificateForEvent(id, currentUser.uid);
-          setCertificate(cert);
-          
-          if (data.isTeamEvent) {
-            const teamsList = await getEventTeams(id);
-            setEventTeams(teamsList);
-            
-            if (userProfile?.teamId) {
-              const teamData = await getTeam(userProfile.teamId);
-              if (teamData && teamData.eventId === id) {
-                setMyTeam(teamData);
-              }
-            }
-          }
         }
       } catch (err) {
         console.error("Firebase Error:", err);
@@ -72,48 +44,7 @@ export default function EventDetails() {
       }
     };
     fetchEventData();
-  }, [id, currentUser, userProfile?.teamId, refreshKey]);
-
-  // Team Handlers
-  const handleCreateEventTeam = async (e) => {
-    e.preventDefault();
-    if (!newTeamName.trim()) return alert("Enter team name!");
-    setIsTeamingAction(true);
-    try {
-      await createTeam(currentUser.uid, newTeamName, id);
-      alert('Team created successfully!');
-      setNewTeamName('');
-      setRefreshKey(k => k + 1);
-      await refreshProfile();
-    } catch (err) { alert('Failed to create team.'); } 
-    finally { setIsTeamingAction(false); }
-  };
-
-  const handleJoinEventTeam = async (e) => {
-    e.preventDefault();
-    if (!inviteCodeInput.trim()) return alert("Enter invite code!");
-    setIsTeamingAction(true);
-    try {
-      const joined = await joinTeam(currentUser.uid, inviteCodeInput.trim().toUpperCase());
-      if (joined.eventId !== id) alert('Warning: Team not for this event!');
-      else alert('Joined team!');
-      setInviteCodeInput('');
-      setRefreshKey(k => k + 1);
-      await refreshProfile();
-    } catch (err) { alert('Invalid code.'); } 
-    finally { setIsTeamingAction(false); }
-  };
-
-  const handleJoinFinderTeam = async (targetTeam) => {
-    setIsTeamingAction(true);
-    try {
-      await joinTeam(currentUser.uid, targetTeam.inviteCode);
-      alert(`Joined team "${targetTeam.name}"!`);
-      setRefreshKey(k => k + 1);
-      await refreshProfile();
-    } catch (err) { alert('Failed to join team.'); } 
-    finally { setIsTeamingAction(false); }
-  };
+  }, [id, currentUser]);
 
   if (loading || !event) {
     return <div style={{ padding: '80px', textAlign: 'center', color: 'var(--muted-light)', fontWeight: '600' }}>Loading Event Workspace...</div>;

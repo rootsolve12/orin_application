@@ -1,9 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Award, Download, ExternalLink, Eye, ArrowLeft, Copy, Check, 
-  ShieldCheck, Loader2, Plus, X
-} from 'lucide-react';
+import { Award, ExternalLink, Eye, ArrowLeft, Copy, Check, ShieldCheck, Loader2, Plus, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserCertificates, addCertificate } from '../firebase/firestore';
 
@@ -268,7 +265,7 @@ export default function Certificates() {
 
       {/* --- ADD MANUAL CERTIFICATE MODAL --- */}
       {isAddModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', zIndex: 10001, display: 'flex', alignItems: 'center', justifycontent: 'center', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '24px' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', zIndex: 10001, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '24px' }}>
           <div style={{ background: 'var(--surface)', width: '95%', maxWidth: '500px', borderRadius: '16px', border: '1px solid var(--border-light)', padding: '32px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)', position: 'relative' }}>
             
             <button 

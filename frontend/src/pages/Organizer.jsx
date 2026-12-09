@@ -1,27 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Activity, 
-  Users, 
-  FileText, 
-  CheckCircle, 
-  BarChart2, 
-  X, 
-  Bot, 
-  AlertTriangle, 
-  Calendar, 
-  Award,
-  Layers,
-  ChevronRight,
-  TrendingUp,
-  Search,
-  Check,
-  RotateCcw,
-  Sparkles,
-  ArrowRight,
-  QrCode,
-  AlertCircle
-} from 'lucide-react';
+import { Activity, Users, FileText, CheckCircle, X, Bot, AlertTriangle, Award, ChevronRight, QrCode, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   getOrganizerEvents, 
@@ -33,25 +12,17 @@ import {
   createEvent, 
   updateEvent, 
   issueCertificate,
+  revokeCertificate,
   checkInParticipant,
-  addEmergencyAlert,
-  updateUserProfile
+  addEmergencyAlert
 } from '../firebase/firestore';
 
 export default function Organizer() {
   const navigate = useNavigate();
-  const { currentUser, userProfile, refreshProfile } = useAuth();
+  const { currentUser } = useAuth();
   
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
-  // Auto-upgrade user to organizer role in Firestore if they are logged in as a participant
-  useEffect(() => {
-    if (currentUser && userProfile && userProfile.role !== 'organizer') {
-      updateUserProfile(currentUser.uid, { role: 'organizer' }).then(() => {
-        refreshProfile();
-      });
-    }
-  }, [currentUser, userProfile, refreshProfile]);
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -67,7 +38,6 @@ export default function Organizer() {
   const [selectedEventId, setSelectedEventId] = useState('');
   const [registrations, setRegistrations] = useState([]);
   const [submissions, setSubmissions] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Modals / Action States
@@ -86,7 +56,6 @@ export default function Organizer() {
   });
   const [writtenFeedback, setWrittenFeedback] = useState('');
   const [aiReviewResult, setAiReviewResult] = useState(null);
-  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [showDiffModal, setShowDiffModal] = useState(false);
 
   // Additional states for Phase 4
@@ -181,16 +150,24 @@ export default function Organizer() {
       return;
     }
     
-    const parts = scanInputCode.split('-');
-    if (parts.length < 3 || parts[0] !== 'ORIN') {
+    const parts = scanInputCode.trim().toUpperCase().split('-');
+    if (parts.length !== 3 || parts[0] !== 'ORIN') {
       setScannerFeedback('Invalid code format. Expected: ORIN-XXXX-YYYY');
       return;
     }
     
-    const eventSuffix = parts[1].toUpperCase();
-    const userSuffix = parts[2].toUpperCase();
+    const [, eventSuffix, userSuffix] = parts;
+    if (eventSuffix !== selectedEventId.slice(0, 4).toUpperCase()) {
+      setScannerFeedback('This pass belongs to a different event.');
+      return;
+    }
     
-    const matchedReg = registrations.find(r => r.userId.substring(0, 4).toUpperCase() === userSuffix);
+    const matches = registrations.filter(r => r.userId.slice(0, 4).toUpperCase() === userSuffix);
+    if (matches.length > 1) {
+      setScannerFeedback('This pass matches multiple participants. Verify identity before checking in.');
+      return;
+    }
+    const [matchedReg] = matches;
     if (!matchedReg) {
       setScannerFeedback('No approved participant found matching this pass code.');
       return;
@@ -235,17 +212,12 @@ export default function Organizer() {
   useEffect(() => {
     if (!currentUser) return;
     const fetchEvents = async () => {
-      setLoading(true);
       try {
         const data = await getOrganizerEvents(currentUser.uid);
         setEvents(data);
-        if (data.length > 0 && !selectedEventId) {
-          setSelectedEventId(data[0].id);
-        }
+        setSelectedEventId(previous => data.some(event => event.id === previous) ? previous : data[0]?.id ?? '');
       } catch (err) {
         console.error("Error loading organizer events:", err);
-      } finally {
-        setLoading(false);
       }
     };
     fetchEvents();
@@ -270,7 +242,6 @@ export default function Organizer() {
 
   // Derived KPI Stats
   const totalEventsCount = events.length;
-  const activeEventsCount = events.filter(e => e.status === 'Published' || e.status === 'Active').length;
   const totalRegsCount = events.reduce((sum, e) => sum + (e.registeredCount || 0), 0);
   
   // Pending registrations across all events
@@ -378,7 +349,8 @@ export default function Organizer() {
           alert('Event archived.');
         }
       } else if (action === 'Duplicate') {
-        const { id, createdAt, updatedAt, organizerId, registeredCount, ...cloneData } = targetEvent;
+        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount']);
+        const cloneData = Object.fromEntries(Object.entries(targetEvent).filter(([key]) => !privateKeys.has(key)));
         const newId = await createEvent(currentUser.uid, {
           ...cloneData,
           title: `${cloneData.title} (Copy)`,
@@ -412,17 +384,25 @@ export default function Organizer() {
 
   // Action: Issue Certificate
   const handleIssueCert = async (sub) => {
-    const targetEvent = events.find(e => e.id === selectedEventId);
     const participantName = sub.autoFilledProfile?.name || sub.userId;
-    if (window.confirm(`Issue Orin Verified Certificate to ${participantName}?`)) {
-      try {
-        const certId = await issueCertificate(selectedEventId, sub.userId, targetEvent.title, participantName);
-        alert(`Certificate issued successfully! ID: ${certId}`);
-        setRefreshKey(k => k + 1);
-      } catch (err) {
-        console.error(err);
-        alert('Failed to issue certificate.');
-      }
+    if (!window.confirm(`Issue a participation certificate to ${participantName}?`)) return;
+    try {
+      const certId = await issueCertificate(selectedEventId, sub.userId);
+      alert(`Certificate issued. Credential ID: ${certId}`);
+      setRefreshKey(k => k + 1);
+    } catch (err) {
+      alert(err.message || 'Failed to issue certificate.');
+    }
+  };
+
+  const handleRevokeCert = async () => {
+    const certId = window.prompt('Enter the credential ID to revoke.')?.trim();
+    if (!certId || !window.confirm(`Revoke ${certId}?`)) return;
+    try {
+      await revokeCertificate(certId);
+      alert('Credential revoked.');
+    } catch (err) {
+      alert(err.message || 'Failed to revoke certificate.');
     }
   };
 
@@ -1323,7 +1303,7 @@ export default function Organizer() {
                     disabled={true}
                     style={{ width: '100%', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'rgba(123, 97, 255, 0.1)', color: 'var(--primary)', border: '1px solid var(--primary)', padding: '10px', borderRadius: '8px', fontWeight: '800', cursor: 'pointer' }}
                   >
-                    <Bot size={18} /> {isGeneratingAi ? 'AI Code Review in Progress...' : 'Automated review unavailable — use manual rubric'}
+                    <Bot size={18} /> Automated review unavailable. Use the manual rubric.
                   </button>
 
                   {aiReviewResult && (
@@ -1586,7 +1566,11 @@ export default function Organizer() {
         </div>
       )}
 
-      {/* QR Scanner Simulator Modal */}
+      {activeTab === 'rankings' && (
+        <button className="btn-primary" type="button" onClick={handleRevokeCert}>Revoke credential</button>
+      )}
+
+      {/* Manual attendance dialog */}
       {showScannerModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 10001, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? '16px' : '0' }}>
           <style>{`
@@ -1598,13 +1582,13 @@ export default function Organizer() {
           `}</style>
           <div style={{ background: 'white', padding: isMobile ? '20px' : '32px', borderRadius: '20px', width: '100%', maxWidth: '460px', boxShadow: '0 12px 36px rgba(0,0,0,0.15)' }}>
             <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <QrCode size={20} color="var(--primary)" /> QR Attendance Scanner Simulator
+              <QrCode size={20} color="var(--primary)" /> Manual attendance check-in
             </h3>
             <p style={{ fontSize: '12px', color: 'var(--text-light)', marginBottom: '20px' }}>
-              Scan participant pass or select from the directory to simulate camera verification.
+              Enter the participant pass code or select an approved participant.
             </p>
 
-            {/* Simulated Camera Viewfinder */}
+            {/* Pass code entry */}
             <div style={{
               background: '#1A1A1A',
               height: '160px',

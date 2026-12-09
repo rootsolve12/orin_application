@@ -1,10 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { 
-  Home, Search, Users, Calendar, User, 
-  Award, Bookmark, Shield, Bell, Briefcase, HelpCircle, LogOut, BookOpen, Target, Menu, X, Plus,
-  Moon, Sun, ChevronLeft, ChevronRight
-} from 'lucide-react';
+import { Home, Search, Calendar, User, Award, Bookmark, Shield, Briefcase, HelpCircle, LogOut, Target, Menu, Moon, Sun, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { logout } from '../firebase/auth';
 import { getAllEvents, getAllUsers } from '../firebase/firestore';
@@ -12,16 +9,17 @@ import { getAllEvents, getAllUsers } from '../firebase/firestore';
 export default function AppLayout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentUser, userProfile } = useAuth();
+  const { currentUser, userProfile, isOrganizer } = useAuth();
   
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState(null);
+  const mobileMenuOpen = openMenuPath === location.pathname;
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(document.body.classList.contains('dark'));
+  const { theme, toggleTheme } = useTheme();
+  const isDarkMode = theme === 'dark';
 
   const [universalSearchQuery, setUniversalSearchQuery] = useState('');
   const [searchSource, setSearchSource] = useState({ events: [], users: [] });
-  const [searchResults, setSearchResults] = useState({ events: [], users: [] });
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [searching, setSearching] = useState(false);
 
@@ -43,26 +41,16 @@ export default function AppLayout({ children }) {
     }
   };
 
-  useEffect(() => {
-    if (!universalSearchQuery.trim()) {
-      setSearchResults({ events: [], users: [] });
-      return;
-    }
-    const q = universalSearchQuery.toLowerCase();
-    const filteredEvents = searchSource.events.filter(e => 
-      e.title?.toLowerCase().includes(q) || 
-      e.category?.toLowerCase().includes(q) ||
-      e.tags?.toLowerCase().includes(q)
-    ).slice(0, 5);
-
-    const filteredUsers = searchSource.users.filter(u => 
-      u.displayName?.toLowerCase().includes(q) || 
-      u.username?.toLowerCase().includes(q) ||
-      `${u.firstName || ''} ${u.lastName || ''}`.toLowerCase().includes(q)
-    ).slice(0, 5);
-
-    setSearchResults({ events: filteredEvents, users: filteredUsers });
-  }, [universalSearchQuery, searchSource]);
+  const q = universalSearchQuery.trim().toLowerCase();
+  const searchResults = {
+    events: q ? searchSource.events.filter(event =>
+      [event.title, event.category, event.tags].some(value => String(value ?? '').toLowerCase().includes(q))
+    ).slice(0, 5) : [],
+    users: q ? searchSource.users.filter(user =>
+      [user.displayName, user.username, `${user.firstName ?? ''} ${user.lastName ?? ''}`]
+        .some(value => String(value ?? '').toLowerCase().includes(q))
+    ).slice(0, 5) : [],
+  };
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 1024);
@@ -70,30 +58,15 @@ export default function AppLayout({ children }) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Sync dark mode class
-  useEffect(() => {
-    if (isDarkMode) {
-      document.body.classList.add('dark');
-    } else {
-      document.body.classList.remove('dark');
-    }
-  }, [isDarkMode]);
-
-  // Close mobile menu on route change
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
-
   const hideNavRoutes = ['/login', '/signup', '/forgot-password', '/onboarding'];
   const isAuthRoute = hideNavRoutes.includes(location.pathname);
-  const isOrganizer = userProfile?.role === 'organizer';
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  if (isAuthRoute) {
+  if (isAuthRoute || (!currentUser && location.pathname === '/')) {
     return <>{children}</>;
   }
 
@@ -112,11 +85,12 @@ export default function AppLayout({ children }) {
   ];
 
   const secondaryItems = [
+    ...(!isOrganizer ? [{ path: '/organizer/apply', icon: <Briefcase size={20} />, label: 'Organizer access' }] : []),
     { path: '/settings', icon: <Shield size={20} />, label: 'Settings' },
     { path: '/support', icon: <HelpCircle size={20} />, label: 'Help Center' },
   ];
 
-  const SidebarContent = () => (
+  const sidebarContent = (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--surface)', transition: 'all 0.3s ease' }}>
       {/* Brand Header */}
       <div style={{ padding: '24px 20px', display: 'flex', alignItems: 'center', justifyContent: isSidebarCollapsed && !isMobile ? 'center' : 'space-between', borderBottom: '1px solid var(--border-light)' }}>
@@ -225,14 +199,14 @@ export default function AppLayout({ children }) {
       {/* Desktop Persistent Sidebar */}
       {!isMobile && (
         <aside style={{ width: isSidebarCollapsed ? '80px' : '260px', transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)', flexShrink: 0, borderRight: '1px solid var(--border-light)', zIndex: 100 }}>
-          <SidebarContent />
+          {sidebarContent}
         </aside>
       )}
 
       {/* Mobile Drawer Overlay */}
       {isMobile && mobileMenuOpen && (
         <div 
-          onClick={() => setMobileMenuOpen(false)}
+          onClick={() => setOpenMenuPath(null)}
           style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 999 }}
         />
       )}
@@ -245,7 +219,7 @@ export default function AppLayout({ children }) {
           transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)', zIndex: 1000,
           boxShadow: mobileMenuOpen ? '4px 0 24px rgba(0,0,0,0.1)' : 'none'
         }}>
-          <SidebarContent />
+          {sidebarContent}
         </div>
       )}
 
@@ -259,7 +233,7 @@ export default function AppLayout({ children }) {
           flexShrink: 0, zIndex: 10, transition: 'background 0.3s'
         }}>
           {isMobile ? (
-            <button onClick={() => setMobileMenuOpen(true)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-light)', display: 'flex', alignItems: 'center' }}>
+            <button onClick={() => setOpenMenuPath(location.pathname)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-light)', display: 'flex', alignItems: 'center' }}>
               <Menu size={24} />
             </button>
           ) : (
@@ -360,7 +334,7 @@ export default function AppLayout({ children }) {
             
             {/* Theme Toggle */}
             <button 
-              onClick={() => setIsDarkMode(!isDarkMode)}
+              onClick={toggleTheme}
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-light)', display: 'flex', alignItems: 'center', padding: '8px', borderRadius: '50%', transition: 'background 0.2s' }}
               onMouseOver={e => e.currentTarget.style.background = 'var(--bg-light)'}
               onMouseOut={e => e.currentTarget.style.background = 'none'}
@@ -371,7 +345,7 @@ export default function AppLayout({ children }) {
             <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none', cursor: 'pointer' }}>
               <div style={{ textAlign: 'right', display: isMobile ? 'none' : 'block' }}>
                 <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-light)' }}>{userProfile?.displayName || currentUser?.displayName || 'User'}</div>
-                <div style={{ fontSize: '12px', color: 'var(--muted-light)' }}>{userProfile?.role === 'organizer' ? 'Organizer' : 'Student'}</div>
+                <div style={{ fontSize: '12px', color: 'var(--muted-light)' }}>{isOrganizer ? 'Organizer' : 'Student'}</div>
               </div>
               <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--secondary))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: '700', fontSize: '16px' }}>
                 {(userProfile?.displayName || currentUser?.displayName || 'U')[0].toUpperCase()}

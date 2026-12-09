@@ -1,14 +1,43 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ChevronRight, ArrowRight, Eye, Bookmark, Target, Award
-} from 'lucide-react';
+import { ChevronRight, ArrowRight, Target, Award } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getAllEvents, getUserRegistrations } from '../firebase/firestore';
 import EventCard from '../components/EventCard';
 
+// Clean dashboard styling components
+const SectionHeader = ({ title, subtitle, onViewAll }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', marginTop: '32px' }}>
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ width: '4px', height: '24px', background: 'var(--primary)', borderRadius: '4px' }} />
+        <h2 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', margin: 0, letterSpacing: '-0.5px' }}>{title}</h2>
+      </div>
+      {subtitle && <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginTop: '4px', marginLeft: '12px' }}>{subtitle}</p>}
+    </div>
+    {onViewAll && (
+      <button onClick={onViewAll} className="touch-target" style={{
+        background: 'var(--surface)', border: '1px solid var(--border-light)',
+        padding: '8px 16px', borderRadius: '20px', fontSize: '13px', fontWeight: '700',
+        color: 'var(--primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', transition: 'all 0.2s'
+      }} onMouseOver={e => e.currentTarget.style.background = 'var(--bg-light)'} onMouseOut={e => e.currentTarget.style.background = 'var(--surface)'}>
+        View All <ArrowRight size={14} />
+      </button>
+    )}
+  </div>
+);
+
+const HorizontalScroll = ({ children }) => (
+  <div style={{
+    display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '16px',
+    scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch'
+  }}>
+    {children}
+  </div>
+);
+
 export default function Home() {
-  const { currentUser, userProfile } = useAuth();
+  const { currentUser } = useAuth();
   const navigate = useNavigate();
 
   const [dbEvents, setDbEvents] = useState([]);
@@ -36,36 +65,6 @@ export default function Home() {
 
   const activityTabs = ['Registrations', 'Watchlist', 'Recently Viewed', 'My Rounds'];
 
-  // Clean dashboard styling components
-  const SectionHeader = ({ title, subtitle, onViewAll }) => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', marginTop: '32px' }}>
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ width: '4px', height: '24px', background: 'var(--primary)', borderRadius: '4px' }} />
-          <h2 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', margin: 0, letterSpacing: '-0.5px' }}>{title}</h2>
-        </div>
-        {subtitle && <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginTop: '4px', marginLeft: '12px' }}>{subtitle}</p>}
-      </div>
-      {onViewAll && (
-        <button onClick={onViewAll} className="touch-target" style={{ 
-          background: 'var(--surface)', border: '1px solid var(--border-light)', 
-          padding: '8px 16px', borderRadius: '20px', fontSize: '13px', fontWeight: '700', 
-          color: 'var(--primary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', transition: 'all 0.2s' 
-        }} onMouseOver={e => e.currentTarget.style.background = 'var(--bg-light)'} onMouseOut={e => e.currentTarget.style.background = 'var(--surface)'}>
-          View All <ArrowRight size={14} />
-        </button>
-      )}
-    </div>
-  );
-
-  const HorizontalScroll = ({ children }) => (
-    <div style={{ 
-      display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '16px', 
-      scrollbarWidth: 'none', msOverflowStyle: 'none', WebkitOverflowScrolling: 'touch' 
-    }}>
-      {children}
-    </div>
-  );
 
   return (
     <div style={{ padding: '0 24px 80px', maxWidth: '1200px', margin: '0 auto' }}>

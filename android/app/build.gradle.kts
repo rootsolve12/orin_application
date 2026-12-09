@@ -13,8 +13,16 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        val apiUrl = providers.gradleProperty("orinApiUrl").orElse("").get()
+        require(apiUrl.isEmpty() || apiUrl.matches(Regex("https://[A-Za-z0-9.:-]+/?"))) {
+            "orinApiUrl must be an HTTPS origin."
+        }
+        buildConfigField("String", "ORIN_API_URL", "\"$apiUrl\"")
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

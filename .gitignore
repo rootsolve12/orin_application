@@ -67,3 +67,9 @@ frontend/android/local.properties
 *.tsbuildinfo
 **/.vite/
 **/audit-results.txt
+
+!**/.env.example
+
+selenium-testing/chromedriver/
+firestore-debug.log
+firebase-debug.log

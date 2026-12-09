@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bookmark, Compass, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -11,19 +11,18 @@ export default function SavedEvents() {
   const [savedEvents, setSavedEvents] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchSaved = async () => {
-    if (!currentUser) return;
-    try {
-      const data = await getUserSavedEvents(currentUser.uid);
-      setSavedEvents(data);
-    } catch (err) {
-      console.error('Error fetching saved events:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const fetchSaved = async () => {
+      if (!currentUser) return;
+      try {
+        const data = await getUserSavedEvents(currentUser.uid);
+        setSavedEvents(data);
+      } catch (err) {
+        console.error('Error fetching saved events:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
     fetchSaved();
   }, [currentUser, userProfile?.savedEvents]); // Refresh if profile savedEvents list changes
 

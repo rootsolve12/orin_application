@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bookmark, Compass, Loader2, Calendar } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -11,36 +11,35 @@ export default function MyRegistrations() {
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchRegs = async () => {
-    if (!currentUser) return;
-    try {
-      const regs = await getUserRegistrations(currentUser.uid);
-      const regsWithStatus = await Promise.all(
-        regs.map(async (event) => {
-          try {
-            const regDoc = await getEventRegistration(event.id, currentUser.uid);
-            return {
-              ...event,
-              registrationStatus: regDoc?.status || 'Registered'
-            };
-          } catch (e) {
-            console.warn("Failed to fetch reg status for event:", event.id, e);
-            return {
-              ...event,
-              registrationStatus: 'Registered'
-            };
-          }
-        })
-      );
-      setRegistrations(regsWithStatus);
-    } catch (err) {
-      console.error('Error fetching registrations:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const fetchRegs = async () => {
+      if (!currentUser) return;
+      try {
+        const regs = await getUserRegistrations(currentUser.uid);
+        const regsWithStatus = await Promise.all(
+          regs.map(async (event) => {
+            try {
+              const regDoc = await getEventRegistration(event.id, currentUser.uid);
+              return {
+                ...event,
+                registrationStatus: regDoc?.status || 'Registered'
+              };
+            } catch (e) {
+              console.warn("Failed to fetch reg status for event:", event.id, e);
+              return {
+                ...event,
+                registrationStatus: 'Registered'
+              };
+            }
+          })
+        );
+        setRegistrations(regsWithStatus);
+      } catch (err) {
+        console.error('Error fetching registrations:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
     fetchRegs();
   }, [currentUser]);
 

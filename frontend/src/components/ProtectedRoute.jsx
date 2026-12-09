@@ -1,4 +1,3 @@
-import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -10,8 +9,8 @@ import { useAuth } from '../contexts/AuthContext';
  * redirect decisions. While Firebase resolves auth state, currentUser is
  * null even for signed-in users — causing a false redirect to /login.
  */
-export function ProtectedRoute({ children, requireOnboarding = true }) {
-  const { currentUser, onboardingComplete, loading } = useAuth();
+export function ProtectedRoute({ children, requireOnboarding = true, requireOrganizer = false }) {
+  const { currentUser, onboardingComplete, loading, isOrganizer } = useAuth();
 
   // ⏳ Still resolving Firebase auth — don't redirect yet
   if (loading) return null;
@@ -22,6 +21,10 @@ export function ProtectedRoute({ children, requireOnboarding = true }) {
 
   if (requireOnboarding && !onboardingComplete) {
     return <Navigate to="/onboarding" replace />;
+  }
+
+  if (requireOrganizer && !isOrganizer) {
+    return <Navigate to="/organizer/apply" replace />;
   }
 
   return children;

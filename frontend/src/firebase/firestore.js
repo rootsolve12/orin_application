@@ -18,10 +18,10 @@ import {
   increment,
   arrayUnion,
   arrayRemove,
-  runTransaction,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './config';
+import { getToken } from 'firebase/app-check';
+import { appCheck, auth, db, storage } from './config';
 
 // ─────────────────────────────────────────────
 // USERS
@@ -71,6 +71,7 @@ export const updateUserProfile = async (uid, data) => {
 export const getAllEvents = async () => {
   const q = query(
     collection(db, 'events'),
+    where('status', 'in', ['Active', 'Published']),
     orderBy('createdAt', 'desc')
   );
   const snap = await getDocs(q);
@@ -133,30 +134,53 @@ export const advanceEventRound = async (eventId) => {
 // REGISTRATIONS
 // ─────────────────────────────────────────────
 
-/** Register a user for an event */
-export const registerForEvent = async (eventId, userId, formData = {}) => {
-  const eventRef = doc(db, 'events', eventId);
-  const regRef = doc(db, 'events', eventId, 'registrations', userId);
-  const userRef = doc(db, 'users', userId);
-  await runTransaction(db, async tx => {
-    const [event, existing, user] = await Promise.all([tx.get(eventRef), tx.get(regRef), tx.get(userRef)]);
-    if (!event.exists() || !user.exists()) throw new Error('Event or account not found');
-    if (existing.exists()) throw new Error('Already registered');
-    const data = event.data();
-    if (!['Active', 'Published'].includes(data.status)) throw new Error('Registration is closed');
-    const deadline = data.registrationDeadline?.toDate?.() ?? new Date(data.registrationDeadline || '');
-    if (!Number.isNaN(deadline.getTime()) && deadline.getTime() <= Date.now()) throw new Error('Registration deadline has passed');
-    if (Number(data.maxCapacity) > 0 && Number(data.registeredCount || 0) >= Number(data.maxCapacity)) throw new Error('Event is full');
-    tx.set(regRef, { userId, eventId, status: 'Pending', formData, registeredAt: serverTimestamp() });
-    tx.update(eventRef, { registeredCount: increment(1) });
-    tx.update(userRef, { registeredEvents: arrayUnion(eventId) });
+async function postOrinAction(path, body, attest = false) {
+  const endpoint = import.meta.env.VITE_ORIN_API_URL;
+  if (!endpoint || !auth.currentUser || (attest && !appCheck)) {
+    throw new Error('ORIN API is unavailable in this environment.');
+  }
+  const headers = {
+    Authorization: `Bearer ${await auth.currentUser.getIdToken()}`,
+    'Content-Type': 'application/json',
+  };
+  if (attest) headers['X-Firebase-AppCheck'] = (await getToken(appCheck)).token;
+  const response = await fetch(new URL(path, endpoint), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
   });
-};
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message || 'ORIN API request failed.');
+  }
+  return response;
+}
+
+/** Register the signed-in user for an event. */
+export const registerForEvent = (eventId, registrationData) =>
+  postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}`, {
+    registrationData,
+    consent: true,
+  });
 
 /** Get registrations for an event (organizer view) */
 export const getEventRegistrations = async (eventId) => {
   const snap = await getDocs(collection(db, 'events', eventId, 'registrations'));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return snap.docs.map(snapshot => {
+    const registration = snapshot.data();
+    const details = registration.formData?.registrationData;
+    return {
+      id: snapshot.id,
+      ...registration,
+      autoFilledProfile: registration.autoFilledProfile ?? (details ? {
+        name: [details.firstName, details.lastName].filter(Boolean).join(' '),
+        email: details.email,
+        institution: details.institute,
+        degreeProgram: details.course,
+        academicYear: details.gradYear,
+      } : {}),
+    };
+  });
 };
 
 /** Get a user's registered events */
@@ -208,12 +232,12 @@ export const addCertificate = async (userId, certData) => {
 };
 
 /** Update registration status (organizer: Approved, Rejected, Waitlisted) */
-export const updateRegistrationStatus = async (eventId, userId, status) => {
-  await updateDoc(doc(db, 'events', eventId, 'registrations', userId), {
-    status,
-    updatedAt: serverTimestamp(),
-  });
-};
+export const updateRegistrationStatus = (eventId, userId, status) =>
+  postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,
+    { status },
+    true,
+  );
 
 // ─────────────────────────────────────────────
 // SUBMISSIONS
@@ -442,29 +466,32 @@ export const getAnnouncements = async (eventId) => {
 // CERTIFICATES
 // ─────────────────────────────────────────────
 
-/** Issue a certificate for a user */
-export const issueCertificate = async (eventId, userId, eventTitle, participantName) => {
-  const certId = `ORIN-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-  await setDoc(doc(db, 'certificates', certId), {
-    certId,
-    eventId,
-    userId,
-    eventTitle,
-    participantName,
-    issuedAt: serverTimestamp(),
-    verified: true,
-  });
-  await updateDoc(doc(db, 'users', userId), {
-    certificates: increment(1),
-    earnedCertificates: arrayUnion(certId),
-  });
-  return certId;
+/** Issue a verified credential to an eligible participant. */
+export const issueCertificate = async (eventId, userId) => {
+  const response = await postOrinAction(
+    `/api/credentials/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/issue`,
+    {},
+    true,
+  );
+  return (await response.json()).certId;
 };
 
-/** Verify a certificate */
+export const revokeCertificate = (certId) =>
+  postOrinAction(`/api/credentials/${encodeURIComponent(certId)}/revoke`, {}, true);
+
+function credentialUrl(certId, suffix = '') {
+  const endpoint = import.meta.env.VITE_ORIN_API_URL;
+  if (!endpoint) throw new Error('The credential registry is unavailable in this environment.');
+  return new URL(`/api/credentials/${encodeURIComponent(certId)}${suffix}`, endpoint);
+}
+
+export const certificatePdfUrl = certId => credentialUrl(certId, '/pdf').href;
+
 export const verifyCertificate = async (certId) => {
-  const snap = await getDoc(doc(db, 'certificates', certId));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  const response = await fetch(credentialUrl(certId));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Unable to read the credential registry.');
+  return response.json();
 };
 
 /** Upload an event banner to Firebase Storage */
@@ -626,13 +653,12 @@ export const getAssessment = async (eventId, userId) => {
 };
 
 /** Check in a participant */
-export const checkInParticipant = async (eventId, userId) => {
-  await updateDoc(doc(db, 'events', eventId, 'registrations', userId), {
-    checkedIn: true,
-    checkedInAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-};
+export const checkInParticipant = (eventId, userId) =>
+  postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,
+    { action: 'check-in' },
+    true,
+  );
 
 /** Post an emergency alert for an event */
 export const addEmergencyAlert = async (eventId, message) => {

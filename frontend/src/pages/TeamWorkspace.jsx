@@ -5,13 +5,7 @@ import {
   KanbanSquare, Trash2, X, FileText, ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { 
-  createTeam, joinTeam, getUserProfile, sendTeamMessage, 
-  subscribeToTeamMessages, uploadTeamFile, addTeamVaultFile, leaveTeam,
-  getEvent, getUserRegistrations,
-  addTeamTask, updateTeamTaskStatus, addTeamLink,
-  subscribeToTeam, disbandTeam, updateTeamLinks, updateTeamVault
-} from '../firebase/firestore';
+import { createTeam, joinTeam, getUserProfile, sendTeamMessage, subscribeToTeamMessages, addTeamVaultFile, leaveTeam, getEvent, getUserRegistrations, addTeamTask, updateTeamTaskStatus, addTeamLink, subscribeToTeam, disbandTeam, updateTeamLinks, updateTeamVault } from '../firebase/firestore';
 
 export default function TeamWorkspace() {
   const { currentUser, userProfile, refreshProfile } = useAuth();

@@ -1,34 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Calendar as CalendarIcon, 
-  LayoutGrid, 
-  ChevronLeft, 
-  ChevronRight, 
-  AlertTriangle, 
-  CheckSquare, 
-  Clock, 
-  MapPin, 
-  ExternalLink, 
-  CheckCircle,
-  CalendarRange,
-  X,
-  Compass,
-  Award,
-  CalendarDays,
-  Search,
-  Sparkles
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Calendar as CalendarIcon, LayoutGrid, ChevronLeft, ChevronRight, AlertTriangle, Clock, MapPin, ExternalLink, CalendarRange, X, Compass, CalendarDays, Search } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserRegistrations, getEventRegistration } from '../firebase/firestore';
 import { useNavigate } from 'react-router-dom';
-import { seedEventsOnce } from '../utils/seedEvents';
 
 export default function MyEvents() {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const [registrations, setRegistrations] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [today] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(null);
   const [viewMode, setViewMode] = useState('Month'); // 'Month' | 'Week'
   const [loading, setLoading] = useState(true);
@@ -76,12 +58,6 @@ export default function MyEvents() {
   useEffect(() => {
     const fetchRegs = async () => {
       if (currentUser) {
-        const didSeed = await seedEventsOnce(currentUser);
-        if (didSeed) {
-          window.location.reload();
-          return;
-        }
-
         try {
           const regs = await getUserRegistrations(currentUser.uid);
           const regsWithStatus = await Promise.all(
@@ -306,8 +282,10 @@ export default function MyEvents() {
 
   // Today's Priorities Calculator
   const getPriorities = () => {
-    const todayStr = getLocalDateString(new Date());
-    const tomorrowStr = getLocalDateString(new Date(Date.now() + 86400000));
+    const todayStr = getLocalDateString(today);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = getLocalDateString(tomorrow);
     
     return allActivities.filter(act => {
       const isUrgentType = ['assessment', 'submission', 'critical'].includes(act.type);

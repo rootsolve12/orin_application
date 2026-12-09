@@ -1,7 +1,7 @@
-import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
 import Home from './pages/Home';
+import Landing from './pages/Landing';
 import Explore from './pages/Explore';
 import Profile from './pages/Profile';
 import Onboarding from './pages/Onboarding';
@@ -11,6 +11,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import MyEvents from './pages/MyEvents';
 import MyRegistrations from './pages/MyRegistrations';
 import Organizer from './pages/Organizer';
+import OrganizerApplication from './pages/OrganizerApplication';
 import CreateEvent from './pages/CreateEvent';
 import EventDetails from './pages/EventDetails';
 import EventTimeline from './pages/EventTimeline';
@@ -23,11 +24,16 @@ import Portfolio from './pages/Portfolio';
 import SavedEvents from './pages/SavedEvents';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ProtectedRoute, GuestRoute } from './components/ProtectedRoute';
 import './index.css';
+
+function HomeRoute() {
+  const { currentUser } = useAuth();
+  return currentUser ? <ProtectedRoute><Home /></ProtectedRoute> : <Landing />;
+}
 
 export default function App() {
   return (
@@ -51,15 +57,16 @@ export default function App() {
               } />
 
               {/* ── Protected routes: auth + onboarding required ── */}
-              <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+              <Route path="/" element={<HomeRoute />} />
               <Route path="/explore" element={<ProtectedRoute><Explore /></ProtectedRoute>} />
               <Route path="/event/:id" element={<ProtectedRoute><EventDetails /></ProtectedRoute>} />
               <Route path="/event/:id/timeline" element={<ProtectedRoute><EventTimeline /></ProtectedRoute>} />
               <Route path="/team" element={<ProtectedRoute><TeamWorkspace /></ProtectedRoute>} />
               <Route path="/my-events" element={<ProtectedRoute><MyEvents /></ProtectedRoute>} />
               <Route path="/my-registrations" element={<ProtectedRoute><MyRegistrations /></ProtectedRoute>} />
-              <Route path="/organizer" element={<ProtectedRoute><Organizer /></ProtectedRoute>} />
-              <Route path="/organizer/create" element={<ProtectedRoute><CreateEvent /></ProtectedRoute>} />
+              <Route path="/organizer" element={<ProtectedRoute requireOrganizer><Organizer /></ProtectedRoute>} />
+              <Route path="/organizer/apply" element={<ProtectedRoute><OrganizerApplication /></ProtectedRoute>} />
+              <Route path="/organizer/create" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/support" element={<ProtectedRoute><Support /></ProtectedRoute>} />
               <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />

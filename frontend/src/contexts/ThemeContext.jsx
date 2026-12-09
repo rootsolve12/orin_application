@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 const ThemeContext = createContext();
 const KEY = 'orin.appearance.v1';
 const valid = ['light', 'dark', 'system'];
@@ -6,6 +6,7 @@ function readPreference() {
   try { const value = localStorage.getItem(KEY); return valid.includes(value) ? value : 'system'; }
   catch { return 'system'; }
 }
+// eslint-disable-next-line react-refresh/only-export-components -- the hook reads the paired provider context
 export function useTheme() { return useContext(ThemeContext); }
 export function ThemeProvider({ children }) {
   const [preference, setPreference] = useState(readPreference);
