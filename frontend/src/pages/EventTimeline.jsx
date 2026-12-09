@@ -186,12 +186,7 @@ export default function EventTimeline() {
   ];
 
   const runCodeTests = () => {
-    setIsRunningTests(true);
-    setTestResult('Running compilation...');
-    setTimeout(() => {
-      setTestResult('Test case 1 passed: isPrime(7) === true\nTest case 2 passed: isPrime(4) === false\nAll simulated tests successfully executed.');
-      setIsRunningTests(false);
-    }, 1500);
+    setTestResult('Code execution is unavailable. No tests have been run.');
   };
 
   const handleAutoSubmit = () => {
@@ -649,7 +644,7 @@ export default function EventTimeline() {
               <div style={{ height: '120px', background: '#1E222B', border: '1px solid #3E4451', borderRadius: '12px', marginTop: '16px', padding: '12px', fontFamily: 'monospace', fontSize: '12px', overflowY: 'auto' }}>
                 <div style={{ color: '#E5C07B', fontWeight: '700', marginBottom: '6px' }}>Sandbox Console:</div>
                 <pre style={{ margin: 0, whiteSpace: 'pre-wrap', color: '#61AFEF' }}>
-                  {testResult || 'Ready to run compiler tests...'}
+                  {testResult || 'Code execution service is not connected.'}
                 </pre>
               </div>
 
@@ -657,12 +652,12 @@ export default function EventTimeline() {
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16px' }}>
                 <button 
                   onClick={runCodeTests}
-                  disabled={isRunningTests}
+                  disabled={true}
                   className="btn-primary" 
                   style={{ background: '#3E4451', border: 'none', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}
                 >
                   {isRunningTests ? <Loader2 size={14} className="animate-spin" /> : <Terminal size={14} />} 
-                  {isRunningTests ? 'Compiling tests...' : 'Run Test Cases'}
+                  {isRunningTests ? 'Compiling tests...' : 'Code execution unavailable'}
                 </button>
 
                 <button 
