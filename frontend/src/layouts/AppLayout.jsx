@@ -30,7 +30,7 @@ export default function AppLayout({ children }) {
       try {
         const [evs, usrs] = await Promise.all([
           getAllEvents(),
-          getAllUsers()
+          getAllUsers().catch(() => [])
         ]);
         setSearchSource({ events: evs, users: usrs });
       } catch (err) {
@@ -66,7 +66,7 @@ export default function AppLayout({ children }) {
     navigate('/login');
   };
 
-  if (isAuthRoute || (!currentUser && location.pathname === '/')) {
+  if (isAuthRoute || (!currentUser && (location.pathname === '/' || location.pathname.startsWith('/u/')))) {
     return <>{children}</>;
   }
 

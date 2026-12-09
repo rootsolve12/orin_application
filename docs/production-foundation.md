@@ -6,7 +6,7 @@ Firebase Auth owns credentials, email verification, and role claims. Firestore o
 
 | Data | Firestore location | Ownership and access |
 | --- | --- | --- |
-| Profile and organizer interest | `users/{uid}` | The user edits profile fields. Firebase Auth custom claims grant organizer access. |
+| Profile and organizer interest | `users/{uid}` | The user reads and edits their own profile. The signed-in directory returns a limited projection. Public portfolio publication is opt-in and excludes email and phone. Firebase Auth custom claims grant organizer access. |
 | Event and lifecycle | `events/{eventId}` | Verified organizers can manage their own events. Active and published records are discoverable to authenticated users. The public API returns a limited projection and excludes campus-restricted events. |
 | Registration and decision history | `events/{eventId}/registrations/{uid}` and its `decisions` subcollection | The participant and event organizer can read the registration. Only the backend writes it. Related count and profile event IDs update atomically. |
 | Announcements and submissions | Event subcollections | Announcements remain direct Firestore writes. Project drafts, immutable finals, version history, organizer evaluations and published ranks are server-owned. |

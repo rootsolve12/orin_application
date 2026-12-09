@@ -61,10 +61,9 @@ export default function Portfolio() {
         // Query profile by username
         const profile = await getUserProfileByUsername(username);
         if (profile) {
-          const achs = await getUserAchievements(profile.id);
           setProfileData(profile);
-          setAchievements(achs);
-          setIsOwnProfile(currentUser && currentUser.uid === profile.id);
+          setAchievements(profile.achievements);
+          setIsOwnProfile(false);
         } else {
           setProfileData(null);
         }

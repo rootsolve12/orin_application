@@ -28,32 +28,31 @@ import { appCheck, auth, db, storage } from './config';
 // ─────────────────────────────────────────────
 
 export const getUserProfile = async (uid) => {
-  const snap = await getDoc(doc(db, 'users', uid));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  if (uid === auth.currentUser?.uid) {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  }
+  const response = await postOrinAction(`/api/profiles/directory/${encodeURIComponent(uid)}`, {});
+  return response.json();
 };
 
-/** Get all users in the system (for search indexing) */
 export const getAllUsers = async () => {
-  const snap = await getDocs(collection(db, 'users'));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const response = await postOrinAction('/api/profiles/directory', {});
+  return (await response.json()).users;
 };
 
-/** Check if a username is unique */
-export const isUsernameUnique = async (username) => {
-  if (!username) return false;
-  const q = query(collection(db, 'users'), where('username', '==', username.trim().toLowerCase()));
-  const snap = await getDocs(q);
-  return snap.empty;
+export const isUsernameUnique = async username => {
+  const response = await postOrinAction('/api/profiles/username-availability', { username });
+  return (await response.json()).available;
 };
 
-/** Get user profile details by username */
-export const getUserProfileByUsername = async (username) => {
-  if (!username) return null;
-  const q = query(collection(db, 'users'), where('username', '==', username.trim().toLowerCase()));
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const docSnap = snap.docs[0];
-  return { id: docSnap.id, ...docSnap.data() };
+export const getUserProfileByUsername = async username => {
+  const endpoint = import.meta.env.VITE_ORIN_API_URL;
+  if (!username || !endpoint) return null;
+  const response = await fetch(new URL(`/api/profiles/public/${encodeURIComponent(username)}`, endpoint));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Unable to load this portfolio.');
+  return response.json();
 };
 
 export const updateUserProfile = async (uid, data) => {

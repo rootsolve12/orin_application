@@ -226,6 +226,24 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.equal(registration.status, 403, await registration.text());
   });
 
+  it('keeps private profile fields out of directory results and requires portfolio opt-in', async () => {
+    const username = `alex-${randomUUID()}`;
+    const profile = db.collection('users').doc(first.uid);
+    await profile.update({ username, displayName: 'Alex Example', phone: 'private', email: first.email });
+    await request(app).get(`/api/profiles/public/${username}`).expect(404);
+    await request(app).post(`/api/profiles/directory/${first.uid}`).expect(401);
+    const directory = await request(app).post(`/api/profiles/directory/${first.uid}`)
+      .set('Authorization', `Bearer ${second.token}`).expect(200);
+    assert.equal(directory.body.displayName, 'Alex Example');
+    assert.equal(directory.body.email, undefined);
+    assert.equal(directory.body.phone, undefined);
+    await profile.update({ publicPortfolio: true });
+    const shared = await request(app).get(`/api/profiles/public/${username}`).expect(200);
+    assert.equal(shared.body.displayName, 'Alex Example');
+    assert.equal(shared.body.email, undefined);
+    assert.equal(shared.body.phone, undefined);
+  });
+
   it('limits institution oversight and prevents unauthorized governance actions', async () => {
     const administrator = await account('admin');
     const scoped = await account({ role: 'institution', verifiedInstitution: 'Scoped Institute' });

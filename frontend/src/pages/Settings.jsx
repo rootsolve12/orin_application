@@ -25,6 +25,8 @@ export default function Settings() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
+  const [publicPortfolioDraft, setPublicPortfolio] = useState(null);
+  const publicPortfolio = publicPortfolioDraft ?? userProfile?.publicPortfolio ?? false;
   const [privacyMessage, setPrivacyMessage] = useState('');
   const [privacyBusy, setPrivacyBusy] = useState(false);
 
@@ -63,6 +65,7 @@ export default function Settings() {
         displayName,
         institution,
         bio,
+        publicPortfolio,
         notificationSettings: {
           emailAlerts,
           activityUpdates
@@ -152,7 +155,7 @@ export default function Settings() {
           </div>
         </section>
         {/* Form Card */}
-        <form onSubmit={handleSaveSettings} style={{ 
+        <form id="orin-settings-form" onSubmit={handleSaveSettings} style={{
           background: 'var(--surface)', 
           border: '1px solid var(--border-light)', 
           borderRadius: '20px', 
@@ -427,6 +430,12 @@ export default function Settings() {
       </div>
       <section style={{ marginTop: 24, border: '1px solid var(--border-light)', padding: 20, borderRadius: 16 }}>
         <h2>Account data and privacy</h2>
+        <label style={{ display: 'block', marginBottom: 12 }}>
+          <input form="orin-settings-form" type="checkbox" checked={publicPortfolio} onChange={event => setPublicPortfolio(event.target.checked)} />{' '}
+          Make my portfolio public
+        </label>
+        <button form="orin-settings-form" type="submit" disabled={isSaving}>Save portfolio visibility</button>
+        {' '}
         <button type="button" disabled={privacyBusy} onClick={() => runPrivacyAction(false)}>Export account data</button>
         {' '}<button type="button" disabled={privacyBusy} onClick={() => runPrivacyAction(true)}>Request account deletion</button>
         {privacyMessage && <p role="status">{privacyMessage}</p>}

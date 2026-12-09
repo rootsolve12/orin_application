@@ -24,7 +24,7 @@ service cloud.firestore {
 
     // Users Collection
     match /users/{userId} {
-      allow read: if signedIn();
+      allow read: if isOwner(userId);
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
         && request.resource.data.role == 'participant'
@@ -150,7 +150,7 @@ service cloud.firestore {
 
     // Achievements Collection
     match /achievements/{achievementId} {
-      allow read: if signedIn();
+      allow read: if isOwner(resource.data.userId);
       allow create: if signedIn() && request.auth.uid == request.resource.data.userId;
       allow update, delete: if signedIn() && request.auth.uid == resource.data.userId;
     }
