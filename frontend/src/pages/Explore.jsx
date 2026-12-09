@@ -7,14 +7,6 @@ import { getAllEvents, getUserProfile } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 
-const MOCK_EVENTS = [
-  { id: 'e1', title: 'HackSphere 2026 - National Hackathon', description: '48-hour hackathon with AI, FinTech & HealthTech tracks. React, Python, or Java backend skills required.', date: '2026-07-15T00:00:00Z', format: 'Hybrid', registeredCount: 342, category: 'Hackathon', mode: 'Hybrid', difficulty: 'Intermediate', organizerName: 'Google Developer Group', maxCapacity: 500 },
-  { id: 'e2', title: 'AI & Machine Learning Workshop', description: 'Hands-on AI/ML workshop from basics to deployment. Learn Python and Neural Networks.', date: '2026-06-25T00:00:00Z', format: 'Online', registeredCount: 156, category: 'Workshop', mode: 'Online', difficulty: 'Beginner', organizerName: 'AI Research Guild', maxCapacity: 200 },
-  { id: 'e3', title: 'InnoVenture - Startup Ideathon', description: '24-hour ideathon with seed funding opportunities for the best ideas. Focus on UI/UX and Figma.', date: '2026-08-10T00:00:00Z', format: 'Offline', registeredCount: 45, category: 'Ideathon', mode: 'Offline', difficulty: 'Intermediate', organizerName: 'E-Cell Association', maxCapacity: 100 },
-  { id: 'e4', title: 'Web3 & Blockchain Seminar', description: 'Learn about decentralized web, smart contracts and crypto economics. Node.js and Solidity.', date: '2026-08-25T00:00:00Z', format: 'Hybrid', registeredCount: 210, category: 'Seminar', mode: 'Hybrid', difficulty: 'Advanced', organizerName: 'Solidity Devs Group', maxCapacity: 300 },
-  { id: 'e5', title: 'Global Tech Leaders Conference', description: 'Annual conference featuring keynotes from industry veterans. General tech insights.', date: '2026-09-05T00:00:00Z', format: 'Offline', registeredCount: 850, category: 'Conference', mode: 'Offline', difficulty: 'Beginner', organizerName: 'IEEE Student Branch', maxCapacity: 1000 },
-  { id: 'e6', title: 'Competitive Coding Championship', description: 'Algorithm and data structures contest. Prepare for FAANG interviews using C++, Java, or Python.', date: '2026-06-22T18:00:00Z', format: 'Online', registeredCount: 120, category: 'Coding', mode: 'Online', difficulty: 'Advanced', organizerName: 'ACM Chapter', maxCapacity: 500 },
-];
 
 export default function Explore() {
   const { currentUser, userProfile } = useAuth();
@@ -46,11 +38,7 @@ export default function Explore() {
     fetchProfileAndEvents();
   }, [currentUser]);
 
-  const sourceEvents = dbEvents.length > 0 ? dbEvents.map((e, idx) => ({
-    ...e,
-    difficulty: e.difficulty || (idx % 3 === 0 ? 'Advanced' : idx % 2 === 0 ? 'Intermediate' : 'Beginner'),
-    organizerName: e.organizerName || 'GDG Student Branch'
-  })) : MOCK_EVENTS;
+  const sourceEvents = dbEvents;
 
   const getTabFilteredEvents = () => {
     let list = [...sourceEvents];
