@@ -7,10 +7,10 @@ const { expect } = require('chai');
 const capabilities = {
   platformName: 'Android',
   'appium:automationName': 'UiAutomator2',
-  'appium:deviceName': '9295b855',
-  'appium:app': '../frontend/android/app/build/outputs/apk/debug/app-debug.apk', 
+  'appium:deviceName': process.env.ANDROID_DEVICE_NAME || 'Android Emulator',
+  'appium:app': require('path').resolve(__dirname, '../../frontend/android/app/build/outputs/apk/debug/app-debug.apk'), 
   'appium:ignoreHiddenApiPolicyError': true,
-  'appium:noReset': true
+  'appium:noReset': false
 };
 
 // Generate 300+ Appium Test Cases
@@ -40,7 +40,7 @@ describe('Master Appium Mobile DDT Suite', function () {
       });
     } catch (e) {
       console.log('Failed to connect to Appium server:', e.message);
-      console.log('Mocking driver for dry run.');
+      throw e;
     }
   });
 
@@ -57,8 +57,7 @@ describe('Master Appium Mobile DDT Suite', function () {
         const state = await driver.execute('mobile: deviceInfo');
         expect(state).to.not.be.null;
       } else {
-        // Mock assertion for dry-run success
-        expect(tc.id).to.include('TC-APPIUM');
+        throw new Error('Appium session unavailable');
       }
     });
   });
