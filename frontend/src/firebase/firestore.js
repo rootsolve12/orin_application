@@ -18,6 +18,7 @@ import {
   increment,
   arrayUnion,
   arrayRemove,
+  runTransaction,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from './config';
@@ -136,24 +137,19 @@ export const advanceEventRound = async (eventId) => {
 export const registerForEvent = async (eventId, userId, formData = {}) => {
   const eventRef = doc(db, 'events', eventId);
   const regRef = doc(db, 'events', eventId, 'registrations', userId);
-
-  const existingReg = await getDoc(regRef);
-  if (existingReg.exists()) throw new Error('Already registered');
-
-  await setDoc(regRef, {
-    userId,
-    eventId,
-    status: 'Approved',
-    formData,
-    registeredAt: serverTimestamp(),
-  });
-
-  // Increment event registered count
-  await updateDoc(eventRef, { registeredCount: increment(1) });
-
-  // Add to user's registered events list
-  await updateDoc(doc(db, 'users', userId), {
-    registeredEvents: arrayUnion(eventId),
+  const userRef = doc(db, 'users', userId);
+  await runTransaction(db, async tx => {
+    const [event, existing, user] = await Promise.all([tx.get(eventRef), tx.get(regRef), tx.get(userRef)]);
+    if (!event.exists() || !user.exists()) throw new Error('Event or account not found');
+    if (existing.exists()) throw new Error('Already registered');
+    const data = event.data();
+    if (!['Active', 'Published'].includes(data.status)) throw new Error('Registration is closed');
+    const deadline = data.registrationDeadline?.toDate?.() ?? new Date(data.registrationDeadline || '');
+    if (!Number.isNaN(deadline.getTime()) && deadline.getTime() <= Date.now()) throw new Error('Registration deadline has passed');
+    if (Number(data.maxCapacity) > 0 && Number(data.registeredCount || 0) >= Number(data.maxCapacity)) throw new Error('Event is full');
+    tx.set(regRef, { userId, eventId, status: 'Pending', formData, registeredAt: serverTimestamp() });
+    tx.update(eventRef, { registeredCount: increment(1) });
+    tx.update(userRef, { registeredEvents: arrayUnion(eventId) });
   });
 };
 
