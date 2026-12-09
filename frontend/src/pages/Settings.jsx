@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Settings as SettingsIcon, Save, Lock, ArrowLeft, Loader2, CheckCircle2, User, Bell, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { updateUserProfile } from '../firebase/firestore';
 import { resetPassword, logout } from '../firebase/auth';
 
 export default function Settings() {
   const navigate = useNavigate();
+  const { preference, setTheme } = useTheme();
   const { currentUser, userProfile, refreshProfile } = useAuth();
   
   // Profile states
@@ -125,6 +127,19 @@ export default function Settings() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         
+        <section className="orin-appearance" aria-labelledby="appearance-title">
+          <h2 id="appearance-title">Appearance</h2>
+          <p>Choose a theme for this device. System follows your device settings.</p>
+          <div className="orin-theme-options" role="group" aria-label="Color theme">
+            {['light', 'dark', 'system'].map(value => (
+              <button key={value} type="button" aria-pressed={preference === value} onClick={() => setTheme(value)}>
+                <span aria-hidden="true">{value === 'light' ? '☀' : value === 'dark' ? '☾' : '◐'}</span>
+                {value[0].toUpperCase() + value.slice(1)}
+              </button>
+            ))}
+          </div>
+          <a href="./experience-lab.html">Open isolated experience lab</a>
+        </section>
         {/* Form Card */}
         <form onSubmit={handleSaveSettings} style={{ 
           background: 'var(--surface)', 
