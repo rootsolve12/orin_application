@@ -6,6 +6,7 @@ const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 const { requireWebOrganizer } = require('../middleware/webSession');
 
+const { addNotification } = require('../lib/notifications');
 const router = express.Router();
 const documentId = /^[\w-]{1,128}$/;
 const certificateId = /^ORIN-[\da-f-]{36}$/;
@@ -50,9 +51,9 @@ router.post('/:eventId/:userId/issue', requireWebOrganizer, async (req, res) => 
       organizerId: actor.uid, issuedAt: FieldValue.serverTimestamp(), verified: true, issuer: 'orin-v1',
     });
     tx.update(registration, { certificateId: credential.id });
-    tx.create(profile.collection('notifications').doc(), {
+    addNotification(tx, db, userId, {
       title: 'Certificate issued', message: `Your participation certificate for ${eventTitle} is ready.`,
-      eventId, credentialId: credential.id, read: false, createdAt: FieldValue.serverTimestamp(),
+      eventId, credentialId: credential.id,
     });
     return { certId: credential.id };
   });

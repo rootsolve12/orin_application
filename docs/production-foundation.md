@@ -2,7 +2,7 @@
 
 ## Data ownership and API
 
-Firebase Auth owns credentials, email verification, and role claims. Firestore owns application records. The former Node API used process-local demo storage and has been removed from the application. Node uses the Firebase Admin SDK for trusted writes. Application Default Credentials belong to the runtime service account and must never be bundled into the web or Android clients.
+Firebase Auth owns credentials, email verification, and role claims. Firestore owns application records. The former Node API used process-local demo storage and has been removed from the application. The single Node.js service uses the Firebase Admin SDK for trusted writes and delivers Android push notifications from a Firestore outbox. Firebase Auth, Firestore, Storage and Cloud Messaging are managed services shared by web and Android. Application Default Credentials belong to the runtime service account and must never be bundled into the web or Android clients.
 
 | Data | Firestore location | Ownership and access |
 | --- | --- | --- |

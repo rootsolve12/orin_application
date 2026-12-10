@@ -1,5 +1,6 @@
 const { FieldValue } = require('firebase-admin/firestore');
 const deadlineMillis = require('./deadline');
+const { addNotification } = require('./notifications');
 
 function registrationOpen(event) {
   return ['Active', 'Published'].includes(event.status) &&
@@ -31,9 +32,9 @@ async function changeSeat(tx, event, eventData, entry, nextStatus) {
       tx.create(first.ref.collection('decisions').doc(), {
         action: 'waitlist-promotion', previousStatus: 'Waitlisted', status: 'Pending', decidedAt: now,
       });
-      tx.create(event.firestore.collection('users').doc(first.id).collection('notifications').doc(), {
+      addNotification(tx, event.firestore, first.id, {
         title: 'A seat became available', message: 'Your registration is now pending organizer approval.',
-        eventId: event.id, read: false, createdAt: now,
+        eventId: event.id,
       });
       tx.update(event, { registeredCount: remaining + 1 });
       return true;

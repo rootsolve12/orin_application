@@ -3,6 +3,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 const { requireWebOrganizer } = require('../middleware/webSession');
 
 const { changeSeat } = require('../lib/registrationCapacity');
+const { addNotification } = require('../lib/notifications');
 const router = express.Router();
 const transitions = {
   Pending: ['Approved', 'Rejected', 'Waitlisted'],
@@ -47,11 +48,10 @@ router.post('/:eventId/:userId', requireWebOrganizer, async (req, res) => {
     tx.create(registration.collection('decisions').doc(), {
       actorId: actor.uid, previousStatus, status, decidedAt: updatedAt,
     });
-    const notice = db.collection('users').doc(userId).collection('notifications').doc();
-    tx.create(notice, {
+    addNotification(tx, db, userId, {
       title: 'Registration updated',
       message: `Your registration status is now ${status.toLowerCase()}.`,
-      eventId, read: false, createdAt: updatedAt,
+      eventId,
     });
     return 204;
   });

@@ -23,4 +23,4 @@ Policy reviewed 10 December 2026.
 3. From `android`, run `gradle :app:bundleRelease -PorinApiUrl=https://your-api.example -PorinVersionCode=2 -PorinVersionName=1.0.0` with the actual release origin and version. The output is `app/build/outputs/bundle/release/app-release.aab`.
 4. Verify the bundle signature with `jarsigner -verify -strict`, install a test build generated from it, and exercise the full staging journey before Play submission.
 
-For Android push, deploy the Firebase Functions trigger with `firebase deploy --only functions --project STAGING_PROJECT_ID`. Verify that only the intended account receives registration and credential notices on a physical phone. The emulator build does not use live FCM.
+For Android push, set `ORIN_PUSH_ENABLED=true` on the Node.js backend, keep one or more service instances running, and grant its service account Firebase Cloud Messaging send access. Verify that only the intended account receives registration and credential notices on a physical phone. The emulator build does not use live FCM.

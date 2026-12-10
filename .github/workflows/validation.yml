@@ -84,9 +84,6 @@ jobs:
           java-version: '21'
       - run: npm ci
         working-directory: backend
-      - name: Validate notification trigger dependencies
-        run: npm ci && node -e "require('./notifications')"
-        working-directory: firebase-functions
       - name: Run API tests against isolated Firebase emulators
         env:
           ORIN_FIREBASE_INTEGRATION: 'true'

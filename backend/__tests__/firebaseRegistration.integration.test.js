@@ -6,6 +6,7 @@ const { getApp, initializeApp } = require('firebase-admin/app');
 const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { deliverPushBatch } = require('../lib/pushWorker');
 const app = require('../app');
 
 const useEmulators = process.env.ORIN_FIREBASE_INTEGRATION === 'true';
@@ -308,6 +309,30 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.equal((await db.collection('pushDevices').where('uid', '==', first.uid).get()).size, 1);
     await send(first, 'revoke').expect(204);
     assert.equal((await db.collection('pushDevices').where('uid', '==', first.uid).get()).size, 0);
+  });
+
+  it('delivers queued push notifications from the Node backend to the intended device only', async () => {
+    const target = db.collection('pushDevices').doc('push-fixture-target');
+    const unrelated = db.collection('pushDevices').doc('push-fixture-unrelated');
+    const job = db.collection('pushOutbox').doc('push-fixture-job');
+    await Promise.all([
+      target.set({ uid: first.uid, token: 'fixture-target' }),
+      unrelated.set({ uid: second.uid, token: 'fixture-unrelated' }),
+      job.set({ uid: first.uid, attempts: 0, deliverAfter: Timestamp.now() }),
+    ]);
+    const deliveries = [];
+    const messaging = {
+      async sendEachForMulticast(message) {
+        deliveries.push(message);
+        return { responses: message.tokens.map(() => ({ success: true })) };
+      },
+    };
+    await Promise.all([deliverPushBatch(db, messaging), deliverPushBatch(db, messaging)]);
+    const matches = deliveries.filter(message => message.android.notification.tag === job.id);
+    assert.equal(matches.length, 1);
+    assert.deepEqual(matches[0].tokens, ['fixture-target']);
+    assert.equal((await job.get()).exists, false);
+    await Promise.all([target.delete(), unrelated.delete()]);
   });
 
   it('limits institution oversight and prevents unauthorized governance actions', async () => {
