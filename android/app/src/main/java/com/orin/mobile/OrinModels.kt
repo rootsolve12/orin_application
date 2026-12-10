@@ -202,8 +202,8 @@ fun normalizeRounds(rawRounds: List<*>?, subcollectionRounds: List<Map<String, A
                 val submissionRequired = (entry["submissionRequired"] as? Boolean) == true ||
                     type.equals("Submission", ignoreCase = true) ||
                     name.contains("submi", ignoreCase = true)
-                val startDate = (entry["startDate"] ?: entry["date"])?.toString()?.take(16).orEmpty()
-                val deadline = (entry["endDate"] ?: entry["deadline"])?.toString()?.take(16).orEmpty()
+                val startDate = (entry["startDate"] ?: entry["date"])?.toString()?.trim().orEmpty()
+                val deadline = (entry["endDate"] ?: entry["deadline"])?.toString()?.trim().orEmpty()
                 val instructions = (entry["instructions"] ?: entry["description"])?.toString()?.trim().orEmpty()
                 val cutoff = (entry["cutoffCount"] as? Number)?.toLong()
                 val quizUrl = (entry["quizUrl"] as? String)?.trim().orEmpty()
