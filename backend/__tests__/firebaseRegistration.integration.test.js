@@ -300,6 +300,44 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     }
   });
 
+  it('publishes only valid persisted rounds and enforces their submission deadline', async () => {
+    const now = Date.now();
+    const event = await db.collection('events').add({
+      status: 'Draft', organizerId: owner.uid, title: 'Academic trials', description: 'Two authored rounds.',
+      date: Timestamp.fromMillis(now + 120000), endDate: Timestamp.fromMillis(now + 300000),
+      registrationDeadline: Timestamp.fromMillis(now + 60000), currentRoundIndex: 0, roundSchemaVersion: 1,
+      mode: 'Online', registeredCount: 0,
+    });
+    const originalAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const publish = () => request(app).post(`/api/event-publication/${event.id}/publish`)
+      .set('Authorization', `Bearer ${owner.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+    const submit = () => request(app).post(`/api/projects/${event.id}`).set('Authorization', `Bearer ${first.token}`)
+      .send({ links: [{ type: 'Repository', url: 'https://example.test/project' }], files: [], isFinalLock: false });
+    try {
+      await publish().expect(422);
+      const rounds = event.collection('rounds');
+      const candidate = { instructions: '**Ship your project**', type: 'Submission', name: 'Prototype delivery',
+        startsAt: new Date(now + 120000).toISOString(), endsAt: new Date(now + 240000).toISOString(), position: 1 };
+      await rounds.doc('prototype').set(candidate);
+      await publish().expect(422);
+      await rounds.doc('prototype').update({ position: 0 });
+      await publish().expect(204);
+      assert.deepEqual((await event.get()).get('rounds'), ['Prototype delivery']);
+      await event.collection('registrations').doc(first.uid).set({ status: 'Approved' });
+      await submit().expect(409);
+      await rounds.doc('prototype').update({ startsAt: new Date(now - 60000).toISOString() });
+      await submit().expect(200);
+      await rounds.doc('prototype').update({ endsAt: new Date(now - 1000).toISOString() });
+      await submit().expect(409);
+    } finally {
+      attestation.mock.restore();
+      if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = originalAppId;
+    }
+  });
+
   it('allows only the owning account to revoke a notification registration', async () => {
     const token = `fixture:${randomUUID()}`;
     const send = (account, action) => request(app).post(`/api/push-devices/${action}`)

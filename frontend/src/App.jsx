@@ -72,6 +72,7 @@ export default function App() {
               <Route path="/organizer" element={<ProtectedRoute requireOrganizer><Organizer /></ProtectedRoute>} />
               <Route path="/organizer/apply" element={<ProtectedRoute><OrganizerApplication /></ProtectedRoute>} />
               <Route path="/organizer/create" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
+              <Route path="/organizer/events/:id/edit" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
               <Route path="/governance" element={<ProtectedRoute requireGovernance><Governance /></ProtectedRoute>} />
               <Route path="/evaluator" element={<ProtectedRoute><Evaluator /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />

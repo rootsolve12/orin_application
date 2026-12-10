@@ -2,6 +2,8 @@
 // Complete Firestore data layer — replaces all mock Node.js fetch() calls
 import {
   collection,
+  writeBatch,
+  runTransaction,
   doc,
   getDoc,
   getDocs,
@@ -83,6 +85,17 @@ export const getEvent = async (eventId) => {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 };
 
+/** Read organizer-defined rounds. Legacy events retain their original labels. */
+export async function getEventRounds(event) {
+  if (event.roundSchemaVersion !== 1) {
+    return (event.rounds ?? []).filter(name => typeof name === 'string').map((name, index) => ({
+      id: `legacy-${index}`, name, type: name === 'Assessment' ? 'Quiz' : name,
+    }));
+  }
+  const rounds = await getDocs(query(collection(db, 'events', event.id, 'rounds'), orderBy('position')));
+  return rounds.docs.map(round => ({ ...round.data(), id: round.id }));
+}
+
 /** Fetch events created by a specific organizer */
 export const getOrganizerEvents = async (organizerId) => {
   const q = query(
@@ -97,21 +110,44 @@ export const getOrganizerEvents = async (organizerId) => {
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
   const { claims } = await auth.currentUser.getIdTokenResult();
-  const ref = await addDoc(collection(db, 'events'), {
-    ...eventData,
+  const { roundDefinitions = [], ...fields } = eventData;
+  const ref = doc(collection(db, 'events'));
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    ...fields,
     organizerId,
     institutionScope: claims.verifiedInstitution ?? null,
     currentRoundIndex: 0,
-    rounds: eventData.submissionType === 'None'
-      ? ['Registration', 'Results', 'Certification']
-      : ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification'],
+    rounds: [],
+    roundSchemaVersion: 1,
     registeredCount: 0,
     status: 'Draft',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  for (const [position, round] of roundDefinitions.entries()) {
+    const { id, ...definition } = round;
+    batch.set(doc(ref, 'rounds', id), { ...definition, position });
+  }
+  await batch.commit();
   return ref.id;
 };
+
+/** Update a draft and replace its changed round documents together. */
+export async function saveEventDraft(eventId, originalRounds, draft) {
+  const { roundDefinitions, ...fields } = draft;
+  const eventRef = doc(db, 'events', eventId);
+  const batch = writeBatch(db);
+  batch.update(eventRef, { ...fields, updatedAt: serverTimestamp() });
+  const retained = new Set(roundDefinitions.map(round => round.id));
+  for (const round of originalRounds) {
+    if (!retained.has(round.id)) batch.delete(doc(eventRef, 'rounds', round.id));
+  }
+  for (const [position, { id, ...round }] of roundDefinitions.entries()) {
+    batch.set(doc(eventRef, 'rounds', id), { ...round, position });
+  }
+  await batch.commit();
+}
 
 /** Update event data */
 export const updateEvent = async (eventId, data) => {
@@ -122,10 +158,17 @@ export const updateEvent = async (eventId, data) => {
 };
 
 /** Advance event to next round */
-export const advanceEventRound = async (eventId) => {
-  await updateDoc(doc(db, 'events', eventId), {
-    currentRoundIndex: increment(1),
-    updatedAt: serverTimestamp(),
+export const advanceEventRound = async (eventId, expectedIndex) => {
+  const event = doc(db, 'events', eventId);
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(event);
+    const data = snapshot.data();
+    const current = data?.currentRoundIndex ?? 0;
+    if (current !== expectedIndex) throw new Error('The round has already changed. Refresh the event.');
+    if (!['Active', 'Published'].includes(data?.status) || current >= (data.rounds?.length ?? 0) - 1) {
+      throw new Error('There is no next round for this event.');
+    }
+    transaction.update(event, { currentRoundIndex: current + 1, updatedAt: serverTimestamp() });
   });
 };
 

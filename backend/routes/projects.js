@@ -53,10 +53,15 @@ router.post('/:eventId', async (req, res) => {
     const [eventDoc, entry, previous] = await tx.getAll(event, registration, submission);
     if (!eventDoc.exists || entry.get('status') !== 'Approved') return { status: 403, message: 'Approved registration required.' };
     const data = eventDoc.data();
-    const phase = data.rounds?.[data.currentRoundIndex ?? 0];
-    const deadline = deadlineMillis(data.submissionDeadline || data.endDate);
+    const index = data.currentRoundIndex ?? 0;
+    const roundSnapshot = data.roundSchemaVersion === 1
+      ? await tx.get(event.collection('rounds').where('position', '==', index).limit(1)) : null;
+    const round = roundSnapshot?.docs[0]?.data();
+    const phase = roundSnapshot ? round?.type : data.rounds?.[index];
+    const start = roundSnapshot ? deadlineMillis(round?.startsAt) : -Infinity;
+    const deadline = deadlineMillis(roundSnapshot ? round?.endsAt : data.submissionDeadline || data.endDate);
     if (!['Active', 'Published'].includes(data.status) || phase !== 'Submission' ||
-        !Number.isFinite(deadline) || deadline <= Date.now()) {
+        !(start <= Date.now()) || !Number.isFinite(deadline) || deadline <= Date.now()) {
       return { status: 409, message: 'The submission round is closed.' };
     }
     if (previous.get('isFinalLock') || previous.get('status') === 'Evaluated' || previous.get('status') === 'Shortlisted') {
@@ -204,7 +209,12 @@ router.post('/:eventId/publish-results', requireWebOrganizer, async (req, res) =
     if (snapshot.size > 400 || snapshot.docs.some(doc =>
       !Number.isInteger(doc.get('totalScore')) || !doc.get('evaluatedAt') || !doc.get('evaluatorId')
     )) return 409;
-    if (snapshot.empty && eventDoc.get('submissionType') !== 'None' && eventDoc.get('rounds')?.includes('Submission')) return 409;
+    if (snapshot.empty) {
+      const hasSubmissionRound = eventDoc.get('roundSchemaVersion') === 1
+        ? !(await tx.get(event.collection('rounds').where('type', '==', 'Submission').limit(1))).empty
+        : eventDoc.get('submissionType') !== 'None' && eventDoc.get('rounds')?.includes('Submission');
+      if (hasSubmissionRound) return 409;
+    }
 
     const score = doc => doc.get('totalScore');
     const sorted = [...snapshot.docs].sort((first, second) => score(second) - score(first) || first.id.localeCompare(second.id));
@@ -217,7 +227,7 @@ router.post('/:eventId/publish-results', requireWebOrganizer, async (req, res) =
     const rounds = eventDoc.get('rounds');
     tx.update(event, {
       status: 'Completed',
-      currentRoundIndex: Math.max(0, Array.isArray(rounds) ? rounds.findLastIndex(round => round === 'Certification' || round === 'Results') : 0),
+      currentRoundIndex: eventDoc.get('roundSchemaVersion') === 1 ? Math.max(0, (rounds?.length ?? 0) - 1) : Math.max(0, Array.isArray(rounds) ? rounds.findLastIndex(round => round === 'Certification' || round === 'Results') : 0),
       resultsPublishedAt: publishedAt,
     });
     return 204;

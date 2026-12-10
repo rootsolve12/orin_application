@@ -13,7 +13,8 @@ import {
   publishEventResults,
   publishEvent,
   downloadSubmissionFile,
-  advanceEventRound, 
+  advanceEventRound,
+  getEventRounds,
   createEvent, 
   updateEvent, 
   issueCertificate,
@@ -222,7 +223,7 @@ export default function Organizer() {
   // Action: Advance Round
   const handleAdvanceRound = async (eventId) => {
     try {
-      await advanceEventRound(eventId);
+      await advanceEventRound(eventId, events.find(event => event.id === eventId)?.currentRoundIndex ?? 0);
       alert('Event advanced to the next round.');
       setRefreshKey(k => k + 1);
     } catch (err) {
@@ -290,7 +291,10 @@ export default function Organizer() {
     if (!targetEvent) return;
 
     try {
-      if (action === 'Publish') {
+      if (action === 'Edit Draft') {
+        navigate(`/organizer/events/${eventId}/edit`);
+        return;
+      } else if (action === 'Publish') {
         await publishEvent(eventId);
         alert('Event published successfully.');
       } else if (action === 'Pause Registrations') {
@@ -310,9 +314,14 @@ export default function Organizer() {
         const newId = await createEvent(currentUser.uid, {
           ...cloneData,
           title: `${cloneData.title} (Copy)`,
-          status: 'Draft'
+          status: 'Draft', date: '', endDate: '', registrationDeadline: '', submissionDeadline: '',
+          roundDefinitions: (await getEventRounds(targetEvent)).map(({ id, name, type, instructions, cutoffCount, actionUrl }) => ({
+            id, name, type: ['Submission', 'Quiz', 'Interview', 'Workshop', 'Presentation'].includes(type) ? type : 'Other',
+            startsAt: '', endsAt: '', instructions: instructions ?? '', cutoffCount: cutoffCount ?? '', actionUrl: actionUrl ?? '',
+          })),
         });
-        alert(`Event duplicated as Draft (ID: ${newId}).`);
+        navigate(`/organizer/events/${newId}/edit`);
+        return;
       } else if (action === 'Extend Deadlines') {
         setShowDeadlineModal(eventId);
       }
@@ -850,6 +859,7 @@ export default function Organizer() {
                     style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid var(--border-light)', background: 'var(--surface)', fontSize: '12px', fontWeight: '600', cursor: 'pointer', height: '36px' }}
                   >
                     <option disabled>Manage Actions...</option>
+                    {event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
                     {event.status === 'Draft' && <option value="Publish">Publish</option>}
                     {(event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
                     {event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
@@ -910,6 +920,7 @@ export default function Organizer() {
                           style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-light)', background: 'var(--surface)', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
                         >
                           <option disabled>Manage Actions...</option>
+                    {event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
                           {event.status === 'Draft' && <option value="Publish">Publish</option>}
                           {(event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
                           {event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Check, AlertCircle, Award, Lock, QrCode, Zap, ArrowRight } from 'lucide-react';
+import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
+import { ArrowLeft, Check, AlertCircle, Award, QrCode, Zap, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { cancelRegistration, getEvent, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
+import { cancelRegistration, getEvent, getEventRounds, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
+import Markdown from 'react-markdown';
 import SubmissionManager from '../components/SubmissionManager';
 
 export default function EventTimeline() {
@@ -15,6 +16,7 @@ export default function EventTimeline() {
   const [showWelcomeModal, setShowWelcomeModal] = useState(justRegistered);
 
   const [event, setEvent] = useState(null);
+  const [rounds, setRounds] = useState([]);
   const [registration, setRegistration] = useState(null);
   const [certificate, setCertificate] = useState(null);
   const [result, setResult] = useState(null);
@@ -24,6 +26,11 @@ export default function EventTimeline() {
   const [passMessage, setPassMessage] = useState('');
   
   const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const clock = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(clock);
+  }, []);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -41,6 +48,7 @@ export default function EventTimeline() {
       try {
         const eventData = await getEvent(eventId);
         setEvent(eventData);
+        setRounds(eventData ? await getEventRounds(eventData) : []);
 
         const regData = await getEventRegistration(eventId, currentUser.uid);
         setRegistration(regData);
@@ -92,29 +100,13 @@ export default function EventTimeline() {
     return <div style={{ padding: '40px', textAlign: 'center', color: '#6C757D' }}>Event not found.</div>;
   }
 
-  const currentRoundIndex = event.currentRoundIndex || 0;
-  const rounds = event.rounds || [
-    'Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification'
-  ];
-
-  const mapRoundToStage = (roundName) => {
-    if (!roundName) return 'Registration';
-    const r = roundName.toLowerCase();
-    if (r.includes('register') || r.includes('screen')) return 'Registration';
-    if (r.includes('assess')) return 'Assessment';
-    if (r.includes('submit') || r.includes('project')) return 'Submission';
-    if (r.includes('review') || r.includes('shortlist') || r.includes('judge')) return 'Review';
-    if (r.includes('final') || r.includes('result') || r.includes('winner')) return 'Results';
-    if (r.includes('certif')) return 'Certification';
-    return 'Registration';
-  };
-
-  const stages = ['Registration', 'Assessment', 'Submission', 'Review', 'Results', 'Certification'];
-  const currentStageName = mapRoundToStage(rounds[currentRoundIndex] || 'Registration');
-  const activeStageIndex = stages.indexOf(currentStageName);
+  const currentRoundIndex = event.currentRoundIndex ?? 0;
+  const currentRound = rounds[currentRoundIndex];
+  const roundIsOpen = currentRound && (!currentRound.startsAt || Date.parse(currentRound.startsAt) <= now)
+    && (!currentRound.endsAt || Date.parse(currentRound.endsAt) > now);
 
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '0 24px 40px', color: '#1A1A1A' }}>
+    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '0 24px 40px', color: 'var(--text-light)' }}>
       
       {/* Welcome / Screening Modal overlay */}
       {showWelcomeModal && (
@@ -179,7 +171,7 @@ export default function EventTimeline() {
         </span>
         <h1 style={{ fontSize: '28px', fontWeight: '800', marginTop: '12px', marginBottom: '8px' }}>{event.title}</h1>
         <p style={{ opacity: 0.9, fontSize: '14px' }}>
-          Current Phase: <strong>{rounds[currentRoundIndex]} ({currentStageName} Stage)</strong>
+          Current Phase: <strong>{currentRound?.name || 'Awaiting schedule'}</strong>
         </p>
       </div>
 
@@ -187,7 +179,7 @@ export default function EventTimeline() {
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr', gap: isMobile ? '24px' : '32px' }}>
         
         {/* Left Column: Timeline Stepper */}
-        <div style={{ background: 'white', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '32px' }}>
+        <div style={{ background: 'var(--surface)', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '32px' }}>
           <h2 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '24px' }}>Lifecycle Stages</h2>
           
           <div style={{ position: 'relative', paddingLeft: '20px' }}>
@@ -195,9 +187,9 @@ export default function EventTimeline() {
             <div style={{ position: 'absolute', top: '8px', bottom: '8px', left: '6px', width: '2px', background: '#E9ECEF' }} />
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-              {stages.map((stage, idx) => {
-                const isCompleted = idx < activeStageIndex;
-                const isActive = idx === activeStageIndex;
+              {rounds.map((stage, idx) => {
+                const isCompleted = idx < currentRoundIndex;
+                const isActive = idx === currentRoundIndex;
 
                 let dotColor = '#E9ECEF';
                 let textColor = '#6C757D';
@@ -213,7 +205,7 @@ export default function EventTimeline() {
                 }
 
                 return (
-                  <div key={idx} style={{ position: 'relative', paddingLeft: '24px', display: 'flex', flexDirection: 'column' }}>
+                  <div key={stage.id} style={{ position: 'relative', paddingLeft: '24px', display: 'flex', flexDirection: 'column' }}>
                     {/* Dot */}
                     <div style={{ 
                       position: 'absolute', 
@@ -233,12 +225,12 @@ export default function EventTimeline() {
                     </div>
 
                     <div style={{ fontSize: '14px', fontWeight: isActive ? '800' : '600', color: textColor }}>
-                      {stage}
+                      {stage.name}
                     </div>
                     
                     {isActive && (
                       <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '4px' }}>
-                        Active: {rounds[currentRoundIndex]} phase.
+                        {roundIsOpen ? 'Open' : 'Outside scheduled hours'}
                       </div>
                     )}
                   </div>
@@ -252,7 +244,7 @@ export default function EventTimeline() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           
           {/* Registration Status Info Card */}
-          <div style={{ background: 'white', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '24px' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '24px' }}>
             <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '16px' }}>Your Status</h3>
             {registration ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -300,7 +292,7 @@ export default function EventTimeline() {
 
           {/* Offline Pass QR Check-in */}
           {registration?.status === 'Approved' && (event.mode === 'Offline' || event.mode === 'Hybrid') && (
-            <div style={{ background: 'white', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '24px', textAlign: 'center' }}>
+            <div style={{ background: 'var(--surface)', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '24px', textAlign: 'center' }}>
               <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center' }}>
                 <QrCode size={18} color="var(--primary)" /> Digital Check-In Pass
               </h3>
@@ -327,12 +319,20 @@ export default function EventTimeline() {
             </div>
           )}
 
-          {registration?.status === 'Approved' && currentStageName === 'Assessment' && (
-            <section style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 20, padding: 24 }}>
-              <h3>Assessment</h3>
-              <p>In-app assessments are unavailable. Check event announcements for instructions from the organizer.</p>
-            </section>
-          )}
+          {registration?.status === 'Approved' && currentRound && <section className="event-panel">
+            <h3>{currentRound.name}</h3>
+            {currentRound.endsAt && <p>Deadline {new Date(currentRound.endsAt).toLocaleString()}</p>}
+            <div className="event-copy"><Markdown skipHtml>{currentRound.instructions || ''}</Markdown></div>
+            {roundIsOpen && ['Quiz', 'Interview'].includes(currentRound.type) && /^https:\/\//i.test(currentRound.actionUrl ?? '') &&
+              <a href={currentRound.actionUrl} target="_blank" rel="noopener noreferrer">
+                {currentRound.type === 'Quiz' ? 'Open quiz' : 'Open interview scheduling'}
+              </a>}
+            {!roundIsOpen && <p>This round is outside its scheduled hours.</p>}
+          </section>}
+          {registration?.status === 'Approved' && event.isTeamEvent && <section className="event-panel">
+            <h3>Team collaboration</h3>
+            <Link to="/team">Open roster, chat, tasks and files</Link>
+          </section>}
 
           {result && (
             <section style={{ border: '1px solid var(--border-light)', padding: 24, borderRadius: 20 }}>
@@ -342,27 +342,16 @@ export default function EventTimeline() {
           )}
 
           {/* Submission Gate */}
-          {registration?.status === 'Approved' && rounds[currentRoundIndex] === 'Submission' && (
+          {registration?.status === 'Approved' && roundIsOpen && currentRound.type === 'Submission' && (
             <SubmissionManager 
               eventId={eventId} 
               onComplete={() => setRefreshKey(k => k + 1)} 
             />
           )}
 
-          {/* Future Stage Indicator */}
-          {registration?.status === 'Approved' && activeStageIndex < 1 && (
-            <div style={{ background: 'white', borderRadius: '20px', border: '1px solid var(--border-light)', padding: '24px', textAlign: 'center' }}>
-              <Lock size={28} color="#6C757D" style={{ margin: '0 auto 12px' }} />
-              <h4 style={{ fontWeight: '700', fontSize: '14px', marginBottom: '8px' }}>Assessment & Submission Locked</h4>
-              <p style={{ fontSize: '12px', color: 'var(--text-light)' }}>
-                The competitive portal unlocks after screening approvals.
-              </p>
-            </div>
-          )}
-
           {/* Certificate Claim */}
           {certificate && (
-            <div style={{ background: 'white', borderRadius: '20px', border: '1px solid #FFD700', padding: '24px', textAlign: 'center' }}>
+            <div style={{ background: 'var(--surface)', borderRadius: '20px', border: '1px solid #FFD700', padding: '24px', textAlign: 'center' }}>
               <Award size={32} color="#FFD700" style={{ margin: '0 auto 12px' }} />
               <h4 style={{ fontWeight: '800', fontSize: '15px', marginBottom: '8px' }}>Verified Certificate Issued!</h4>
               <p style={{ fontSize: '12px', color: 'var(--text-light)', marginBottom: '16px' }}>
@@ -371,7 +360,7 @@ export default function EventTimeline() {
               <button 
                 onClick={() => navigate(`/verify/${certificate.certId || certificate.id}`)}
                 className="btn-primary" 
-                style={{ background: '#FFD700', color: '#1A1A1A', width: '100%', fontWeight: '700' }}
+                style={{ background: '#FFD700', color: 'var(--text-light)', width: '100%', fontWeight: '700' }}
               >
                 View Credential Page
               </button>

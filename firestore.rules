@@ -58,12 +58,26 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt'])
         && request.resource.data.get('institutionScope', null) == request.auth.token.get('verifiedInstitution', null);
       allow update: if isOrganizer() && resource.data.organizerId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'roundSchemaVersion', 'rounds'])
         && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'])
         && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed')
         && (resource.data.get('moderationStatus', null) != 'Paused' || request.resource.data.status == 'Paused');
       allow delete: if isOrganizer() && resource.data.organizerId == request.auth.uid;
       
+      match /rounds/{roundId} {
+        function parent() {
+          return get(/databases/$(database)/documents/events/$(eventId)).data;
+        }
+        function parentAfter() {
+          return getAfter(/databases/$(database)/documents/events/$(eventId)).data;
+        }
+        allow read: if signedIn() && (parent().status in ['Active', 'Published']
+          || parent().organizerId == request.auth.uid
+          || exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid)));
+        allow write: if isOrganizer() && parentAfter().organizerId == request.auth.uid
+          && parentAfter().status == 'Draft' && parentAfter().roundSchemaVersion == 1;
+      }
+
       // Registrations Subcollection
       match /registrations/{userId} {
         allow read: if isOwner(userId) || ownsEvent(eventId);

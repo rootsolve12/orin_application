@@ -1,14 +1,19 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff, Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, FileText, Shield, Info, Save, Layout } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { checkEventReadiness, publishEvent, createEvent, uploadEventBanner } from '../firebase/firestore';
+import { checkEventReadiness, publishEvent, createEvent, uploadEventBanner, getEvent, getEventRounds, saveEventDraft } from '../firebase/firestore';
+import EventContentEditor from '../components/EventContentEditor';
+import EventRoundEditor from '../components/EventRoundEditor';
+import './event-workspace.css';
 import EventCard from '../components/EventCard';
 
 const PHASES = [
   { id: 'identity', label: 'Identity & Vibe', icon: Sparkles, desc: 'Core details & branding' },
   { id: 'logistics', label: 'Logistics', icon: Navigation, desc: 'Time, venue & limits' },
   { id: 'rules', label: 'Rules & Roster', icon: Shield, desc: 'Eligibility & teams' },
+  { id: 'rounds', label: 'Rounds', icon: Calendar, desc: 'Competition schedule' },
+  { id: 'content', label: 'Event information', icon: Info, desc: 'Optional event sections' },
   { id: 'delivery', label: 'Assessments', icon: Award, desc: 'Submissions & FAQs' }
 ];
 
@@ -41,7 +46,44 @@ const TEMPLATES = [
   }
 ];
 
+const editableFields = [
+  'title', 'category', 'tags', 'bannerUrl', 'date', 'endDate', 'startTime', 'endTime', 'description', 'eligibility',
+  'degreeFilter', 'minAcademicYear', 'mode', 'location', 'hallDetails', 'registrationDeadline', 'maxCapacity',
+  'waitlistEnabled', 'registrationFeeType', 'registrationFeeAmount', 'isTeamEvent', 'minTeamSize', 'maxTeamSize',
+  'faqs', 'resources', 'assessmentType', 'assessmentGuidelines', 'submissionType', 'notificationPrefs',
+  'rules', 'submissionGuidelines', 'theme', 'tracks', 'gallery', 'contacts', 'rewards', 'host',
+];
+
+function localDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isFinite(+date) ? new Date(+date - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '';
+}
+
 export default function CreateEvent() {
+  const { id } = useParams();
+  const { currentUser } = useAuth();
+  return id ? <EditEvent key={id} id={id} uid={currentUser?.uid} /> : <EventWizard />;
+}
+
+function EditEvent({ id, uid }) {
+  const [state, setState] = useState(null);
+  useEffect(() => {
+    let stopped = false;
+    getEvent(id).then(async event => {
+      if (!event || event.organizerId !== uid || event.status !== 'Draft' || event.roundSchemaVersion !== 1) return { error: true };
+      const rounds = await getEventRounds(event);
+      return { fields: Object.fromEntries(editableFields.filter(key => key in event).map(key => [key, event[key]])), rounds };
+    }).then(data => { if (!stopped) setState(data); })
+      .catch(() => { if (!stopped) setState({ error: true }); });
+    return () => { stopped = true; };
+  }, [id, uid]);
+  if (!state) return <p className="event-workspace" aria-busy="true">Loading event draft…</p>;
+  if (state.error) return <p className="event-workspace">This draft could not be opened. <Link to="/organizer">Back to events</Link></p>;
+  return <EventWizard draftId={id} initial={state.fields} originalRounds={state.rounds} />;
+}
+
+function EventWizard({ draftId, initial, originalRounds = [] }) {
   const navigate = useNavigate();
   const { currentUser, userProfile } = useAuth();
   
@@ -69,6 +111,7 @@ export default function CreateEvent() {
 
   // Form State
   const [formData, setFormData] = useState({
+    roundDefinitions: originalRounds.map(round => ({ ...round, startsAt: localDateTime(round.startsAt), endsAt: localDateTime(round.endsAt) })),
     title: '',
     category: 'Hackathons',
     tags: '',
@@ -97,7 +140,8 @@ export default function CreateEvent() {
     assessmentType: 'Quiz',
     assessmentGuidelines: '',
     submissionType: 'GitHub Repo & Demo Video',
-    notificationPrefs: 'Email & Push Notifications'
+    notificationPrefs: 'Email & Push Notifications',
+    ...initial
   });
 
   const handleChange = (e) => {
@@ -218,15 +262,22 @@ export default function CreateEvent() {
 
 
   // Saving
+  const eventDraft = () => ({ ...formData, roundDefinitions: formData.roundDefinitions.map(round => ({
+    ...round, startsAt: round.startsAt ? new Date(round.startsAt).toISOString() : '',
+    endsAt: round.endsAt ? new Date(round.endsAt).toISOString() : '',
+  })), hostingCollege: userProfile?.institution || '' });
+
+  const save = async event => {
+    if (!draftId) return createEvent(currentUser.uid, event);
+    await saveEventDraft(draftId, originalRounds, event);
+    return draftId;
+  };
+
   const handleSaveDraft = async () => {
     if (!formData.title) return alert("Event Title is required to save a draft!");
     setIsSaving(true);
     try {
-      await createEvent(currentUser.uid, { 
-        ...formData, 
-        hostingCollege: userProfile?.institution || '',
-        status: 'Draft' 
-      });
+      await save(eventDraft());
       navigate('/organizer');
     } catch (err) {
       console.error(err);
@@ -241,13 +292,13 @@ export default function CreateEvent() {
     if (!formData.date) return alert("Start Date is required!");
     setIsSaving(true);
     try {
-      const event = { ...formData, hostingCollege: userProfile?.institution || '' };
+      const event = eventDraft();
       const issues = await checkEventReadiness(event);
       if (issues.length) {
         alert(issues.join('\n'));
         return;
       }
-      const eventId = await createEvent(currentUser.uid, event);
+      const eventId = await save(event);
       try {
         await publishEvent(eventId);
       } catch (error) {
@@ -513,7 +564,11 @@ export default function CreateEvent() {
         </div>
       );
 
-      case 3: return (
+      case 3: return <EventRoundEditor rounds={formData.roundDefinitions}
+        onChange={roundDefinitions => setFormData(previous => ({ ...previous, roundDefinitions }))} />;
+      case 4: return <EventContentEditor event={formData}
+        onChange={(key, value) => setFormData(previous => ({ ...previous, [key]: value }))} />;
+      case 5: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
           <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><FileText size={16} /> Deliverables</h4>
@@ -580,8 +635,8 @@ export default function CreateEvent() {
             <X size={20} color="var(--text)" />
           </button>
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text)', margin: 0 }}>Create Event Hub</h2>
-            <span style={{ fontSize: '12px', color: 'var(--muted-light)', fontWeight: '600' }}>{isSaving ? 'Saving progress...' : 'Auto-save enabled'}</span>
+            <h2 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text)', margin: 0 }}>{draftId ? 'Edit event draft' : 'Create event'}</h2>
+            <span style={{ fontSize: '12px', color: 'var(--muted-light)', fontWeight: '600' }}>{isSaving ? 'Saving progress...' : 'Save a draft at any step'}</span>
           </div>
         </div>
         <div style={{ display: 'flex', gap: '12px' }}>
