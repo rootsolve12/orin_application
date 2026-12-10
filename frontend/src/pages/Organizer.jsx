@@ -453,52 +453,43 @@ export default function Organizer() {
   </main>;
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: isMobile ? '16px 12px' : '24px', color: '#1A1A1A' }}>
+    <main className="event-workspace organizer-workspace">
       
-      {/* Top Banner */}
-      <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '16px' : '24px', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: '32px' }}>
+      <header className="event-hero organizer-heading">
         <div>
-          <h1 className="heading-1" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: isMobile ? '24px' : '32px' }}>
-            {scopedEvent ? scopedEvent.title : 'Organizer Operations Center'}
-          </h1>
-          <p className="text-muted" style={{ marginTop: 4, fontSize: isMobile ? '13px' : '14px' }}>Manage registrations, evaluate submissions, and track competitive rounds.</p>
+          {scopedEvent && <Link className="organizer-back" to="/organizer">← All organizer events</Link>}
+          <h1>{scopedEvent ? scopedEvent.title : 'Organizer dashboard'}</h1>
+          <p>{scopedEvent ? 'Manage participants, competition rounds, and results.' : 'Manage your events and review what needs attention.'}</p>
         </div>
-        <button onClick={() => navigate('/organizer/create')} className="btn-primary" style={{ padding: '12px 24px', fontSize: '15px', width: isMobile ? '100%' : 'auto', textAlign: 'center' }}>
-          + Create New Event
-        </button>
-      </div>
-
-      {scopedEvent && <Link to="/organizer">All organizer events</Link>}
+        {!scopedEvent && <Link to="/organizer/create" className="btn-primary">Create event</Link>}
+      </header>
       {eventError && <p role="alert">{eventError}</p>}
-      {!scopedEvent && <EventCollaborators onChange={() => setRefreshKey(key => key + 1)} />}
-      {scopedEvent && ownsSelectedEvent && <EventCollaborators key={scopedEvent.id} event={scopedEvent} />}
       {/* KPI Ribbon */}
       <div 
-        className={isMobile ? "swipe-container" : ""} 
-        style={isMobile ? { marginBottom: '32px', display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '12px' } : { display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '16px', marginBottom: '32px' }}
+        className="organizer-stats"
       >
-        <div className="stat-card" style={{ padding: '20px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
+        <div className="stat-card" style={{ padding: '20px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Activity color="var(--primary)" size={20} />
             <span style={{ fontWeight: '800', fontSize: '24px', color: 'var(--text)' }}>{totalEventsCount}</span>
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px', fontWeight: '600' }}>Total Events</div>
         </div>
-        <div className="stat-card" style={{ padding: '20px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
+        <div className="stat-card" style={{ padding: '20px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Users color="#28A745" size={20} />
             <span style={{ fontWeight: '800', fontSize: '24px', color: 'var(--text)' }}>{totalRegsCount}</span>
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px', fontWeight: '600' }}>Registrations</div>
         </div>
-        <div className="stat-card" style={{ padding: '20px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
+        <div className="stat-card" style={{ padding: '20px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <CheckCircle color="#FFA116" size={20} />
             <span style={{ fontWeight: '800', fontSize: '24px', color: 'var(--text)' }}>{globalPendingCount}</span>
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px', fontWeight: '600' }}>Pending Approval</div>
         </div>
-        <div className="stat-card" style={{ padding: '20px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
+        <div className="stat-card" style={{ padding: '20px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <FileText color="#17A2B8" size={20} />
             <span style={{ fontWeight: '800', fontSize: '24px', color: 'var(--text)' }}>
@@ -507,7 +498,7 @@ export default function Organizer() {
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px', fontWeight: '600' }}>Submissions (Current)</div>
         </div>
-        <div className="stat-card" style={{ padding: '20px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
+        <div className="stat-card" style={{ padding: '20px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', flex: isMobile ? '0 0 160px' : 'auto', minWidth: isMobile ? '140px' : 'auto' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <Award color="#6C757D" size={20} />
             <span style={{ fontWeight: '800', fontSize: '24px', color: 'var(--text)' }}>
@@ -519,15 +510,16 @@ export default function Organizer() {
       </div>
 
       {/* Tabs Menu */}
-      <div className="swipe-container" style={{ display: 'flex', borderBottom: '1px solid var(--border-light)', gap: '24px', marginBottom: '24px' }}>
+      <div className="organizer-tabs">
         {[
-          { id: 'overview', label: '📊 Dashboard Overview' },
-          { id: 'analytics', label: '📈 Analytics Insights' },
-          { id: 'events', label: '📅 Manage Events' },
+          { id: 'overview', label: 'Overview' },
+          { id: 'analytics', label: 'Analytics' },
+          { id: 'events', label: 'Manage events' },
           { id: 'participants', label: 'Registrations' },
           { id: 'submissions', label: 'Rounds & Scoring' },
           { id: 'rankings', label: 'Certificates & Results' },
-          { id: 'announcements', label: 'Announcements' }
+          { id: 'announcements', label: 'Announcements' },
+          ...(!scopedEvent || ownsSelectedEvent ? [{ id: 'collaborators', label: scopedEvent ? 'Co-organizers' : 'Invitations' }] : [])
         ].map(tab => (
           <button
             key={tab.id}
@@ -554,7 +546,7 @@ export default function Organizer() {
       {activeTab === 'overview' && (
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.5fr 1fr', gap: '24px' }}>
           
-          <div style={{ background: 'white', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
             <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '16px' }}>Event Selection</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {events.map(e => (
@@ -590,7 +582,7 @@ export default function Organizer() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            <div style={{ background: 'white', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
+            <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
               <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '12px' }}>Quick Stats</h3>
               <p style={{ fontSize: '13px', color: 'var(--text-light)', marginBottom: '16px' }}>Currently focusing on the selected event's registrations.</p>
               
@@ -616,7 +608,7 @@ export default function Organizer() {
               <button 
                 onClick={() => handleAdvanceRound(selectedEventId)} 
                 className="btn-primary" 
-                style={{ background: 'white', color: 'var(--primary)', border: 'none', width: '100%', padding: '12px', fontWeight: '800' }}
+                style={{ background: 'var(--surface)', color: 'var(--primary)', border: 'none', width: '100%', padding: '12px', fontWeight: '800' }}
                 disabled={!selectedEventId || !ownsSelectedEvent}
               >
                 Advance Competition Round &rarr;
@@ -624,7 +616,7 @@ export default function Organizer() {
             </div>
 
             {/* Emergency Alerts Form */}
-            <div style={{ background: 'white', padding: '24px', borderRadius: '16px', border: '1.5px solid #FFD0D0' }}>
+            <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '16px', border: '1.5px solid #FFD0D0' }}>
               <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '8px', color: '#DC3545', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <AlertCircle size={18} /> Emergency Broadcast
               </h3>
@@ -683,7 +675,7 @@ export default function Organizer() {
         {isMobile ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {listedEvents.map(event => (
-              <div key={event.id} style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div key={event.id} style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <h4 style={{ fontWeight: '700', fontSize: '15px', margin: 0, color: 'var(--text)' }}>{event.title}</h4>
                   <span style={{ 
@@ -734,11 +726,11 @@ export default function Organizer() {
               </div>
             ))}
             {listedEvents.length === 0 && (
-              <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No events created. Click "Create New Event" to start.</p>
+              <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No events created. Click "Create New Event" to start.</p>
             )}
           </div>
         ) : (
-          <div style={{ background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border-light)', textAlign: 'left' }}>
                 <tr>
@@ -812,6 +804,8 @@ export default function Organizer() {
         )}
       </>}
 
+      {activeTab === 'collaborators' && (scopedEvent ? ownsSelectedEvent && <EventCollaborators key={scopedEvent.id} event={scopedEvent} />
+        : <EventCollaborators onChange={() => setRefreshKey(key => key + 1)} />)}
       {activeTab === 'announcements' && selectedEventId && <EventAnnouncements key={selectedEventId}
         eventId={selectedEventId} organizerId={currentUser.uid} />}
       {/* TAB CONTENT: Participants */}
@@ -824,7 +818,7 @@ export default function Organizer() {
                 <button
                   onClick={handleExportRegistrations}
                   style={{
-                    background: 'white',
+                    background: 'var(--surface)',
                     color: 'var(--text)',
                     border: '1px solid var(--border-light)',
                     padding: '8px 16px',
@@ -876,7 +870,7 @@ export default function Organizer() {
               {filteredRegistrations.map(reg => {
                 const profile = reg.autoFilledProfile || {};
                 return (
-                  <div key={reg.id} style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div key={reg.id} style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div>
                         <div style={{ fontWeight: '700', fontSize: '15px', color: 'var(--text)' }}>{profile.name || reg.userId}</div>
@@ -948,11 +942,11 @@ export default function Organizer() {
                 );
               })}
               {filteredRegistrations.length === 0 && (
-                <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No registrations found for this event.</p>
+                <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No registrations found for this event.</p>
               )}
             </div>
           ) : (
-            <div style={{ background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
+            <div style={{ background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border-light)', textAlign: 'left' }}>
                   <tr>
@@ -1067,7 +1061,7 @@ export default function Organizer() {
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr', gap: '24px' }}>
             
             {/* Submissions List */}
-            <div style={{ background: 'white', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
+            <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
               <h4 style={{ fontWeight: '800', fontSize: '15px', marginBottom: '16px' }}>Project Submissions</h4>
               <label>Round <select value={reviewRound} onChange={event => {
                 setReviewRound(event.target.value);
@@ -1119,7 +1113,7 @@ export default function Organizer() {
             </div>
 
             {/* Rubric Evaluation Form */}
-            <div style={{ background: 'white', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
+            <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
               {evaluationSubmission ? (
                 <div>
                   <h4 style={{ fontWeight: '800', fontSize: '16px', marginBottom: '8px', color: 'var(--text)' }}>
@@ -1184,7 +1178,7 @@ export default function Organizer() {
                     <button 
                       onClick={() => handleSaveEvaluation(false)} 
                       className="btn-primary" 
-                      style={{ flex: 1, background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
+                      style={{ flex: 1, background: 'var(--surface)', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
                     >
                       Save Score
                     </button>
@@ -1215,7 +1209,7 @@ export default function Organizer() {
               <button
                 onClick={handleExportEvaluations}
                 style={{
-                  background: 'white',
+                  background: 'var(--surface)',
                   color: 'var(--text)',
                   border: '1px solid var(--border-light)',
                   padding: '8px 16px',
@@ -1233,7 +1227,7 @@ export default function Organizer() {
               <button 
                 onClick={() => handlePublishResults(selectedEventId)} 
                 className="btn-primary" 
-                style={{ background: '#FFD700', color: '#1A1A1A', padding: '8px 16px', fontSize: '13px' }}
+                style={{ background: '#FFD700', color: 'var(--text-light)', padding: '8px 16px', fontSize: '13px' }}
                 disabled={!selectedEventId || !ownsSelectedEvent}
               >
                 Publish Final Results
@@ -1294,11 +1288,11 @@ export default function Organizer() {
                   </div>
                 ))}
               {rankedProjects.length === 0 && (
-                <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No evaluation scores submitted. Evaluate submissions first.</p>
+                <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No evaluation scores submitted. Evaluate submissions first.</p>
               )}
             </div>
           ) : (
-            <div style={{ background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
+            <div style={{ background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border-light)', textAlign: 'left' }}>
                   <tr>
@@ -1359,13 +1353,13 @@ export default function Organizer() {
       {/* Deadline Extension Modal */}
       {showDeadlineModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.4)', zIndex: 10001, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: isMobile ? '16px' : '0' }}>
-          <div style={{ background: 'white', padding: isMobile ? '24px' : '32px', borderRadius: '16px', width: '100%', maxWidth: '400px', boxShadow: '0 12px 32px rgba(0,0,0,0.1)' }}>
+          <div style={{ background: 'var(--surface)', padding: isMobile ? '24px' : '32px', borderRadius: '16px', width: '100%', maxWidth: '400px', boxShadow: '0 12px 32px rgba(0,0,0,0.1)' }}>
             <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '16px' }}>Extend Registration Deadline</h3>
             <label style={{ display: 'block', fontSize: '14px', marginBottom: '8px', fontWeight: '600' }}>New Deadline Date</label>
             <input type="date" value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} className="form-input" style={{ marginBottom: '24px' }} />
             
             <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
-              <button onClick={() => setShowDeadlineModal(null)} className="btn-primary" style={{ background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}>Cancel</button>
+              <button onClick={() => setShowDeadlineModal(null)} className="btn-primary" style={{ background: 'var(--surface)', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}>Cancel</button>
               <button onClick={saveDeadlineExtension} className="btn-primary">Save Extension</button>
             </div>
           </div>
@@ -1376,7 +1370,7 @@ export default function Organizer() {
         <button className="btn-primary" type="button" onClick={handleRevokeCert}>Revoke credential</button>
       )}
 
-    </div>
+    </main>
   );
 }
 

@@ -34,6 +34,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ProtectedRoute, GuestRoute } from './components/ProtectedRoute';
 import './index.css';
+import './web-design.css';
 
 function HomeRoute() {
   const { currentUser, isGovernance, isOrganizer } = useAuth();

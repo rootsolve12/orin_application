@@ -350,7 +350,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
                 {TEMPLATES.map((tpl, i) => (
                   <button 
                     key={i} onClick={() => applyTemplate(tpl.preset)}
-                    style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '12px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', cursor: 'pointer', textAlign: 'left', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.02)' }}
+                    style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '12px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', cursor: 'pointer', textAlign: 'left', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.02)' }}
                     onMouseOver={e => e.currentTarget.style.borderColor = 'var(--primary)'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-light)'}
                   >
@@ -365,7 +365,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           )}
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><FileText size={16} /> Basic Information</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -394,7 +394,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><ImageIcon size={16} /> Visual Branding</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ position: 'relative', width: '100%', height: '180px', borderRadius: '12px', background: 'var(--bg-light)', border: '2px dashed var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
@@ -423,7 +423,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h4 style={{ fontSize: '14px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}><Info size={16} /> Event Description</h4>
               <button onClick={insertDescriptionOutline} disabled={Boolean(formData.description)} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
@@ -437,7 +437,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
       
       case 1: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Calendar size={16} /> Schedule Overview</h4>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
               <div>
@@ -459,7 +459,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><MapPin size={16} /> Venue & Mode</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -490,7 +490,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
           
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={16} /> Capacity & Registration</h4>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
               <div>
@@ -512,7 +512,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
 
       case 2: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Shield size={16} /> Eligibility Criteria</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -544,7 +544,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={16} /> Team Settings</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--bg-light)', padding: '16px', borderRadius: '12px', cursor: 'pointer' }}>
@@ -573,7 +573,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Award size={16} /> Registration Fees</h4>
             <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
               {['Free', 'Paid'].map(fee => (
@@ -599,7 +599,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
         onChange={(key, value) => setFormData(previous => ({ ...previous, [key]: value }))} />;
       case 5: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><FileText size={16} /> Deliverables</h4>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
               <div>
@@ -623,7 +623,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h4 style={{ fontSize: '14px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}><HelpCircle size={16} /> Frequently Asked Questions</h4>
             </div>
@@ -632,15 +632,15 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
               {formData.faqs.map((faq, index) => (
                 <div key={index} style={{ display: 'flex', gap: '12px', background: 'var(--bg-light)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <input type="text" value={faq.q} onChange={e => handleFaqChange(index, 'q', e.target.value)} className="form-input" placeholder="Question" style={{ background: 'white' }} />
-                    <textarea value={faq.a} onChange={e => handleFaqChange(index, 'a', e.target.value)} className="form-input" placeholder="Answer" rows="2" style={{ background: 'white', resize: 'vertical' }} />
+                    <input type="text" value={faq.q} onChange={e => handleFaqChange(index, 'q', e.target.value)} className="form-input" placeholder="Question" style={{ background: 'var(--surface)' }} />
+                    <textarea value={faq.a} onChange={e => handleFaqChange(index, 'a', e.target.value)} className="form-input" placeholder="Answer" rows="2" style={{ background: 'var(--surface)', resize: 'vertical' }} />
                   </div>
                   <button onClick={() => removeFaq(index)} style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', alignSelf: 'flex-start', padding: '8px' }} title="Remove FAQ">
                     <Trash2 size={16} />
                   </button>
                 </div>
               ))}
-              <button onClick={addFaq} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', background: 'white', border: '1px dashed var(--primary)', color: 'var(--primary)', borderRadius: '12px', cursor: 'pointer', justifyContent: 'center', fontWeight: '700', fontSize: '13px' }}>
+              <button onClick={addFaq} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', background: 'var(--surface)', border: '1px dashed var(--primary)', color: 'var(--primary)', borderRadius: '12px', cursor: 'pointer', justifyContent: 'center', fontWeight: '700', fontSize: '13px' }}>
                 <Plus size={16} /> Add Custom Question
               </button>
             </div>
@@ -655,7 +655,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'var(--background)', zIndex: 9999, display: 'flex', flexDirection: 'column' }}>
       
       {/* Top Application Header */}
-      <div style={{ height: '70px', background: 'white', borderBottom: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', zIndex: 10 }}>
+      <div style={{ height: '70px', background: 'var(--surface)', borderBottom: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', zIndex: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button onClick={() => navigate('/organizer')} style={{ width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-light)', border: 'none', borderRadius: '50%', cursor: 'pointer' }}>
             <X size={20} color="var(--text)" />
@@ -679,7 +679,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
         <div style={{ flex: showLivePreview ? '0 0 60%' : '1', display: 'flex', flexDirection: 'column', background: 'var(--bg-light)', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderRight: showLivePreview ? '1px solid var(--border-light)' : 'none' }}>
           
           {/* Horizontal Stepper Component */}
-          <div style={{ background: 'white', padding: isMobile ? '16px 12px' : '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', padding: isMobile ? '16px 12px' : '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
               <div style={{ position: 'absolute', top: isMobile ? '18px' : '24px', left: '0', right: '0', height: '2px', background: 'var(--border-light)', zIndex: 1 }} />
               <div style={{ position: 'absolute', top: isMobile ? '18px' : '24px', left: '0', height: '2px', background: 'var(--primary)', zIndex: 1, width: `${(currentPhase / (PHASES.length - 1)) * 100}%`, transition: 'width 0.3s ease' }} />
@@ -722,7 +722,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
           <div className="desktop-only" style={{ flex: '0 0 40%', background: 'var(--background)', overflowY: 'auto', padding: '32px' }}>
             <div style={{ maxWidth: '500px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
               
-              <div style={{ background: 'white', borderRadius: '16px', padding: '24px', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(123, 97, 255, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Layout size={20} color="var(--primary)" />
                 </div>
@@ -769,7 +769,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
           <button 
             onClick={handleSaveDraft} 
             disabled={isSaving} 
-            style={{ background: 'white', color: 'var(--primary)', border: '1px solid var(--primary)', borderRadius: '12px', padding: isMobile ? '12px 12px' : '12px 24px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+            style={{ background: 'var(--surface)', color: 'var(--primary)', border: '1px solid var(--primary)', borderRadius: '12px', padding: isMobile ? '12px 12px' : '12px 24px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
           >
             <Save size={18} /> {isSaving ? 'Saving...' : (isMobile ? 'Draft' : 'Save Draft')}
           </button>

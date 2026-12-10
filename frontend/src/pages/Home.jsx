@@ -76,10 +76,13 @@ export default function Home() {
   }[tab];
 
   return <main className="event-workspace">
-    <header className="event-hero">
-      <h1>Student home</h1>
+    <header className="event-hero student-welcome">
+      <div>
+        <h1>Student home</h1>
+        <p>Keep up with your competitions, deadlines, and teams.</p>
+      </div>
       <div className="event-actions">
-        <Link to="/explore">Explore opportunities</Link>
+        <Link className="btn-primary" to="/explore">Explore opportunities</Link>
         {student && !userProfile?.organizerInterest && <Link to="/organizer/apply">Become an organizer</Link>}
         {student && showCollegeApplication && <Link to="/college/apply">Represent your college</Link>}
       </div>
@@ -87,14 +90,15 @@ export default function Home() {
     {error && <section className="event-panel"><p role="alert">Could not load your activity.</p><button onClick={() => { setError(false); setRevision(value => value + 1); }}>Try again</button></section>}
     {!data && !error && <div className="event-panel" aria-busy="true">Loading your activity…</div>}
     {data && <>
-      <section className="event-panel">
-        <h2><CalendarDays size={20} /> Upcoming deadlines</h2>
+      <div className="student-dashboard">
+      <section className="event-panel student-deadlines">
+        <div className="student-section-heading"><h2><CalendarDays size={18} /> Upcoming deadlines</h2><Link to="/my-events">Calendar</Link></div>
         {data.deadlines.length ? <ul className="event-round-list">{data.deadlines.map(item => <li key={`${item.event.id}:${item.id}`}>
           <Link to={`/event/${item.event.id}/timeline`}>{item.name} · {item.event.title}</Link>
           <time dateTime={new Date(item.deadline).toISOString()}>{dateTime.format(item.deadline)}</time>
         </li>)}</ul> : <p>No upcoming deadlines for your registrations.</p>}
       </section>
-      <section className="event-panel" style={{ marginTop: 18 }}>
+      <section className="event-panel student-activity">
         <h2>My activity</h2>
         <div className="event-tabs" aria-label="Filter activity">{activityTabs.map(label => <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}</div>
         {displayed.length ? <ul className="event-round-list">{displayed.map(item => <li key={`${item.event.id}:${item.id || ''}`}>
@@ -106,9 +110,12 @@ export default function Home() {
         </li>)}</ul> : <p><Compass size={18} /> Nothing in {tab.toLowerCase()} yet. <Link to="/explore">Explore events</Link></p>}
         {tab === 'Registrations' && <Link to="/my-registrations">View all registrations</Link>}
       </section>
-      <section className="event-hero">
+      </div>
+      <section className="event-hero student-explore">
         <h2>Explore competitions</h2>
-        <div className="event-fields">{events.filter(event => !registered.some(item => item.event.id === event.id)).slice(0, 6).map(event => <EventCard key={event.id} event={event} />)}</div>
+        <div className="event-fields">{events.some(event => !registered.some(item => item.event.id === event.id))
+          ? events.filter(event => !registered.some(item => item.event.id === event.id)).slice(0, 6).map(event => <EventCard key={event.id} event={event} />)
+          : <p>You’re caught up on current opportunities. <Link to="/explore">Browse all events</Link></p>}</div>
       </section>
     </>}
   </main>;

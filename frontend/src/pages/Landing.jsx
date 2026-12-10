@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, CalendarDays, GraduationCap, Users } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { apiOrigin } from '../firebase/config';
+import campusImage from '../assets/campus-innovation.webp';
 import './Landing.css';
 
 export default function Landing() {
@@ -8,7 +10,7 @@ export default function Landing() {
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
-    const endpoint = import.meta.env.VITE_ORIN_API_URL;
+    const endpoint = apiOrigin;
     if (!endpoint) return;
     const controller = new AbortController();
     fetch(new URL('/api/public-events', endpoint), { signal: controller.signal })
@@ -21,45 +23,28 @@ export default function Landing() {
     return () => controller.abort();
   }, []);
 
-  function tilt(event) {
-    if (event.pointerType !== 'mouse') return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - 0.5;
-    const y = (event.clientY - rect.top) / rect.height - 0.5;
-    event.currentTarget.style.setProperty('--tilt-x', `${-y * 18}deg`);
-    event.currentTarget.style.setProperty('--tilt-y', `${x * 18}deg`);
-  }
-
   return (
     <div className="orin-landing">
       <header className="orin-landing-header">
-        <Link className="orin-wordmark" to="/">ORIN</Link>
+        <Link className="orin-wordmark" to="/"><img src="/master_icon.png" alt="" width="34" height="34" />ORIN</Link>
         <nav aria-label="Primary">
           <a href="#opportunities">Opportunities</a>
-          <Link to="/login">Sign in</Link>
+          <Link className="orin-header-signin" to="/login">Sign in <ArrowUpRight size={15}/></Link>
         </nav>
       </header>
       <main>
         <section className="orin-hero">
           <div>
             <p className="orin-eyebrow">Academic events and competitions</p>
-            <h1>Find your next<br />academic challenge.</h1>
-            <p>Discover campus events, build with a team, and carry your achievements forward. Organizers can manage the event from registration through results.</p>
+            <h1>Take your next idea <em>further.</em></h1>
+            <p>Find campus competitions, build with a team, and turn the work you do into credentials you can share.</p>
             <div className="orin-hero-actions">
               <Link className="orin-cta" to="/signup">Get started <ArrowUpRight size={20} /></Link>
               <Link to="/organizer/apply">Become an organizer</Link>
             </div>
           </div>
-          <div className="orin-hero-visual" aria-hidden="true" onPointerMove={tilt}
-            onPointerLeave={event => {
-              event.currentTarget.style.removeProperty('--tilt-x');
-              event.currentTarget.style.removeProperty('--tilt-y');
-            }}>
-            <div className="orin-orbit">
-              <div className="orin-orbit-plane orin-orbit-back"><CalendarDays /></div>
-              <div className="orin-orbit-plane orin-orbit-center"><GraduationCap /></div>
-              <div className="orin-orbit-plane orin-orbit-front"><Users /></div>
-            </div>
+          <div className="orin-hero-visual">
+            <img src={campusImage} alt="University students collaborating on a prototype in a campus lab" fetchPriority="high" />
           </div>
         </section>
         <section id="opportunities" className="orin-landing-section">
@@ -74,7 +59,7 @@ export default function Landing() {
               ))}
             </ul>
           ) : (
-            <p role="status">{unavailable || !import.meta.env.VITE_ORIN_API_URL
+            <p role="status">{unavailable || !apiOrigin
               ? 'Sign in to browse opportunities.'
               : opportunities ? 'There are no public events to show yet.' : 'Loading opportunities…'}</p>
           )}

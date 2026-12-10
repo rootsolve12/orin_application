@@ -91,7 +91,7 @@ export default function Support() {
   );
 
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '24px 24px 48px', color: '#1A1A1A', textAlign: 'left' }}>
+    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '24px 24px 48px', color: 'var(--text-light)', textAlign: 'left' }}>
       
       {/* Page Header */}
       <div style={{ marginBottom: '36px' }}>
@@ -108,7 +108,7 @@ export default function Support() {
           <h2 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '16px' }}>Frequently Asked Questions</h2>
           
           {/* FAQ Search */}
-          <div style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '12px', display: 'flex', alignItems: 'center', padding: '0 12px', marginBottom: '24px' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '12px', display: 'flex', alignItems: 'center', padding: '0 12px', marginBottom: '24px' }}>
             <Search size={18} color="#6C757D" />
             <input 
               placeholder="Search help topics..." 
@@ -123,7 +123,7 @@ export default function Support() {
               <div 
                 key={i} 
                 style={{ 
-                  background: 'white', 
+                  background: 'var(--surface)',
                   border: '1px solid var(--border-light)', 
                   borderRadius: '12px',
                   overflow: 'hidden',
@@ -155,7 +155,7 @@ export default function Support() {
           <h2 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '16px' }}>Submit Support Ticket</h2>
           
           {successTicketId ? (
-            <div style={{ background: 'white', border: '1px solid #28A745', borderRadius: '16px', padding: '32px 24px', textAlign: 'center', boxShadow: '0 4px 12px rgba(40,167,69,0.05)' }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid #28A745', borderRadius: '16px', padding: '32px 24px', textAlign: 'center', boxShadow: '0 4px 12px rgba(40,167,69,0.05)' }}>
               <CheckCircle size={44} color="#28A745" style={{ margin: '0 auto 16px' }} />
               <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#28A745', marginBottom: '8px' }}>Ticket Submitted</h3>
               <p style={{ fontSize: '13px', color: 'var(--text-light)', lineHeight: '1.6', marginBottom: '16px' }}>
@@ -167,13 +167,13 @@ export default function Support() {
               <button 
                 onClick={() => setSuccessTicketId(null)}
                 className="btn-primary" 
-                style={{ background: 'white', color: 'var(--primary)', border: '1px solid var(--primary)', width: '100%', marginTop: '20px', padding: '10px' }}
+                style={{ background: 'var(--surface)', color: 'var(--primary)', border: '1px solid var(--primary)', width: '100%', marginTop: '20px', padding: '10px' }}
               >
                 Submit New Ticket
               </button>
             </div>
           ) : (
-            <form onSubmit={handleCreateTicket} style={{ background: 'white', border: '1px solid var(--border-light)', padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.01)' }}>
+            <form onSubmit={handleCreateTicket} style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.01)' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>Subject</label>
                 <input 

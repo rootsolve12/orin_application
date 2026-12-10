@@ -412,7 +412,7 @@ export default function Certificates() {
                 </div>
 
                 {/* QR server simulator */}
-                <div style={{ background: 'white', padding: '8px', border: '1px solid #E5D5C5', borderRadius: '6px' }}>
+                <div style={{ background: 'var(--surface)', padding: '8px', border: '1px solid #E5D5C5', borderRadius: '6px' }}>
                   <img 
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=70x70&data=${encodeURIComponent(window.location.origin + '/verify/' + selectedCert.certId)}`} 
                     alt="Verify QR" 

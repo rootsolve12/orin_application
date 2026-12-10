@@ -436,7 +436,7 @@ export default function TeamWorkspace() {
             </button>
           </div>
           <button style={{ 
-            background: 'white', color: 'var(--primary)', border: 'none', padding: '10px 20px', 
+            background: 'var(--surface)', color: 'var(--primary)', border: 'none', padding: '10px 20px',
             borderRadius: '12px', fontWeight: '700', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px',
             cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', transition: 'transform 0.2s'
           }} 

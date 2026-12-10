@@ -155,7 +155,7 @@ export default function Signup() {
     boxSizing: 'border-box',
     transition: 'all 0.2s ease',
     background: '#FAFAFB',
-    color: '#1A1A1A'
+    color: 'var(--text-light)'
   });
 
   const iconWrap = {
@@ -187,14 +187,14 @@ export default function Signup() {
       {/* Brand logo header */}
       <div style={{
         position: 'absolute', top: '32px', display: 'flex', alignItems: 'center', gap: '10px', 
-        fontWeight: '800', fontSize: '22px', color: '#1A1A1A', letterSpacing: '-0.5px'
+        fontWeight: '800', fontSize: '22px', color: 'var(--text-light)', letterSpacing: '-0.5px'
       }}>
         <img src="/master_icon.png" alt="Orin Logo" style={{ width: 38, height: 38, borderRadius: 12, objectFit: 'contain', boxShadow: '0 4px 12px rgba(123, 97, 255, 0.3)' }} />
         <span>Orin</span>
       </div>
 
       <div style={{ width: '100%', maxWidth: '450px', textAlign: 'center', marginTop: '60px' }}>
-        <h1 style={{ fontSize: '28px', fontWeight: '800', marginBottom: '8px', color: '#1A1A1A', letterSpacing: '-0.5px' }}>
+        <h1 style={{ fontSize: '28px', fontWeight: '800', marginBottom: '8px', color: 'var(--text-light)', letterSpacing: '-0.5px' }}>
           {step === 1 ? 'Create account' : 'Setup profile role'}
         </h1>
         <p style={{ color: '#6C757D', marginBottom: '24px', fontSize: '15px', fontWeight: '500' }}>
@@ -236,7 +236,7 @@ export default function Signup() {
               onClick={handleGoogleSignup}
               disabled={loading}
               style={{
-                width: '100%', padding: '14px', background: 'white', border: '1.5px solid #E9ECEF',
+                width: '100%', padding: '14px', background: 'var(--surface)', border: '1.5px solid #E9ECEF',
                 borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 gap: '12px', cursor: 'pointer', fontWeight: '700', fontSize: '15px', color: '#343A40',
                 transition: 'background 0.2s'
@@ -451,7 +451,7 @@ export default function Signup() {
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   boxSizing: 'border-box'
                 }}>
-                  {selectedRole === role.id && <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'white' }} />}
+                  {selectedRole === role.id && <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--surface)' }} />}
                 </div>
               </div>
             ))}
@@ -461,7 +461,7 @@ export default function Signup() {
               <button
                 onClick={() => setStep(1)}
                 style={{ 
-                  flex: 1, padding: '14px', borderRadius: '12px', background: 'white', 
+                  flex: 1, padding: '14px', borderRadius: '12px', background: 'var(--surface)',
                   color: '#7B61FF', border: '1.5px solid #7B61FF', cursor: 'pointer', 
                   fontWeight: '700', fontSize: '15px'
                 }}

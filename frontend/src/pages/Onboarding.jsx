@@ -232,7 +232,7 @@ export default function Onboarding() {
   const inputStyle = {
     width: '100%', padding: '14px 16px', border: '1.5px solid #E9ECEF',
     borderRadius: '12px', fontSize: '15px', fontWeight: '500', outline: 'none', boxSizing: 'border-box',
-    background: '#FAFAFB', color: '#1A1A1A', transition: 'all 0.2s ease'
+    background: '#FAFAFB', color: 'var(--text-light)', transition: 'all 0.2s ease'
   };
 
   return (
@@ -242,7 +242,7 @@ export default function Onboarding() {
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px'
     }}>
       <div style={{
-        width: '100%', maxWidth: '540px', background: 'white',
+        width: '100%', maxWidth: '540px', background: 'var(--surface)',
         borderRadius: '24px', padding: isMobile ? '24px 16px' : '40px',
         boxShadow: '0 20px 40px rgba(0,0,0,0.08)',
         position: 'relative', overflow: 'hidden'
@@ -263,7 +263,7 @@ export default function Onboarding() {
           <div style={{ animation: 'fadeIn 0.3s ease-in-out' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
               <div style={{ background: 'rgba(123, 97, 255, 0.1)', padding: '10px', borderRadius: '12px' }}><Sparkles color="var(--primary)" size={24} /></div>
-              <h2 style={{ fontSize: '24px', fontWeight: '800', color: '#1A1A1A', margin: 0 }}>Core Identity</h2>
+              <h2 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', margin: 0 }}>Core Identity</h2>
             </div>
             <p style={{ color: '#6C757D', marginBottom: '32px' }}>Let's start with the basics. How should people know you?</p>
 
@@ -345,7 +345,7 @@ export default function Onboarding() {
           <div style={{ animation: 'fadeIn 0.3s ease-in-out' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
               <div style={{ background: 'rgba(123, 97, 255, 0.1)', padding: '10px', borderRadius: '12px' }}><GraduationCap color="var(--primary)" size={24} /></div>
-              <h2 style={{ fontSize: '24px', fontWeight: '800', color: '#1A1A1A', margin: 0 }}>Academics</h2>
+              <h2 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', margin: 0 }}>Academics</h2>
             </div>
             <p style={{ color: '#6C757D', marginBottom: '32px' }}>Tell us where you're building your foundation.</p>
 
@@ -369,7 +369,7 @@ export default function Onboarding() {
               {showCollegeDropdown && (
                 <div style={{
                   position: 'absolute', top: '100%', left: 0, right: 0,
-                  background: 'white', border: '1.5px solid #E9ECEF', borderRadius: '12px',
+                  background: 'var(--surface)', border: '1.5px solid #E9ECEF', borderRadius: '12px',
                   maxHeight: '200px', overflowY: 'auto', zIndex: 100, marginTop: '4px',
                   boxShadow: '0 8px 24px rgba(0,0,0,0.08)'
                 }}>
@@ -429,7 +429,7 @@ export default function Onboarding() {
           <div style={{ animation: 'fadeIn 0.3s ease-in-out' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
               <div style={{ background: 'rgba(123, 97, 255, 0.1)', padding: '10px', borderRadius: '12px' }}><Code2 color="var(--primary)" size={24} /></div>
-              <h2 style={{ fontSize: '24px', fontWeight: '800', color: '#1A1A1A', margin: 0 }}>Tech Stack</h2>
+              <h2 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', margin: 0 }}>Tech Stack</h2>
             </div>
             <p style={{ color: '#6C757D', marginBottom: '24px' }}>Select up to 5 core skills that you excel at.</p>
 
@@ -467,7 +467,7 @@ export default function Onboarding() {
           <div style={{ animation: 'fadeIn 0.3s ease-in-out' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
               <div style={{ background: 'rgba(123, 97, 255, 0.1)', padding: '10px', borderRadius: '12px' }}><LinkIcon color="var(--primary)" size={24} /></div>
-              <h2 style={{ fontSize: '24px', fontWeight: '800', color: '#1A1A1A', margin: 0 }}>Social Proof</h2>
+              <h2 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', margin: 0 }}>Social Proof</h2>
             </div>
             <p style={{ color: '#6C757D', marginBottom: '32px' }}>Connect your profiles to build your reputation.</p>
 
@@ -500,7 +500,7 @@ export default function Onboarding() {
               onClick={() => setStep(step - 1)}
               style={{
                 flex: 1, padding: '16px', borderRadius: '12px', fontSize: '16px', fontWeight: '700',
-                background: 'white', color: '#495057', border: '1.5px solid #E9ECEF', cursor: 'pointer', transition: 'background 0.2s'
+                background: 'var(--surface)', color: '#495057', border: '1.5px solid #E9ECEF', cursor: 'pointer', transition: 'background 0.2s'
               }}
               onMouseOver={e => e.currentTarget.style.background = '#F8F9FA'}
               onMouseOut={e => e.currentTarget.style.background = 'white'}

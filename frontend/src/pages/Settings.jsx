@@ -260,7 +260,7 @@ export default function Settings() {
                   }}
                 >
                   <div style={{
-                    width: '18px', height: '18px', borderRadius: '50%', background: 'white',
+                    width: '18px', height: '18px', borderRadius: '50%', background: 'var(--surface)',
                     position: 'absolute', top: '3px', left: emailAlerts ? '25px' : '3px',
                     transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.15)'
                   }} />
@@ -286,7 +286,7 @@ export default function Settings() {
                   }}
                 >
                   <div style={{
-                    width: '18px', height: '18px', borderRadius: '50%', background: 'white',
+                    width: '18px', height: '18px', borderRadius: '50%', background: 'var(--surface)',
                     position: 'absolute', top: '3px', left: activityUpdates ? '25px' : '3px',
                     transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.15)'
                   }} />

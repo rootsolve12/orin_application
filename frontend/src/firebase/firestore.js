@@ -22,7 +22,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
 import { getToken } from 'firebase/app-check';
-import { appCheck, auth, db, storage, useEmulators } from './config';
+import { apiOrigin, appCheck, auth, db, storage, useEmulators } from './config';
 
 // ─────────────────────────────────────────────
 // USERS
@@ -48,7 +48,7 @@ export const isUsernameUnique = async username => {
 };
 
 export const getUserProfileByUsername = async username => {
-  const endpoint = useEmulators ? 'http://127.0.0.1:5000' : import.meta.env.VITE_ORIN_API_URL;
+  const endpoint = apiOrigin;
   if (!username || !endpoint) return null;
   const response = await fetch(new URL(`/api/profiles/public/${encodeURIComponent(username)}`, endpoint));
   if (response.status === 404) return null;
@@ -173,7 +173,7 @@ export const advanceEventRound = (eventId, expectedIndex) =>
 // ─────────────────────────────────────────────
 
 async function postOrinAction(path, body, attest = false) {
-  const endpoint = useEmulators ? 'http://127.0.0.1:5000' : import.meta.env.VITE_ORIN_API_URL;
+  const endpoint = apiOrigin;
   if (!endpoint || !auth.currentUser || (attest && !appCheck && !useEmulators)) {
     throw new Error('ORIN API is unavailable in this environment.');
   }
@@ -515,7 +515,7 @@ export const revokeCertificate = (certId) =>
   postOrinAction(`/api/credentials/${encodeURIComponent(certId)}/revoke`, {}, true);
 
 function credentialUrl(certId, suffix = '') {
-  const endpoint = useEmulators ? 'http://127.0.0.1:5000' : import.meta.env.VITE_ORIN_API_URL;
+  const endpoint = apiOrigin;
   if (!endpoint) throw new Error('The credential registry is unavailable in this environment.');
   return new URL(`/api/credentials/${encodeURIComponent(certId)}${suffix}`, endpoint);
 }

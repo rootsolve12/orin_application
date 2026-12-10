@@ -124,7 +124,7 @@ export default function SubmissionManager({ eventId, roundId, onComplete }) {
   };
 
   return (
-    <div style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '20px', padding: '24px', textAlign: 'left', width: '100%' }}>
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '20px', padding: '24px', textAlign: 'left', width: '100%' }}>
       
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <h3 style={{ fontSize: '16px', fontWeight: '800' }}>Deliverables Portal</h3>
@@ -246,7 +246,7 @@ export default function SubmissionManager({ eventId, roundId, onComplete }) {
               onClick={() => handleSubmit(false)} 
               disabled={isSubmitting}
               className="btn-primary" 
-              style={{ flex: 1, background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)', fontSize: '13px', padding: '10px' }}
+              style={{ flex: 1, background: 'var(--surface)', color: 'var(--text-light)', border: '1px solid var(--border-light)', fontSize: '13px', padding: '10px' }}
             >
               Save Draft
             </button>
@@ -316,7 +316,7 @@ export default function SubmissionManager({ eventId, roundId, onComplete }) {
       {/* Confirmation Dialog Modal */}
       {showConfirmModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 10002, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: 'white', padding: '32px', borderRadius: '16px', width: '450px', boxShadow: '0 12px 32px rgba(0,0,0,0.15)', textAlign: 'center' }}>
+          <div style={{ background: 'var(--surface)', padding: '32px', borderRadius: '16px', width: '450px', boxShadow: '0 12px 32px rgba(0,0,0,0.15)', textAlign: 'center' }}>
             <Lock size={36} color="#DC3545" style={{ margin: '0 auto 16px' }} />
             <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '12px' }}>Finalize Project Submission?</h3>
             <p style={{ fontSize: '13px', color: 'var(--text-light)', lineHeight: '1.6', marginBottom: '24px' }}>
@@ -327,7 +327,7 @@ export default function SubmissionManager({ eventId, roundId, onComplete }) {
               <button 
                 onClick={() => setShowConfirmModal(false)} 
                 className="btn-primary" 
-                style={{ flex: 1, background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
+                style={{ flex: 1, background: 'var(--surface)', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
               >
                 Go Back
               </button>
