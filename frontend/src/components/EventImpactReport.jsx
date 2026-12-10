@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getEventMetrics } from '../firebase/firestore';
+import { getEventMetrics, getEventTrends } from '../firebase/firestore';
 
 const metrics = {
   requests: 'Registration records',
@@ -13,6 +13,8 @@ const metrics = {
 export default function EventImpactReport({ eventId }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [trends, setTrends] = useState(null);
+  const [trendError, setTrendError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let current = true;
@@ -20,6 +22,11 @@ export default function EventImpactReport({ eventId }) {
       if (current) setResult(data);
     }).catch(cause => {
       if (current) setError(cause.message);
+    });
+    getEventTrends(eventId).then(data => {
+      if (current) setTrends(data);
+    }).catch(() => {
+      if (current) setTrendError(true);
     });
     return () => { current = false; };
   }, [eventId, revision]);
@@ -41,17 +48,41 @@ export default function EventImpactReport({ eventId }) {
       {!result && !error && <p role="status">Loading event counts…</p>}
       {result && (
         <>
-          <dl style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBlock: 16 }}>
-            {Object.entries(metrics).map(([key, label]) => (
-              <div key={key}><dt>{label}</dt><dd style={{ margin: 0, fontWeight: 700 }}>{result[key]}</dd></div>
-            ))}
-          </dl>
+          <div aria-label="Participation and project counts" style={{ marginTop: 16 }}>
+            {['requests', 'approved', 'attended', 'projects', 'evaluated', 'ranked'].map(key => <div key={key}
+              style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 1fr) 2fr 3ch', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span>{metrics[key]}</span>
+              <meter min={0} max={Math.max(1, ...Object.values(result).filter(Number.isFinite))} value={result[key]} style={{ width: '100%' }} aria-label={metrics[key]} />
+              <strong>{result[key]}</strong>
+            </div>)}
+            <p>Attendance and project counts measure separate activities. Project totals can include team submissions.</p>
+          </div>
           <button type="button" className="btn-secondary" onClick={exportReport}>Download CSV</button>
           {' '}
         </>
       )}
+      <div style={{ marginBlock: 16 }}>
+        <h4>Registrations by day</h4>
+        {trendError && <p>Registration trends could not be loaded.</p>}
+        {!trends && !trendError && <p aria-busy="true">Loading registration trends…</p>}
+        {trends && <>
+          <ul className="event-round-list" aria-label="Registration activity during the last seven UTC days">
+            {trends.series.map(day => <li key={day.day} style={{ display: 'grid', gridTemplateColumns: '8rem 1fr 3ch', alignItems: 'center', gap: 8 }}>
+              <time dateTime={day.day}>{day.day}</time>
+              <meter min={0} max={Math.max(1, ...trends.series.map(item => item.entries))} value={day.entries} aria-label={`${day.day} registrations`} style={{ width: '100%' }} />
+              <strong>{day.entries}</strong>
+            </li>)}
+          </ul>
+          <h4 style={{ marginTop: 16 }}>Submission rounds</h4>
+          {trends.byRound.length ? <ul className="event-round-list">
+            {trends.byRound.map(round => <li key={round.id}><strong>{round.name}</strong><p>{round.submitted} final projects · {round.shortlisted} shortlisted</p></li>)}
+          </ul> : <p>No organizer-defined submission rounds found.</p>}
+        </>}
+      </div>
       <button type="button" className="btn-secondary" onClick={() => {
         setError('');
+        setTrendError(false);
+        setTrends(null);
         setResult(null);
         setRevision(value => value + 1);
       }}>Refresh report</button>

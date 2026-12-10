@@ -9,7 +9,7 @@ import { getAllEvents, getAllUsers } from '../firebase/firestore';
 export default function AppLayout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentUser, userProfile, isOrganizer, isGovernance } = useAuth();
+  const { currentUser, userProfile, isOrganizer, isGovernance, isSuperAdmin } = useAuth();
   
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
   const [openMenuPath, setOpenMenuPath] = useState(null);
@@ -70,7 +70,14 @@ export default function AppLayout({ children }) {
     return <>{children}</>;
   }
 
-  const navItems = isOrganizer ? [
+  const navItems = isGovernance ? [
+    { path: '/governance', icon: <Home size={20} />, label: isSuperAdmin ? 'Platform monitor' : 'College monitor' },
+    { path: '/governance?section=Organizer+requests', icon: <Briefcase size={20} />, label: 'Organizer requests' },
+    ...(isSuperAdmin ? [
+      { path: '/governance?section=College+requests', icon: <Shield size={20} />, label: 'College requests' },
+      { path: '/governance?section=Audit+log', icon: <Bookmark size={20} />, label: 'Audit log' },
+    ] : []),
+  ] : isOrganizer ? [
     { path: '/', icon: <Home size={20} />, label: 'Dashboard' },
     { path: '/organizer', icon: <Briefcase size={20} />, label: 'Manage Events' },
     { path: '/team', icon: <Target size={20} />, label: 'Team Workspace' },
@@ -85,9 +92,9 @@ export default function AppLayout({ children }) {
   ];
 
   const secondaryItems = [
-    ...(isGovernance ? [{ path: '/governance', icon: <Shield size={20} />, label: 'Oversight' }] : []),
-    { path: '/evaluator', icon: <Award size={20} />, label: 'Evaluations' },
-    ...(!isOrganizer ? [{ path: '/organizer/apply', icon: <Briefcase size={20} />, label: 'Organizer access' }] : []),
+    ...(!isGovernance ? [{ path: '/evaluator', icon: <Award size={20} />, label: 'Evaluations' }] : []),
+    ...(!isOrganizer && !isGovernance ? [{ path: '/organizer/apply', icon: <Briefcase size={20} />, label: 'Organizer access' }] : []),
+    ...(!isOrganizer && !isGovernance ? [{ path: '/college/apply', icon: <Shield size={20} />, label: 'Represent your college' }] : []),
     { path: '/settings', icon: <Shield size={20} />, label: 'Settings' },
     { path: '/support', icon: <HelpCircle size={20} />, label: 'Help Center' },
   ];
@@ -120,7 +127,7 @@ export default function AppLayout({ children }) {
           </div>
         )}
         {navItems.map((item, idx) => {
-          const isActive = location.pathname === item.path;
+          const isActive = location.pathname + location.search === item.path;
           return (
             <Link 
               key={idx} 
@@ -150,7 +157,7 @@ export default function AppLayout({ children }) {
           </div>
         )}
         {secondaryItems.map((item, idx) => {
-          const isActive = location.pathname === item.path;
+          const isActive = location.pathname + location.search === item.path;
           return (
             <Link 
               key={idx} 

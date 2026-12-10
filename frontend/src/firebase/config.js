@@ -1,9 +1,9 @@
 // firebase/config.js
 // Firebase client identifiers are public. Use Vite environment values for staging.
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 const firebaseConfig = {
@@ -16,10 +16,14 @@ const firebaseConfig = {
   measurementId: 'G-DDY989M00V',
 };
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+// Emulator mode is limited to the development server and uses a demo-only project.
+const useEmulators = import.meta.env.DEV && import.meta.env.VITE_ORIN_USE_EMULATORS === 'true';
+const app = initializeApp(useEmulators ? {
+  apiKey: 'demo-orin', projectId: 'demo-orin', authDomain: 'demo-orin.firebaseapp.com', storageBucket: 'demo-orin.appspot.com',
+  messagingSenderId: '100000000000', appId: '1:100000000000:web:0000000000000000000000',
+} : firebaseConfig);
 const appCheckKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY;
-export const appCheck = appCheckKey
+export const appCheck = !useEmulators && appCheckKey
   ? initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(appCheckKey),
     isTokenAutoRefreshEnabled: true,
@@ -30,6 +34,11 @@ export const appCheck = appCheckKey
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
+if (useEmulators) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8087);
+  connectStorageEmulator(storage, '127.0.0.1', 9199);
+}
 export const googleProvider = new GoogleAuthProvider();
 
 export default app;

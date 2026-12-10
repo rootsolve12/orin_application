@@ -210,6 +210,11 @@ export const getEventMetrics = async eventId => {
   return response.json();
 };
 
+export const getEventTrends = async eventId => {
+  const response = await postOrinAction(`/api/event-metrics/${encodeURIComponent(eventId)}/trends`, {}, true);
+  return response.json();
+};
+
 export const checkEventReadiness = async event => {
   const response = await postOrinAction('/api/event-publication/check', event, true);
   return (await response.json()).issues;

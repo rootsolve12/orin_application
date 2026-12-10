@@ -11,6 +11,8 @@ Use Node 22.12 or newer, Java 21 for Firebase emulators, and Android SDK 36 plus
 3. Run `node server.js` from `backend`. For staging or production the backend needs Application Default Credentials and explicit project selection. Start the frontend with `npm run dev`.
 4. For Android, register the application ID `com.orin.mobile` in the same Firebase project and place its configuration at `android/app/google-services.json`. From `android`, run `gradle :app:assembleDebug -PorinApiUrl=https://your-staging-api.example`. Install `app/build/outputs/apk/debug/app-debug.apk` on a device with `adb install -r`. The backend URL must be an HTTPS origin reachable by the device.
 
+The browser can also use the isolated Firebase demo project for sign-in and Firestore UI development. Start the emulators with `npx --yes firebase-tools@15.38.1 emulators:start --project demo-orin --only auth,firestore,storage`, then run `VITE_ORIN_USE_EMULATORS=true npm run dev` in `frontend`. Web API actions that require App Check use the configured staging environment or the backend integration tests.
+
 ## Validation
 
 - Web static checks and build: `cd frontend && npm run lint && npm run build`.

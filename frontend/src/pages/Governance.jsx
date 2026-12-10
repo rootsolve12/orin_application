@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import './event-workspace.css';
 import { governanceAction, getGovernanceOverview } from '../firebase/firestore';
 
@@ -6,10 +7,14 @@ export default function Governance() {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState('Monitor');
+  const [page, setPage] = useSearchParams();
+  const sections = data?.institution ? ['Monitor', 'Organizer requests', 'Organizer directory'] :
+    ['Monitor', 'Organizer requests', 'College requests', 'Accounts & support', 'Audit log'];
+  const section = sections.includes(page.get('section')) ? page.get('section') : 'Monitor';
   const [college, setCollege] = useState('');
   const [collegeOptions, setCollegeOptions] = useState([]);
   const [auditSearch, setAuditSearch] = useState('');
+  const [decisionNote, setDecisionNote] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -46,8 +51,8 @@ export default function Governance() {
         <h1>{data?.institution || 'Super Admin'}</h1>
       </header>
       {data && <div className="event-tabs" aria-label="Governance sections">
-        {(data.institution ? ['Monitor', 'Organizer requests'] : ['Monitor', 'Organizer requests', 'College requests', 'Accounts & support', 'Audit log']).map(tab =>
-          <button key={tab} aria-pressed={section === tab} onClick={() => setSection(tab)}>{tab}</button>)}
+        {sections.map(tab =>
+          <button key={tab} aria-pressed={section === tab} onClick={() => setPage(tab === 'Monitor' ? {} : { section: tab })}>{tab}</button>)}
       </div>}
       {message && <p role="status">{message}</p>}
       {!data && !message && <p role="status">Loading workspace…</p>}
@@ -55,18 +60,33 @@ export default function Governance() {
         <>
           {section === 'Organizer requests' && <section className="event-panel">
             <h2>Organizer applications</h2>
+            {data.institution && <label>Decision note <input value={decisionNote} maxLength={500} onChange={event => setDecisionNote(event.target.value)} /></label>}
             {data.applicants.length === 0 && <p>No verified applications are awaiting review.</p>}
             <ul>
               {data.applicants.map(person => (
                 <li key={person.id}>
                   {person.name || person.email}
                   {person.name && <> · {person.email}</>}
-                  {' '}<button disabled={busy} onClick={() => run(
-                    `/organizers/${encodeURIComponent(person.id)}/approve`, `Approve organizer access for ${person.email}?`,
-                  )}>Approve</button>
+                  {data.institution && <div className="event-actions">
+                    <button disabled={busy} onClick={() => run(
+                      `/organizers/${encodeURIComponent(person.id)}/approve`, `Approve organizer access for ${person.email}?`, { note: decisionNote },
+                    )}>{person.status === 'Approving' ? 'Finish approval' : 'Approve'}</button>
+                    <button disabled={busy || person.status === 'Approving'} onClick={() => run(
+                      `/organizers/${encodeURIComponent(person.id)}/reject`, `Reject the organizer application for ${person.email}?`, { note: decisionNote },
+                    )}>Reject</button>
+                  </div>}
                 </li>
               ))}
             </ul>
+          </section>}
+          {data.institution && section === 'Organizer directory' && <section className="event-panel">
+            <h2>Approved organizers</h2>
+            {data.organizerDirectory.length === 0 && <p>No approved organizers were found for this college.</p>}
+            <ul className="event-round-list">{data.organizerDirectory.map(person => <li key={person.id}>
+              {person.name || person.email}
+              <button disabled={busy} onClick={() => run(`/organizers/${encodeURIComponent(person.id)}/revoke`,
+                `Revoke organizer access for ${person.email}?`)}>{person.status === 'Revoking' ? 'Finish revocation' : 'Revoke organizer access'}</button>
+            </li>)}</ul>
           </section>}
           {section === 'Monitor' && <section className="event-panel">
             <h2>{data.scope ? `${data.scope} events` : 'Platform events'}</h2>

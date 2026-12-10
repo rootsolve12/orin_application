@@ -22,7 +22,7 @@ function recentIds(uid) {
 }
 
 export default function Home() {
-  const { currentUser, userProfile } = useAuth();
+  const { currentUser, userProfile, isParticipant } = useAuth();
   const [tab, setTab] = useState('Registrations');
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
@@ -55,7 +55,7 @@ export default function Home() {
     return () => { stopped = true; };
   }, [uid, revision]);
 
-  const student = !['organizer', 'admin', 'institution'].includes(userProfile?.role);
+  const student = isParticipant;
   useEffect(() => {
     if (!uid || !student) return;
     let current = true;

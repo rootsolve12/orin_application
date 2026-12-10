@@ -71,6 +71,7 @@ router.post('/:eventId', async (req, res) => {
     if (versions.length >= 30) return { status: 409, message: 'This submission has reached its version limit.' };
     tx.set(submission, {
       ...payload, eventId, userId: user.uid,
+      ...(round && { roundId: roundSnapshot.docs[0].id }),
       status: payload.isFinalLock ? 'Submitted' : 'Draft',
       submittedAt: payload.isFinalLock ? FieldValue.serverTimestamp() : null,
       updatedAt: FieldValue.serverTimestamp(),

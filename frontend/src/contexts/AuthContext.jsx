@@ -11,6 +11,7 @@ const defaultContextValue = {
   refreshProfile: () => Promise.resolve(),
   isOrganizer: false,
   isGovernance: false,
+  isSuperAdmin: false,
   isParticipant: true,
   onboardingComplete: false,
 };
@@ -100,6 +101,7 @@ export const AuthProvider = ({ children }) => {
     refreshProfile,
     isOrganizer: role === 'organizer',
     isGovernance: ['admin', 'institution'].includes(role),
+    isSuperAdmin: role === 'admin',
     isParticipant: role === 'participant',
     onboardingComplete: userProfile?.onboardingComplete === true,
   };

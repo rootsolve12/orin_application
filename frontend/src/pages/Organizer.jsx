@@ -52,12 +52,17 @@ export default function Organizer() {
   const [eventError, setEventError] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState('Approved');
+  const [bulkMessage, setBulkMessage] = useState('');
   
   // Data States
   const [events, setEvents] = useState([]);
   const [selectedEventId, setSelectedEventId] = useState('');
-  const [registrations, setRegistrations] = useState([]);
-  const [submissions, setSubmissions] = useState([]);
+  const [eventRecords, setEventRecords] = useState(null);
+  const matchingRecords = eventRecords?.eventId === selectedEventId ? eventRecords : null;
+  const registrations = matchingRecords?.registrations ?? [];
+  const submissions = matchingRecords?.submissions ?? [];
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Modals / Action States
@@ -197,8 +202,7 @@ export default function Organizer() {
     Promise.all([getEventRegistrations(selectedEventId), getEventSubmissions(selectedEventId)])
       .then(([regs, projects]) => {
         if (!current) return;
-        setRegistrations(regs);
-        setSubmissions(projects);
+        setEventRecords({ eventId: selectedEventId, registrations: regs, submissions: projects });
       }).catch(error => { if (current) setEventError(error.message); });
     return () => { current = false; };
   }, [selectedEventId, refreshKey]);
@@ -401,6 +405,27 @@ export default function Organizer() {
     return (statusFilter === 'All' || reg.status === statusFilter) &&
       [profile.name, profile.email, profile.institution, reg.userId].join(' ').toLowerCase().includes(query.trim().toLowerCase());
   });
+  const bulkCandidates = filteredRegistrations.filter(row => row.status === 'Pending' ||
+    (row.status === 'Waitlisted' && bulkStatus !== 'Waitlisted'));
+  async function decideVisibleRegistrations() {
+    if (!selectedEventId || !bulkCandidates.length || bulkCandidates.length > 25) return;
+    if (!window.confirm(`Set ${bulkCandidates.length} matching registrations to ${bulkStatus.toLowerCase()}?`)) return;
+    setBulkBusy(true);
+    setBulkMessage('');
+    let updated = 0;
+    const failures = [];
+    for (const registration of bulkCandidates) {
+      try {
+        await updateRegistrationStatus(selectedEventId, registration.userId ?? registration.id, bulkStatus);
+        updated += 1;
+      } catch (error) {
+        failures.push(error.message);
+      }
+    }
+    setBulkBusy(false);
+    setBulkMessage(`${updated} updated.${failures.length ? ` ${failures.length} could not be changed. ${failures[0]}` : ''}`);
+    setRefreshKey(key => key + 1);
+  }
   if (scopedEventId && !scopedEvent) return <main className="event-workspace">
     <p role="status">{eventError || (eventsLoaded ? 'Event not found in your workspace.' : 'Loading command center…')}</p>
     <Link to="/organizer">Back to organizer events</Link>
@@ -1016,6 +1041,19 @@ export default function Organizer() {
               {['All', 'Pending', 'Approved', 'Rejected', 'Waitlisted', 'Cancelled'].map(status => <option key={status}>{status}</option>)}
             </select></label>
           </div>
+          {selectedEventId && <section className="event-panel" style={{ marginBottom: 16 }}>
+            <h4>Bulk decision for matching registrations</h4>
+            <div className="event-actions">
+              <label>Decision <select value={bulkStatus} disabled={bulkBusy} onChange={event => setBulkStatus(event.target.value)}>
+                <option value="Approved">Approve</option><option value="Rejected">Reject</option><option value="Waitlisted">Waitlist</option>
+              </select></label>
+              <button disabled={bulkBusy || bulkCandidates.length === 0 || bulkCandidates.length > 25} onClick={decideVisibleRegistrations}>
+                Apply to {bulkCandidates.length} eligible matches
+              </button>
+            </div>
+            {bulkCandidates.length > 25 && <p>Narrow the search or status filter to 25 eligible matches or fewer.</p>}
+            {bulkMessage && <p role="status">{bulkMessage}</p>}
+          </section>}
           {filteredRegistrations.length === 0 && <p>No registrations match these filters.</p>}
           {isMobile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

@@ -329,6 +329,13 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       await submit().expect(409);
       await rounds.doc('prototype').update({ startsAt: new Date(now - 60000).toISOString() });
       await submit().expect(200);
+      assert.equal((await event.collection('submissions').doc(first.uid).get()).get('roundId'), 'prototype');
+      const getTrends = user => request(app).post(`/api/event-metrics/${event.id}/trends`)
+        .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+      await getTrends(first).expect(403);
+      const trends = await getTrends(owner).expect(200);
+      assert.equal(trends.body.series.length, 7);
+      assert.deepEqual(trends.body.byRound, [{ id: 'prototype', name: 'Prototype delivery', submitted: 0, shortlisted: 0 }]);
       await rounds.doc('prototype').update({ endsAt: new Date(now - 1000).toISOString() });
       await submit().expect(409);
     } finally {
@@ -428,6 +435,40 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       assert.equal(colleges.docs[0].get('status'), 'Verified');
       const audit = await db.collection('governanceAudit').where('targetId', '==', student.uid).get();
       assert.equal(audit.docs.filter(doc => doc.get('action') === 'college-admin-approved').length, 1);
+    } finally {
+      attestation.mock.restore();
+      if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = originalAppId;
+    }
+  });
+
+  it('restricts organizer review to the applicant’s College Admin and records recognition and revocation', async () => {
+    const institution = `Scope ${randomUUID()}`;
+    const [collegeAdmin, outside, superAdmin, applicant] = await Promise.all([
+      account({ role: 'institution', verifiedInstitution: institution }),
+      account({ role: 'institution', verifiedInstitution: 'Elsewhere' }),
+      account('admin'),
+      account({ role: 'participant', verifiedInstitution: institution }),
+    ]);
+    const profile = db.collection('users').doc(applicant.uid);
+    await profile.update({ organizerInterest: true });
+    const originalAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const act = (action, user) => request(app).post(`/api/governance/organizers/${applicant.uid}/${action}`)
+      .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({ note: 'Affiliation checked.' });
+    try {
+      await act('approve', outside).expect(404);
+      await act('approve', superAdmin).expect(403);
+      await act('approve', collegeAdmin).expect(204);
+      await act('approve', collegeAdmin).expect(204);
+      assert.equal((await auth.getUser(applicant.uid)).customClaims.role, 'organizer');
+      assert.deepEqual((await profile.get()).get('organizerDecision'), { status: 'Approved', note: 'Affiliation checked.' });
+      await act('revoke', collegeAdmin).expect(204);
+      assert.equal((await auth.getUser(applicant.uid)).customClaims.role, 'participant');
+      assert.equal((await profile.get()).get('organizerDecision').status, 'Revoked');
+      const entries = await db.collection('governanceAudit').where('targetId', '==', applicant.uid).get();
+      assert.deepEqual(entries.docs.map(doc => doc.get('action')).sort(), ['organizer-approved', 'organizer-revoked']);
     } finally {
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;

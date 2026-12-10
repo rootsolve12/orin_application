@@ -663,7 +663,9 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
                 const isCompleted = currentPhase > idx;
                 return (
                   <button 
-                    key={idx}
+                    key={phase.id}
+                    aria-label={phase.label}
+                    aria-current={isActive ? 'step' : undefined}
                     onClick={() => setCurrentPhase(idx)}
                     style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', background: 'none', border: 'none', cursor: 'pointer', minWidth: isMobile ? 'auto' : '80px', flex: isMobile ? 1 : 'none' }}
                   >

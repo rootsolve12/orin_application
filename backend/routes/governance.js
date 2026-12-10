@@ -80,6 +80,12 @@ router.post('/overview', async (req, res) => {
     round: doc.get('rounds')?.[doc.get('currentRoundIndex') ?? 0] ?? null,
     issue: doc.get('moderationStatus') ?? null,
   }));
+  const applicationStatus = new Map(applications.docs.map(doc => [doc.id, doc.get('organizerDecision')?.status]));
+  const inScope = candidates.users.filter(user => user.emailVerified && !user.disabled &&
+    (administrator || user.customClaims?.verifiedInstitution === actor.verifiedInstitution));
+  const organizerEntry = user => ({
+    id: user.uid, name: user.displayName ?? '', email: user.email, status: applicationStatus.get(user.uid) ?? 'Pending',
+  });
   return res.json({
     scope: collegeScope,
     collegeRequests: collegeRequests?.docs.map(doc => ({
@@ -87,10 +93,12 @@ router.post('/overview', async (req, res) => {
     })) ?? [],
     colleges: [...collegeOptions].sort((first, second) => first.localeCompare(second)),
     institution: administrator ? null : actor.verifiedInstitution,
-    applicants: candidates.users.filter(user =>
-      user.emailVerified && !user.disabled && !['admin', 'institution', 'organizer'].includes(user.customClaims?.role)
-        && (administrator || user.customClaims?.verifiedInstitution === actor.verifiedInstitution)
-    ).map(user => ({ id: user.uid, name: user.displayName ?? '', email: user.email })),
+    organizerDirectory: inScope.filter(user => user.customClaims?.role === 'organizer' || applicationStatus.get(user.uid) === 'Revoking')
+      .map(organizerEntry),
+    applicants: inScope.filter(user => {
+      const status = applicationStatus.get(user.uid);
+      return status === 'Approving' || (!status && (user.customClaims?.role ?? 'participant') === 'participant');
+    }).map(organizerEntry),
     events: eventRows,
     tickets: tickets?.docs.map(doc => ({ id: doc.id, subject: doc.get('subject'), description: doc.get('description'), status: doc.get('status') })) ?? [],
     accounts: accounts?.users.map(user => ({
@@ -157,26 +165,51 @@ router.post('/college-requests/:uid/:decision', async (req, res) => {
   return res.sendStatus(204);
 });
 
-router.post('/organizers/:uid/approve', async (req, res) => {
+router.post('/organizers/:uid/:decision', async (req, res) => {
   const { db, actor } = req.orin;
-  const { uid } = req.params;
-  if (!/^[\w-]{1,128}$/.test(uid)) return res.sendStatus(400);
+  const { uid, decision } = req.params;
+  if (actor.role !== 'institution') return res.sendStatus(403);
+  if (!/^[\w-]{1,128}$/.test(uid) || !['approve', 'reject', 'revoke'].includes(decision)) return res.sendStatus(400);
   const auth = getAuth(getApp());
+  const { users: [account] } = await auth.getUsers([{ uid }]);
+  if (!account || !account.emailVerified || account.disabled ||
+      account.customClaims?.verifiedInstitution !== actor.verifiedInstitution) return res.sendStatus(404);
   const profile = db.collection('users').doc(uid);
-  const [account, applicant] = await Promise.all([
-    auth.getUsers([{ uid }]).then(result => result.users[0]),
-    profile.get(),
-  ]);
-  if (!account || !account.emailVerified || account.disabled || applicant.get('organizerInterest') !== true ||
-      (actor.role !== 'admin' && account.customClaims?.verifiedInstitution !== actor.verifiedInstitution)) {
-    return res.status(404).json({ message: 'Organizer application unavailable.' });
-  }
-  const claims = account.customClaims ?? {};
-  if (claims.role && !['participant', 'organizer'].includes(claims.role)) {
-    return res.status(409).json({ message: 'The account has another privileged role.' });
-  }
-  await auth.setCustomUserClaims(uid, { ...claims, role: 'organizer' });
-  await audit(db, actor.uid, { action: 'organizer-approved', targetId: uid });
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : '';
+  const role = account.customClaims?.role ?? 'participant';
+  const finalStatus = { approve: 'Approved', reject: 'Rejected', revoke: 'Revoked' }[decision];
+  const inProgress = decision === 'approve' ? 'Approving' : 'Revoking';
+  const change = decision === 'revoke' ? 'participant' : 'organizer';
+  const actorId = actor.uid;
+  const record = db.collection('governanceAudit').doc();
+  const auditFields = { actorId, targetId: uid, action: `organizer-${finalStatus.toLowerCase()}`, recordedAt: FieldValue.serverTimestamp() };
+
+  const outcome = await db.runTransaction(async tx => {
+    const applicant = await tx.get(profile);
+    const current = applicant.get('organizerDecision');
+    if (!applicant.exists || applicant.get('organizerInterest') !== true) return 404;
+    if (current?.status === finalStatus) return 204;
+    if (decision !== 'reject' && current?.status === inProgress) return 202;
+    if (['Approving', 'Revoking', 'Rejected', 'Revoked'].includes(current?.status)) return 409;
+    if (decision === 'revoke' ? role !== 'organizer' : role !== 'participant') return 409;
+
+    tx.update(profile, { organizerDecision: { status: decision === 'reject' ? finalStatus : inProgress, note } });
+    if (decision === 'reject') tx.create(record, auditFields);
+    return decision === 'reject' ? 204 : 202;
+  });
+  if (outcome !== 202) return res.sendStatus(outcome);
+
+  const latest = await auth.getUser(uid);
+  if (latest.disabled || latest.customClaims?.verifiedInstitution !== actor.verifiedInstitution) return res.sendStatus(409);
+  await auth.setCustomUserClaims(uid, { ...latest.customClaims, role: change });
+  if (decision === 'revoke') await auth.revokeRefreshTokens(uid);
+  await db.runTransaction(async tx => {
+    const profileDoc = await tx.get(profile);
+    const current = profileDoc.get('organizerDecision');
+    if (current?.status !== inProgress) return;
+    tx.update(profile, { organizerDecision: { status: finalStatus, note: current.note } });
+    tx.create(record, auditFields);
+  });
   return res.sendStatus(204);
 });
 

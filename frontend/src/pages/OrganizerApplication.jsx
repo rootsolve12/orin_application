@@ -33,7 +33,9 @@ export default function OrganizerApplication() {
       <h1>Organizer access</h1>
       <p>Verified organizers can create and manage academic events. ORIN reviews access requests before granting this role.</p>
       {userProfile?.organizerInterest ? (
-        <p>Your request is awaiting review. Sign out and sign back in after approval to refresh your access.</p>
+        <p role="status">{userProfile.organizerDecision
+          ? `${userProfile.organizerDecision.status}${userProfile.organizerDecision.note ? ` · ${userProfile.organizerDecision.note}` : ''}`
+          : 'Your request is awaiting review by your College Admin. Sign out and sign back in after approval to refresh your access.'}</p>
       ) : (
         <button className="btn btn-primary" disabled={pending} onClick={apply}>
           {pending ? 'Working…' : 'Request organizer access'}

@@ -36,8 +36,11 @@ import { ProtectedRoute, GuestRoute } from './components/ProtectedRoute';
 import './index.css';
 
 function HomeRoute() {
-  const { currentUser } = useAuth();
-  return currentUser ? <ProtectedRoute><Home /></ProtectedRoute> : <Landing />;
+  const { currentUser, isGovernance, isOrganizer } = useAuth();
+  if (!currentUser) return <Landing />;
+  if (isGovernance) return <Navigate replace to="/governance" />;
+  if (isOrganizer) return <Navigate replace to="/organizer" />;
+  return <ProtectedRoute><Home /></ProtectedRoute>;
 }
 
 export default function App() {

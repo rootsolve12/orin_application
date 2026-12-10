@@ -28,9 +28,9 @@ service cloud.firestore {
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
         && request.resource.data.role == 'participant'
-        && !request.resource.data.keys().hasAny(['registeredEvents', 'emailVerified', 'teamId']);
+        && !request.resource.data.keys().hasAny(['registeredEvents', 'emailVerified', 'teamId', 'organizerDecision']);
       allow update: if isOwner(userId)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'uid', 'emailVerified', 'registeredEvents', 'teamId']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'uid', 'emailVerified', 'registeredEvents', 'teamId', 'organizerDecision']);
       
       // Bookmarks Subcollection
       match /bookmarks/{eventId} {
