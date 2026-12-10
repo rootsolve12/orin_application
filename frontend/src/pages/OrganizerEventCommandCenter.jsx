@@ -62,6 +62,7 @@ export default function OrganizerEventCommandCenter() {
   const [selectedIds, setSelectedIds] = useState([]);
 
   // Rounds & scoring state
+  const [selectedRoundFilter, setSelectedRoundFilter] = useState('All');
   const [selectedSub, setSelectedSub] = useState(null);
   const [rubric, setRubric] = useState({
     innovation: 0, technicalDepth: 0, problemSolving: 0, feasibility: 0, impact: 0, presentation: 0,
@@ -469,12 +470,35 @@ export default function OrganizerEventCommandCenter() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 20 }}>
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 16, padding: 20 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 14 }}>Submissions ({submissions.length})</h3>
-              {submissions.length === 0 ? (
-                <EmptyState compact icon={Layers} title="No submissions yet" description="Participant deliverables will appear here once submitted." />
-              ) : (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+                <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>Submissions ({submissions.length})</h3>
+                {rounds.length > 0 && (
+                  <select
+                    value={selectedRoundFilter}
+                    onChange={(e) => setSelectedRoundFilter(e.target.value)}
+                    className="form-input"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12 }}
+                    aria-label="Filter submissions by round"
+                  >
+                    <option value="All">All Rounds</option>
+                    {rounds.map((r, i) => (
+                      <option key={r.id || `round-${i + 1}`} value={r.id || `round-${i + 1}`}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              {(() => {
+                const visibleSubs = selectedRoundFilter === 'All'
+                  ? submissions
+                  : submissions.filter((s) => s.roundId === selectedRoundFilter || s.roundName === rounds.find((r) => r.id === selectedRoundFilter)?.name);
+                if (visibleSubs.length === 0) {
+                  return <EmptyState compact icon={Layers} title="No submissions yet" description="Participant deliverables will appear here once submitted for this round." />;
+                }
+                return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {submissions.map((sub) => (
+                  {visibleSubs.map((sub) => (
                     <div
                       key={sub.id}
                       onClick={() => {
@@ -490,7 +514,14 @@ export default function OrganizerEventCommandCenter() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <strong style={{ fontSize: 14 }}>{sub.autoFilledProfile?.name || sub.userId}</strong>
-                        <StatusBadge status={sub.status || 'Draft'} />
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {sub.roundName && (
+                            <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'var(--surface)', border: '1px solid var(--border-light)', color: 'var(--primary)' }}>
+                              {sub.roundName}
+                            </span>
+                          )}
+                          <StatusBadge status={sub.status || 'Draft'} />
+                        </div>
                       </div>
                       {sub.totalScore !== undefined && (
                         <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary)', marginTop: 6 }}>
@@ -500,7 +531,8 @@ export default function OrganizerEventCommandCenter() {
                     </div>
                   ))}
                 </div>
-              )}
+                );
+              })()}
             </div>
 
             <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 16, padding: 20 }}>
@@ -568,14 +600,14 @@ export default function OrganizerEventCommandCenter() {
                   <div style={{ display: 'flex', gap: 10 }}>
                     <button
                       disabled={busy}
-                      onClick={() => runAction(() => evaluateSubmission(eventId, selectedSub.userId, { rubricScores: rubric, feedback: writtenFeedback, isShortlisted: false }), 'Evaluation saved.')}
+                      onClick={() => runAction(() => evaluateSubmission(eventId, selectedSub.userId, { rubricScores: rubric, feedback: writtenFeedback, isShortlisted: false, ...(selectedSub.roundId ? { roundId: selectedSub.roundId } : {}) }), 'Evaluation saved.')}
                       style={{ flex: 1, padding: 10, borderRadius: 10, border: '1px solid var(--border-light)', background: 'var(--bg-light)', fontWeight: 700, cursor: 'pointer' }}
                     >
                       Save Evaluation
                     </button>
                     <button
                       disabled={busy}
-                      onClick={() => runAction(() => evaluateSubmission(eventId, selectedSub.userId, { rubricScores: rubric, feedback: writtenFeedback, isShortlisted: true }), 'Submission evaluated and shortlisted!')}
+                      onClick={() => runAction(() => evaluateSubmission(eventId, selectedSub.userId, { rubricScores: rubric, feedback: writtenFeedback, isShortlisted: true, ...(selectedSub.roundId ? { roundId: selectedSub.roundId } : {}) }), 'Submission evaluated and shortlisted!')}
                       className="btn-primary"
                       style={{ flex: 1, background: '#10B981' }}
                     >

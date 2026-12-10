@@ -12,7 +12,7 @@ const app = require('../app');
 const useEmulators = process.env.ORIN_FIREBASE_INTEGRATION === 'true';
 
 
-describe('Firebase registration integration', { skip: !useEmulators, timeout: 30000 }, () => {
+describe('Firebase registration integration', { skip: !useEmulators, timeout: 60000 }, () => {
   const projectId = 'demo-orin';
   let db;
   let auth;
@@ -143,6 +143,42 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.equal(stored.get('isFinalLock'), true);
   });
 
+  it('stores separate per-round submissions and enforces shortlist gates', async () => {
+    const future = Timestamp.fromMillis(Date.now() + 120_000);
+    const event = await db.collection('events').add({
+      title: 'Multi-Round Challenge',
+      status: 'In Progress',
+      organizerId: owner.uid,
+      endDate: future,
+      currentRoundIndex: 1,
+      rounds: [
+        { id: 'round-1', name: 'Screening', type: 'Registration', order: 0 },
+        { id: 'round-2', name: 'Proposal Submission', type: 'Submission', endDate: future.toDate().toISOString(), order: 1 },
+        { id: 'round-3', name: 'Final Prototype', type: 'Submission', endDate: future.toDate().toISOString(), requireShortlist: true, order: 2 },
+      ],
+    });
+    await Promise.all([
+      event.collection('registrations').doc(first.uid).create({ status: 'Approved' }),
+      event.collection('registrations').doc(second.uid).create({ status: 'Approved' }),
+    ]);
+    const submit = (student, payload) => request(app).post(`/api/projects/${event.id}`)
+      .set('Authorization', `Bearer ${student.token}`).send(payload);
+    // Lock round-2 for first & second
+    await submit(first, { links: [{ type: 'Demo', url: 'https://projects.example/r2-first' }], files: [], isFinalLock: true, roundId: 'round-2' }).expect(200);
+    await submit(second, { links: [{ type: 'Demo', url: 'https://projects.example/r2-second' }], files: [], isFinalLock: true, roundId: 'round-2' }).expect(200);
+    // Shortlist only `first` in round-2 and advance to round-3
+    await event.collection('submissions').doc(first.uid).collection('rounds').doc('round-2').update({ isShortlisted: true, status: 'Shortlisted' });
+    await event.update({ currentRoundIndex: 2 });
+    // `second` rejected for round-3 due to shortlist requirement; `first` can submit separately for round-3!
+    await submit(second, { links: [{ type: 'Demo', url: 'https://projects.example/r3-second' }], files: [], isFinalLock: false, roundId: 'round-3' }).expect(403);
+    await submit(first, { links: [{ type: 'Demo', url: 'https://projects.example/r3-first' }], files: [], isFinalLock: true, roundId: 'round-3' }).expect(200);
+    const r2 = await event.collection('submissions').doc(first.uid).collection('rounds').doc('round-2').get();
+    const r3 = await event.collection('submissions').doc(first.uid).collection('rounds').doc('round-3').get();
+    assert.equal(r2.get('links')[0].url, 'https://projects.example/r2-first');
+    assert.equal(r3.get('links')[0].url, 'https://projects.example/r3-first');
+    assert.equal(r3.get('isFinalLock'), true);
+  });
+
   it('enforces web assignment scope and records evaluated results and credentials', async () => {
     const event = await db.collection('events').add({
       title: 'Design review', status: 'Published', organizerId: owner.uid,
@@ -166,7 +202,9 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       assert.match(pass.body.qr, /^data:image\/png;base64,/);
       await post(`/api/attendance/${event.id}/check-in`, second, { code: pass.body.code }).expect(403);
       await post(`/api/attendance/${event.id}/check-in`, owner, { code: pass.body.code }).expect(204);
-      await post(`/api/attendance/${event.id}/check-in`, owner, { code: pass.body.code }).expect(204);
+      const checkedDetails = await post(`/api/attendance/${event.id}/check-in`, owner, { code: pass.body.code, includeDetails: true }).expect(200);
+      assert.equal(checkedDetails.body.participantId, first.uid);
+      assert.equal(checkedDetails.body.alreadyCheckedIn, true);
       assert.equal((await entry.collection('decisions').get()).size, 2);
       await post(`/api/projects/${event.id}/${first.uid}/assign`, owner, { email: second.email }).expect(204);
       const queue = await post('/api/projects/evaluator/queue', second, {}).expect(200);

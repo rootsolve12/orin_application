@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { getAllEvents } from '../firebase/firestore';
+import { subscribeToAllEvents } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 import EmptyState from '../components/ui/EmptyState';
@@ -25,15 +25,18 @@ export default function Explore() {
   const [prefTag, setPrefTag] = useState('All');
 
   useEffect(() => {
-    let active = true;
-    getAllEvents().then((events) => {
-      if (active) setDbEvents(events);
-    }).catch(() => {
-      if (active) setLoadError(true);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => { active = false; };
+    const unsubscribe = subscribeToAllEvents(
+      (events) => {
+        setDbEvents(events);
+        setLoadError(false);
+        setLoading(false);
+      },
+      () => {
+        setLoadError(true);
+        setLoading(false);
+      },
+    );
+    return () => unsubscribe?.();
   }, [retry]);
 
   const categories = useMemo(() => {

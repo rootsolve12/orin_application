@@ -1,3 +1,4 @@
+const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
@@ -6,7 +7,7 @@ const helmet = require('helmet');
 const compression = require('compression');
 const { requestLogger } = require('./middleware/logger');
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 app.disable('x-powered-by');
@@ -15,6 +16,8 @@ app.use(compression());
 
 const allowedOrigins = new Set([
   'https://orinacad.vercel.app',
+  'https://orin-application.web.app',
+  'https://orin-application.firebaseapp.com',
   ...(process.env.NODE_ENV === 'production' ? [] : [
     'http://localhost:3000',
     'http://localhost:5173',

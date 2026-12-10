@@ -91,6 +91,29 @@ export const getAllEvents = async () => {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
 
+/** Real-time subscription to published events */
+export const subscribeToAllEvents = (callback, onError) => {
+  if (isDemoMode()) {
+    callback(demoApi.getAllEvents());
+    const onDemo = () => callback(demoApi.getAllEvents());
+    window.addEventListener('orin-demo-change', onDemo);
+    return () => window.removeEventListener('orin-demo-change', onDemo);
+  }
+  const q = query(
+    collection(db, 'events'),
+    where('status', 'in', ['Active', 'Published', 'Registration Closed', 'In Progress', 'Completed']),
+    orderBy('createdAt', 'desc')
+  );
+  return onSnapshot(
+    q,
+    (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (err) => {
+      console.error('subscribeToAllEvents fallback:', err);
+      getAllEvents().then(callback).catch((e) => onError?.(e));
+    },
+  );
+};
+
 /** Fetch a single event */
 export const getEvent = async (eventId) => {
   if (isDemoMode()) return demoApi.getEvent(eventId);
@@ -444,11 +467,26 @@ export const downloadSubmissionFile = async file => {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
 
-/** Get all submissions for an event (organizer/judge view) */
+/** Get all submissions for an event (organizer/judge view), including per-round submissions */
 export const getEventSubmissions = async (eventId) => {
   if (isDemoMode()) return demoApi.getEventSubmissions(eventId);
   const snap = await getDocs(collection(db, 'events', eventId, 'submissions'));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const expanded = await Promise.all(
+    snap.docs.map(async (d) => {
+      const base = { id: d.id, userId: d.id, ...d.data() };
+      const roundSnap = await getDocs(collection(db, 'events', eventId, 'submissions', d.id, 'rounds')).catch(() => null);
+      if (roundSnap && !roundSnap.empty) {
+        return roundSnap.docs.map((rd) => ({
+          id: `${d.id}__${rd.id}`,
+          userId: d.id,
+          roundId: rd.id,
+          ...rd.data(),
+        }));
+      }
+      return [base];
+    })
+  );
+  return expanded.flat();
 };
 
 /** Save a verified organizer's evaluation. */

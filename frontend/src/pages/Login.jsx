@@ -215,18 +215,6 @@ export default function Login() {
             </button>
           </form>
 
-          <button
-            type="button"
-            onClick={() => startDemo('participant')}
-            style={{
-              width: '100%', padding: '12px', marginTop: '14px', borderRadius: '12px',
-              border: '1.5px solid #6D28D9', background: '#F5F3FF', color: '#5B21B6',
-              fontWeight: '700', fontSize: '14px', cursor: 'pointer',
-            }}
-          >
-            Launch Student Interactive Demo
-          </button>
-
           <p style={{ textAlign: 'center', marginTop: '24px', fontSize: '14px', color: '#6C757D' }}>
             Don't have an account?{' '}
             <Link to="/signup" style={{ color: '#7B61FF', fontWeight: '700', textDecoration: 'none' }}>
@@ -257,7 +245,17 @@ export default function Login() {
             </div>
           </div>
 
-          <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '12px', color: '#9CA3AF', lineHeight: '1.5' }}>
+          <div style={{ textAlign: 'center', marginTop: '14px' }}>
+            <button
+              type="button"
+              onClick={() => startDemo('participant')}
+              style={{ background: 'none', border: 'none', color: '#64748B', fontSize: '12px', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}
+            >
+              Preview offline sandbox
+            </button>
+          </div>
+
+          <p style={{ textAlign: 'center', marginTop: '14px', fontSize: '12px', color: '#9CA3AF', lineHeight: '1.5' }}>
             By signing in, you agree to our{' '}
             <Link to="/terms-of-service" style={{ color: '#7B61FF', textDecoration: 'none' }}>Terms of Service</Link> and{' '}
             <Link to="/privacy-policy" style={{ color: '#7B61FF', textDecoration: 'none' }}>Privacy Policy</Link>

@@ -56,28 +56,42 @@ router.post('/:eventId/check-in', async (req, res) => {
   const eventId = req.params.eventId;
   const event = db.collection('events').doc(eventId);
   const pass = db.collection('attendancePasses').doc(hash(code[1]));
+  const includeDetails = req.body?.includeDetails === true;
   const result = await db.runTransaction(async tx => {
     const [eventDoc, passDoc] = await tx.getAll(event, pass);
-    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || passDoc.get('eventId') !== eventId) return 404;
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || passDoc.get('eventId') !== eventId) return { code: 404 };
     if (!['Published', 'Active', 'In Progress'].includes(eventDoc.get('status')) ||
-        passDoc.get('expiresAt')?.toMillis() <= Date.now()) return 409;
+        passDoc.get('expiresAt')?.toMillis() <= Date.now()) return { code: 409 };
     const participantId = passDoc.get('participantId');
     const registration = event.collection('registrations').doc(participantId);
     const entry = await tx.get(registration);
-    if (entry.get('status') !== 'Approved') return 409;
-    if (!entry.get('checkedIn')) {
-      if (entry.get('activePassHash') !== pass.id) return 409;
+    if (entry.get('status') !== 'Approved') return { code: 409 };
+    const alreadyCheckedIn = entry.get('checkedIn') === true;
+    if (!alreadyCheckedIn) {
+      if (entry.get('activePassHash') !== pass.id) return { code: 409 };
       const checkedInAt = FieldValue.serverTimestamp();
       tx.update(registration, { checkedIn: true, checkedInAt, activePassHash: FieldValue.delete() });
       tx.create(registration.collection('decisions').doc(), {
         actorId: actor.uid, action: 'qr-check-in', decidedAt: checkedInAt,
       });
     }
-    return 204;
+    const details = entry.get('formData')?.registrationData ?? {};
+    const participantName = [details.firstName, details.lastName].filter(Boolean).join(' ').trim() || participantId;
+    return {
+      code: includeDetails ? 200 : 204,
+      details: {
+        participantId,
+        participantName,
+        institute: details.institute || '',
+        alreadyCheckedIn,
+        status: 'Approved',
+      },
+    };
   });
-  if (result === 404) return res.status(result).json({ message: 'This pass is unavailable for the selected event.' });
-  if (result === 409) return res.status(result).json({ message: 'This pass has expired or cannot be checked in.' });
-  return res.sendStatus(result);
+  if (result.code === 404) return res.status(404).json({ message: 'This pass is unavailable for the selected event.' });
+  if (result.code === 409) return res.status(409).json({ message: 'This pass has expired or cannot be checked in.' });
+  if (result.code === 200) return res.status(200).json(result.details);
+  return res.sendStatus(result.code);
 });
 
 module.exports = router;

@@ -380,7 +380,12 @@ export default function EventTimeline() {
               <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>{activeRound.name}</h3>
 
               {activeType === 'Submission' ? (
-                <SubmissionManager eventId={eventId} onComplete={() => setRefreshKey((k) => k + 1)} />
+                <SubmissionManager
+                  eventId={eventId}
+                  roundId={activeRound.id || `round-${currentRoundIndex + 1}`}
+                  roundName={activeRound.name}
+                  onComplete={() => setRefreshKey((k) => k + 1)}
+                />
               ) : activeType === 'Quiz' ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {activeRound.instructions && <MarkdownRenderer content={activeRound.instructions} style={{ fontSize: 13 }} />}

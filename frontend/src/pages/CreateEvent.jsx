@@ -158,7 +158,7 @@ export default function CreateEvent() {
       ...prev,
       rounds: [
         ...prev.rounds,
-        { id: `round-${Date.now()}`, name: `Round ${prev.rounds.length + 1}`, type: 'Submission', startDate: '', endDate: '', instructions: '', cutoffCount: '', quizUrl: '', meetingUrl: '' },
+        { id: `round-${prev.rounds.length + 1}-${Date.now()}`, name: `Round ${prev.rounds.length + 1}`, type: 'Submission', startDate: '', endDate: '', instructions: '', cutoffCount: '', quizUrl: '', meetingUrl: '' },
       ],
     }));
   };

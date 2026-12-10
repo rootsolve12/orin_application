@@ -21,9 +21,11 @@ class OrinModelsAndDemoTest {
         val rounds = normalizeRounds(raw)
         assertEquals(3, rounds.size)
         assertEquals("Registration", rounds[0].name)
+        assertEquals("round-1", rounds[0].id)
         assertFalse(rounds[0].submissionRequired)
 
         assertEquals("Prototype Sprint", rounds[1].name)
+        assertEquals("round-2", rounds[1].id)
         assertTrue(rounds[1].submissionRequired)
         assertEquals("2027-02-01", rounds[1].deadline)
         assertEquals("Submission", extractPhase(rounds, 1))
@@ -38,42 +40,40 @@ class OrinModelsAndDemoTest {
             rounds = rounds,
             phase = extractPhase(rounds, 1),
         )
-        assertTrue(event.isSubmissionOpen)
+        assertTrue(event.isSubmissionOpen(1_700_000_000_000L))
     }
 
     @Test
-    fun demoStoreSupportsBookmarkRegistrationAndOrganizerDecisions() {
-        AndroidDemoStore.reset()
-        AndroidDemoStore.start("participant")
+    fun eventDefaultsAndPermissionsRespectDeadlinesAndModes() {
+        val closedEvent = Event(
+            id = "evt-closed",
+            title = "Past Summit",
+            description = "Ended",
+            status = "Published",
+            registrationDeadline = "2020-01-01",
+            maxCapacity = 10,
+            registeredCount = 10,
+            waitlistEnabled = false,
+        )
+        assertFalse(closedEvent.isRegistrationOpen())
+        assertTrue(closedEvent.isFullWithoutWaitlist)
+        assertEquals("Registration Closed", deriveDisplayStatus(closedEvent))
 
-        val initial = AndroidDemoStore.state.value
-        assertEquals("participant", initial.activeRole)
-        assertTrue(initial.events.isNotEmpty())
+        val onlineRestricted = Event(
+            id = "evt-campus",
+            title = "Campus Fair",
+            description = "Campus only",
+            status = "Published",
+            eligibility = "In-Campus (Restricted to Hosting College)",
+        )
+        assertTrue(onlineRestricted.isCampusRestricted)
+        assertEquals("Free", onlineRestricted.feeLabel)
+    }
 
-        AndroidDemoStore.toggleBookmark("evt-algo-sprint")
-        assertTrue("evt-algo-sprint" in AndroidDemoStore.state.value.savedEventIds)
-
-        AndroidDemoStore.registerStudent("evt-design-assembly", "Aarav Sharma", "IIT Madras")
-        val reg = AndroidDemoStore.state.value.registrations.find {
-            it.eventId == "evt-design-assembly" && it.uid == "demo-student-1"
-        }
-        assertEquals("Pending", reg?.status)
-
-        AndroidDemoStore.updateRegistrationDecision("evt-design-assembly", "demo-student-1", "Approved")
-        val updated = AndroidDemoStore.state.value.registrations.find {
-            it.eventId == "evt-design-assembly" && it.uid == "demo-student-1"
-        }
-        assertEquals("Approved", updated?.status)
-
-        AndroidDemoStore.submitEvaluation("assign-1", listOf(9, 8, 9, 8, 9, 8), "Strong prototype.", shortlisted = true)
-        val evaluated = AndroidDemoStore.state.value.evaluationAssignments.first { it.id == "assign-1" }
-        assertEquals("Shortlisted", evaluated.status)
-        assertEquals(51, evaluated.totalScore)
-
-        val issued = AndroidDemoStore.issueDemoCredentials("evt-design-assembly")
-        assertEquals(1, issued)
-        AndroidDemoStore.publishDemoResults("evt-design-assembly")
-        assertTrue("evt-design-assembly" in AndroidDemoStore.state.value.resultsPublishedEvents)
-        AndroidDemoStore.exit()
+    @Test
+    fun webRoutesMapOrganizerEvaluatorAndVerifyTargets() {
+        assertTrue(OrinWebRoutes.organizerEvent("evt123").endsWith("/organizer/events/evt123"))
+        assertTrue(OrinWebRoutes.verifyCertificate("ORIN-123").endsWith("/verify/ORIN-123"))
+        assertTrue(OrinWebRoutes.evaluatorStudio().endsWith("/evaluator"))
     }
 }

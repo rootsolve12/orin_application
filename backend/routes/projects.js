@@ -36,8 +36,20 @@ function parseProject(body, eventId, uid) {
     links: safeLinks,
     files: safeFiles,
     isFinalLock,
-    ...(typeof roundId === 'string' && roundId.trim() ? { roundId: roundId.trim().slice(0, 128) } : {}),
+    ...(typeof roundId === 'string' && idPattern.test(roundId.trim()) ? { roundId: roundId.trim().slice(0, 128) } : {}),
   };
+}
+
+function normalizeEventRounds(data, roundsSnap) {
+  const source = roundsSnap && !roundsSnap.empty
+    ? roundsSnap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    : (Array.isArray(data.rounds) ? data.rounds : []);
+  return source.map((round, index) => {
+    if (typeof round === 'string') {
+      return { id: `round-${index + 1}`, name: round, type: resolveRoundType(round), order: index };
+    }
+    return { ...round, id: round?.id || `round-${index + 1}`, order: round?.order ?? index };
+  });
 }
 
 router.post('/:eventId', async (req, res) => {
@@ -58,34 +70,114 @@ router.post('/:eventId', async (req, res) => {
   const submission = event.collection('submissions').doc(user.uid);
   const outcome = await event.firestore.runTransaction(async tx => {
     const [eventDoc, entry, previous] = await tx.getAll(event, registration, submission);
+    const roundsSnap = await tx.get(event.collection('rounds').orderBy('order', 'asc'));
     if (!eventDoc.exists || entry.get('status') !== 'Approved') return { status: 403, message: 'Approved registration required.' };
     const data = eventDoc.data();
-    const currentRound = data.rounds?.[data.currentRoundIndex ?? 0];
-    const phaseName = resolveRoundName(currentRound);
-    const phaseType = resolveRoundType(currentRound);
+    const rounds = normalizeEventRounds(data, roundsSnap);
+    const currentIndex = Number.isInteger(data.currentRoundIndex) ? Math.max(0, data.currentRoundIndex) : 0;
+    let targetIndex = currentIndex;
+    let targetRound = rounds[currentIndex];
+    if (payload.roundId) {
+      const foundIndex = rounds.findIndex(r => r.id === payload.roundId);
+      if (rounds.length > 0 && foundIndex === -1) return { status: 400, message: 'Selected competition round was not found.' };
+      if (foundIndex > currentIndex) return { status: 409, message: 'This submission round has not opened yet.' };
+      if (foundIndex >= 0) {
+        targetIndex = foundIndex;
+        targetRound = rounds[foundIndex];
+      }
+    }
+    const targetRoundId = payload.roundId || targetRound?.id || `round-${targetIndex + 1}`;
+    const phaseName = resolveRoundName(targetRound);
+    const phaseType = resolveRoundType(targetRound);
     const isSubmissionPhase = phaseName === 'Submission' || phaseType === 'Submission';
-    const roundDeadline = (currentRound && typeof currentRound === 'object' ? (currentRound.endDate || currentRound.deadline) : null);
+    const roundDeadline = (targetRound && typeof targetRound === 'object' ? (targetRound.endDate || targetRound.deadline) : null);
     const deadline = deadlineMillis(roundDeadline || data.submissionDeadline || data.endDate);
     if (!['Active', 'Published', 'In Progress'].includes(data.status) || !isSubmissionPhase ||
         !Number.isFinite(deadline) || deadline <= Date.now()) {
       return { status: 409, message: 'The submission round is closed.' };
     }
-    if (previous.get('isFinalLock') || previous.get('status') === 'Evaluated' || previous.get('status') === 'Shortlisted') {
+
+    // Enforce shortlist qualification for gated or later rounds.
+    const earlierSubmissions = rounds.slice(0, targetIndex).filter(r => {
+      const rName = resolveRoundName(r);
+      const rType = resolveRoundType(r);
+      return rName === 'Submission' || rType === 'Submission';
+    });
+    if (targetRound?.requireShortlist === true) {
+      const allowedRounds = Array.isArray(entry.get('shortlistedRoundIds')) ? entry.get('shortlistedRoundIds') : [];
+      const explicitShortlist = entry.get('isShortlisted') === true || allowedRounds.includes(targetRoundId);
+      let prevShortlisted = false;
+      if (earlierSubmissions.length > 0) {
+        const lastPrev = earlierSubmissions[earlierSubmissions.length - 1];
+        const lastPrevSnap = await tx.get(submission.collection('rounds').doc(lastPrev.id));
+        prevShortlisted = lastPrevSnap.get('isShortlisted') === true || lastPrevSnap.get('status') === 'Shortlisted';
+      }
+      if (!explicitShortlist && !prevShortlisted) {
+        return { status: 403, message: 'Shortlist qualification is required for this round.' };
+      }
+    } else if (earlierSubmissions.length > 0) {
+      const lastPrev = earlierSubmissions[earlierSubmissions.length - 1];
+      const lastPrevSnap = await tx.get(submission.collection('rounds').doc(lastPrev.id));
+      const lastStatus = lastPrevSnap.get('status');
+      if (lastPrevSnap.exists && (lastPrevSnap.get('evaluatedAt') || lastStatus === 'Evaluated' || lastStatus === 'Shortlisted') &&
+          lastPrevSnap.get('isShortlisted') === false) {
+        return { status: 403, message: 'Shortlist qualification from the previous round is required.' };
+      }
+    }
+
+    const roundDocRef = submission.collection('rounds').doc(targetRoundId);
+    const previousRound = await tx.get(roundDocRef);
+    const activePrior = previousRound.exists
+      ? previousRound
+      : (previous.exists && (!previous.get('roundId') || previous.get('roundId') === targetRoundId) ? previous : null);
+
+    if (activePrior && (activePrior.get('isFinalLock') || activePrior.get('status') === 'Evaluated' || activePrior.get('status') === 'Shortlisted')) {
       return { status: 409, message: 'This submission is already locked.' };
     }
-    const versions = previous.get('versions') || [];
+    const versions = activePrior?.get('versions') || [];
     if (versions.length >= 30) return { status: 409, message: 'This submission has reached its version limit.' };
-    tx.set(submission, {
-      ...payload, eventId, userId: user.uid,
+    const nextVersions = [...versions, { ...payload, roundId: targetRoundId, timestamp: new Date().toISOString() }];
+    const submissionStatus = payload.isFinalLock ? 'Submitted' : 'Draft';
+    const roundRecord = {
+      ...payload,
+      eventId,
+      userId: user.uid,
+      roundId: targetRoundId,
+      roundIndex: targetIndex,
       roundName: phaseName || 'Submission',
-      status: payload.isFinalLock ? 'Submitted' : 'Draft',
+      status: submissionStatus,
       submittedAt: payload.isFinalLock ? FieldValue.serverTimestamp() : null,
       updatedAt: FieldValue.serverTimestamp(),
-      versions: [...versions, { ...payload, timestamp: new Date().toISOString() }],
-    });
-    return { status: 200 };
+      versions: nextVersions,
+    };
+    const existingSummary = (previous.exists && typeof previous.get('roundsSummary') === 'object') ? previous.get('roundsSummary') : {};
+    tx.set(roundDocRef, roundRecord);
+    tx.set(submission, {
+      ...roundRecord,
+      roundIds: FieldValue.arrayUnion(targetRoundId),
+      roundsSummary: {
+        ...existingSummary,
+        [targetRoundId]: {
+          roundId: targetRoundId,
+          roundName: phaseName || 'Submission',
+          roundIndex: targetIndex,
+          status: submissionStatus,
+          isFinalLock: payload.isFinalLock,
+          links: payload.links,
+          files: payload.files,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    }, { merge: true });
+    return { status: 200, roundId: targetRoundId, roundName: phaseName || 'Submission', submissionStatus };
   });
-  return res.status(outcome.status).json(outcome.message ? { message: outcome.message } : {});
+  return res.status(outcome.status).json(
+    outcome.message ? { message: outcome.message } : {
+      roundId: outcome.roundId,
+      roundName: outcome.roundName,
+      status: outcome.submissionStatus,
+    },
+  );
 });
 
 function readEvaluation(body, evaluatorId) {
@@ -100,9 +192,12 @@ function readEvaluation(body, evaluatorId) {
   };
 }
 
-function writeEvaluation(tx, submission, evaluation) {
+function writeEvaluation(tx, submission, evaluation, roundDoc = null) {
   const status = evaluation.isShortlisted ? 'Shortlisted' : 'Evaluated';
   tx.update(submission, { ...evaluation, status });
+  if (roundDoc && roundDoc.exists) {
+    tx.update(roundDoc.ref, { ...evaluation, status });
+  }
   tx.create(submission.collection('evaluations').doc(), evaluation);
 }
 
@@ -114,6 +209,7 @@ router.post('/:eventId/:userId/evaluate', requireWebOrganizer, async (req, res) 
   const { eventId, userId } = req.params;
   const { db, actor } = req.orin;
   const evaluation = readEvaluation(req.body, actor.uid);
+  const requestedRoundId = typeof req.body?.roundId === 'string' && idPattern.test(req.body.roundId.trim()) ? req.body.roundId.trim() : null;
   if (![eventId, userId].every(id => idPattern.test(id)) || !evaluation) {
     return res.status(400).json({ message: 'Enter valid scores and feedback.' });
   }
@@ -122,9 +218,13 @@ router.post('/:eventId/:userId/evaluate', requireWebOrganizer, async (req, res) 
   const assignment = assignmentRef(db, eventId, userId);
   const accepted = await db.runTransaction(async tx => {
     const [eventDoc, entry, review] = await tx.getAll(event, submission, assignment);
-    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || actor.uid === userId || !entry.get('isFinalLock') ||
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || actor.uid === userId ||
         eventDoc.get('status') === 'Completed') return false;
-    writeEvaluation(tx, submission, evaluation);
+    const roundId = requestedRoundId || entry.get('roundId');
+    const roundDoc = roundId ? await tx.get(submission.collection('rounds').doc(roundId)) : null;
+    const lockedEntry = roundDoc?.exists ? roundDoc : entry;
+    if (!lockedEntry.get('isFinalLock')) return false;
+    writeEvaluation(tx, submission, evaluation, roundDoc);
     if (review.get('status') === 'Assigned') tx.update(assignment, { status: 'Completed' });
     if (evaluation.isShortlisted) {
       addNotification(tx, db, userId, {

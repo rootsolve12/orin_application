@@ -142,9 +142,10 @@ export default function AuthorityLogin({ defaultTier = 'organizer' }) {
 
   const verifyAuthorityClaims = async (user) => {
     const { claims } = await user.getIdTokenResult(true);
-    const resolvedRole = claims.role === 'organizer' && claims.email_verified !== true
+    const normalizedClaim = claims.role === 'super_admin' ? 'admin' : claims.role;
+    const resolvedRole = normalizedClaim === 'organizer' && claims.email_verified !== true
       ? 'participant'
-      : (claims.role ?? 'participant');
+      : (normalizedClaim ?? 'participant');
 
     if (!tier.allowedRoles.includes(resolvedRole)) {
       await logout();

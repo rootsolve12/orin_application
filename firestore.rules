@@ -99,6 +99,10 @@ service cloud.firestore {
       match /submissions/{userId} {
         allow read: if isOwner(userId) || ownsEvent(eventId);
 
+        match /rounds/{roundId} {
+          allow read: if isOwner(userId) || ownsEvent(eventId);
+        }
+
         match /evaluations/{evaluationId} {
           allow read: if ownsEvent(eventId);
         }

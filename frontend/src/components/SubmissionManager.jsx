@@ -5,7 +5,7 @@ import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
 import { submitProject, uploadSubmissionFile, downloadSubmissionFile } from '../firebase/firestore';
 
-export default function SubmissionManager({ eventId, onComplete }) {
+export default function SubmissionManager({ eventId, roundId = '', roundName = '', onComplete }) {
   const { currentUser } = useAuth();
   const [links, setLinks] = useState([{ type: 'GitHub', url: '' }]);
   const [files, setFiles] = useState([]);
@@ -17,15 +17,29 @@ export default function SubmissionManager({ eventId, onComplete }) {
   const [showHistory, setShowHistory] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
-  // Load existing submission details on mount
+  // Load existing submission details for the selected round
   useEffect(() => {
     if (!currentUser || !eventId) return;
     const fetchSubmission = async () => {
+      setLinks([{ type: 'GitHub', url: '' }]);
+      setFiles([]);
+      setIsLocked(false);
+      setVersionsHistory([]);
+      setVersion(1);
       try {
-        const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
-        if (subDoc.exists()) {
+        let subDoc = null;
+        if (roundId) {
+          subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid, 'rounds', roundId));
+        }
+        if (!subDoc || !subDoc.exists()) {
+          const fallback = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
+          if (fallback.exists() && (!roundId || !fallback.data().roundId || fallback.data().roundId === roundId)) {
+            subDoc = fallback;
+          }
+        }
+        if (subDoc && subDoc.exists()) {
           const data = subDoc.data();
-          setLinks(data.links || [{ type: 'GitHub', url: '' }]);
+          setLinks(data.links?.length ? data.links : [{ type: 'GitHub', url: '' }]);
           setFiles(data.files || []);
           setIsLocked(data.isFinalLock || false);
           setVersionsHistory(data.versions || []);
@@ -36,7 +50,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
     };
     fetchSubmission();
-  }, [eventId, currentUser]);
+  }, [eventId, roundId, currentUser]);
 
   const handleLinkChange = (index, value) => {
     const newLinks = [...links];
@@ -97,7 +111,8 @@ export default function SubmissionManager({ eventId, onComplete }) {
       const payload = {
         links: validLinks,
         files,
-        isFinalLock
+        isFinalLock,
+        ...(roundId ? { roundId } : {}),
       };
 
       await submitProject(eventId, payload);
@@ -111,7 +126,10 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
       
       // Reload history/versions
-      const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
+      const subRef = roundId
+        ? doc(db, 'events', eventId, 'submissions', currentUser.uid, 'rounds', roundId)
+        : doc(db, 'events', eventId, 'submissions', currentUser.uid);
+      const subDoc = await getDoc(subRef);
       if (subDoc.exists()) {
         const data = subDoc.data();
         setVersionsHistory(data.versions || []);
@@ -119,7 +137,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
     } catch (err) {
       console.error(err);
-      alert('Error submitting project.');
+      alert(err?.message || 'Error submitting project.');
     } finally {
       setIsSubmitting(false);
       setShowConfirmModal(false);
@@ -130,7 +148,10 @@ export default function SubmissionManager({ eventId, onComplete }) {
     <div style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '20px', padding: '24px', textAlign: 'left', width: '100%' }}>
       
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-        <h3 style={{ fontSize: '16px', fontWeight: '800' }}>Deliverables Portal</h3>
+        <div>
+          <h3 style={{ fontSize: '16px', fontWeight: '800', margin: 0 }}>Deliverables Portal</h3>
+          {roundName && <div style={{ fontSize: '12px', color: 'var(--muted-light)', marginTop: '2px' }}>{roundName}</div>}
+        </div>
         <span style={{ 
           fontSize: '11px', fontWeight: 'bold', padding: '4px 8px', borderRadius: '8px',
           background: isLocked ? '#28A745' : 'rgba(123, 97, 255, 0.1)',

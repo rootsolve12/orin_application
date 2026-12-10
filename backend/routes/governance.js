@@ -1,5 +1,5 @@
 const express = require('express');
-const { getApps, initializeApp } = require('firebase-admin/app');
+const { getApp, getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { requireWebSession } = require('../middleware/webSession');
@@ -112,9 +112,14 @@ router.post('/events/:eventId/flag', requireVerifiedActor, async (req, res) => {
   return res.status(202).json({ status: 'Open' });
 });
 
-// Governance middleware for College Admin (institution) & Super Admin (admin)
+const isSuperAdminRole = (role) => role === 'admin' || role === 'super_admin';
+
+// Governance middleware for College Admin (institution) & Super Admin (admin / super_admin)
 router.use(requireWebSession, (req, res, next) => {
   const { actor } = req.orin;
+  if (isSuperAdminRole(actor.role)) {
+    actor.role = 'admin';
+  }
   if (actor.role !== 'admin' && !(actor.role === 'institution' && typeof actor.verifiedInstitution === 'string')) {
     return res.status(403).json({ message: 'Governance access required.' });
   }
@@ -263,7 +268,7 @@ router.post('/overview', async (req, res) => {
       ? allAuthUsers.map(user => ({
           id: user.uid, email: user.email, role: user.customClaims?.role ?? 'participant',
           institution: user.customClaims?.verifiedInstitution ?? null,
-          disabled: user.disabled, canSuspend: user.uid !== actor.uid && user.customClaims?.role !== 'admin',
+          disabled: user.disabled, canSuspend: user.uid !== actor.uid && !isSuperAdminRole(user.customClaims?.role),
         }))
       : [],
     privacyRequests: privacy?.docs.map(doc => ({ id: doc.id, email: doc.get('email'), status: doc.get('status') })) ?? [],
@@ -547,7 +552,7 @@ router.post('/accounts/:uid/suspension', async (req, res) => {
   const auth = getAuth(getApp());
   const { users: [account] } = await auth.getUsers([{ uid }]);
   if (!account) return res.sendStatus(404);
-  if (account.customClaims?.role === 'admin') return res.sendStatus(403);
+  if (isSuperAdminRole(account.customClaims?.role)) return res.sendStatus(403);
   const disabled = req.body.disabled;
   await auth.updateUser(uid, { disabled });
   if (disabled) await auth.revokeRefreshTokens(uid);

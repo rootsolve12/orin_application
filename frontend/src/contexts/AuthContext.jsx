@@ -67,9 +67,10 @@ export const AuthProvider = ({ children }) => {
           setCurrentUser(user);
           const { claims } = await user.getIdTokenResult();
           if (request !== version) return;
-          setRole(claims.role === 'organizer' && claims.email_verified !== true
+          const rawRole = claims.role === 'super_admin' ? 'admin' : claims.role;
+          setRole(rawRole === 'organizer' && claims.email_verified !== true
             ? 'participant'
-            : claims.role ?? 'participant');
+            : rawRole ?? 'participant');
           setVerifiedInstitution(typeof claims.verifiedInstitution === 'string' ? claims.verifiedInstitution : null);
           setCollegeId(typeof claims.collegeId === 'string' ? claims.collegeId : null);
           await ensureUserProfile(user);

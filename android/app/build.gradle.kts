@@ -16,10 +16,17 @@ android {
         versionName = providers.gradleProperty("orinVersionName").orElse("1.0.0").get()
         require(versionCode in 1..2_100_000_000) { "orinVersionCode must be a valid Play version code." }
         val apiUrl = providers.gradleProperty("orinApiUrl").orElse("").get()
-        require(apiUrl.isEmpty() || apiUrl.matches(Regex("https://[A-Za-z0-9.:-]+/?"))) {
-            "orinApiUrl must be an HTTPS origin."
+        require(
+            apiUrl.isEmpty() ||
+                apiUrl.matches(Regex("https://[A-Za-z0-9.:-]+/?")) ||
+                apiUrl.matches(Regex("http://(127\\.0\\.0\\.1|localhost|10\\.0\\.2\\.2)(:\\d+)?/?")),
+        ) {
+            "orinApiUrl must be an HTTPS origin or local debug loopback."
         }
         buildConfigField("String", "ORIN_API_URL", "\"$apiUrl\"")
+        val defaultWebUrl = if (providers.gradleProperty("orinUseEmulators").orNull == "true") "http://10.0.2.2:5173" else "https://orin-application.web.app"
+        val webUrl = providers.gradleProperty("orinWebUrl").orElse(defaultWebUrl).get().trimEnd('/')
+        buildConfigField("String", "ORIN_WEB_URL", "\"$webUrl\"")
     }
     val signingValues = listOf("ORIN_UPLOAD_KEYSTORE", "ORIN_UPLOAD_STORE_PASSWORD", "ORIN_UPLOAD_KEY_ALIAS", "ORIN_UPLOAD_KEY_PASSWORD")
         .map { providers.environmentVariable(it).orNull }
@@ -59,6 +66,7 @@ dependencies {
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.core:core-splashscreen:1.0.1")

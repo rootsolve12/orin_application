@@ -1,34 +1,93 @@
 package com.orin.mobile
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 private data class NavTab(val label: String, val icon: ImageVector)
+
+private sealed interface NavRoute {
+    data class Detail(val event: Event) : NavRoute
+    data class EventJourney(val event: Event) : NavRoute
+    data class Compare(val initialIds: List<String>) : NavRoute
+    data object Inbox : NavRoute
+    data object Support : NavRoute
+    data object PrivacyLegal : NavRoute
+}
 
 @Composable
 fun Workspace(
@@ -45,7 +104,12 @@ fun Workspace(
         factory = WorkspaceViewModel.factory(repository, uid, role == "organizer"),
     )
     val state by workspace.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
     var savedIds by remember(uid) { mutableStateOf(emptySet<String>()) }
+    var registeredIds by remember(uid) { mutableStateOf(emptyList<String>()) }
+    var recentEventIds by remember(uid) { mutableStateOf(emptyList<String>()) }
+    var skills by remember(uid) { mutableStateOf(emptyList<String>()) }
     var displayName by remember(uid) {
         mutableStateOf(
             when (role) {
@@ -55,359 +119,669 @@ fun Workspace(
             },
         )
     }
+    var username by remember(uid) { mutableStateOf("") }
     var institution by remember(uid) { mutableStateOf("") }
     var department by remember(uid) { mutableStateOf("") }
+    var degreeProgram by remember(uid) { mutableStateOf("") }
+    var academicYear by remember(uid) { mutableStateOf("") }
+    var bio by remember(uid) { mutableStateOf("") }
+    var publicPortfolio by remember(uid) { mutableStateOf(false) }
+    var emailAlerts by remember(uid) { mutableStateOf(true) }
+    var activityUpdates by remember(uid) { mutableStateOf(true) }
+    var loginStreak by remember(uid) { mutableLongStateOf(1L) }
+    var organizerInterest by remember(uid) { mutableStateOf(false) }
+    var unreadInboxCount by remember(uid) { mutableStateOf(0) }
+    var certCount by remember(uid) { mutableStateOf(0) }
 
     DisposableEffect(uid) {
-        val listener = db.collection("users").document(uid).addSnapshotListener { snap, _ ->
+        val userSub = db.collection("users").document(uid).addSnapshotListener { snap, _ ->
             if (snap != null && snap.exists()) {
                 savedIds = ((snap.get("savedEvents") as? List<*>)?.filterIsInstance<String>()).orEmpty().toSet()
+                registeredIds = ((snap.get("registeredEvents") as? List<*>)?.filterIsInstance<String>()).orEmpty()
+                recentEventIds = (snap.get("recentlyViewed") as? List<*>)?.mapNotNull {
+                    (it as? Map<*, *>)?.get("eventId")?.toString()
+                }.orEmpty()
+                val rawTech = (snap.get("techStack") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                val rawSkills = (snap.get("skills") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                skills = (rawTech + rawSkills).distinct()
                 snap.getString("displayName")?.takeIf { it.isNotBlank() }?.let { displayName = it }
-                institution = snap.getString("institution").orEmpty()
-                department = snap.getString("department").orEmpty()
+                username = snap.safeStr("username")
+                institution = snap.safeStr("institution")
+                department = snap.safeStr("department")
+                degreeProgram = snap.safeStr("degreeProgram").ifEmpty { snap.safeStr("degree") }
+                academicYear = snap.safeStr("graduationYear").ifEmpty { snap.safeStr("academicYear") }
+                bio = snap.safeStr("bio")
+                publicPortfolio = snap.safeBool("publicPortfolio")
+                val notifMap = snap.get("notificationSettings") as? Map<*, *>
+                emailAlerts = (notifMap?.get("emailAlerts") as? Boolean) ?: true
+                activityUpdates = (notifMap?.get("activityUpdates") as? Boolean) ?: true
+                loginStreak = snap.safeLong("loginStreak", 1L) ?: 1L
+                organizerInterest = snap.safeBool("organizerInterest")
             }
         }
-        onDispose { listener.remove() }
+        val notifSub = db.collection("users").document(uid).collection("notifications")
+            .addSnapshotListener { snap, _ ->
+                unreadInboxCount = snap?.documents.orEmpty().count { !it.safeBool("read") }
+            }
+        val certSub = db.collection("certificates").whereEqualTo("userId", uid)
+            .addSnapshotListener { snap, _ ->
+                certCount = snap?.size() ?: 0
+            }
+        onDispose { userSub.remove(); notifSub.remove(); certSub.remove() }
     }
 
-    WorkspaceScaffold(
-        role = role,
-        isDemo = false,
-        displayName = displayName,
-        institution = institution,
-        department = department,
-        events = state.events,
-        loading = state.loading,
-        error = state.error,
-        savedIds = savedIds,
-        onToggleSave = { eventId ->
-            val next = if (eventId in savedIds) (savedIds - eventId) else (savedIds + eventId)
-            savedIds = next
-            db.collection("users").document(uid).update("savedEvents", next.toList())
-        },
-        theme = theme,
-        setTheme = setTheme,
-        logout = logout,
-        eventActionSlot = { event ->
-            if (role == "participant") {
-                RegistrationStatus(db, uid, event.id)
-                RegistrationForm(db, uid, event.id)
-                if (event.isSubmissionOpen) ProjectScreen(db, uid, event.id)
-            } else {
-                Text(
-                    "Full round builder and evaluator assignments are managed in ORIN Web; use Operations below for attendee QR check-in and announcements.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        journeySlot = { Journey(db, uid, state.events, savedIds) },
-        teamSlot = { TeamScreen(db, uid) },
-        activitySlot = { ActivityList(db, uid) },
-        operationsSlot = { OrganizerOperations(db, uid, state.events) },
-        evaluationsSlot = { LiveEvaluatorScreen() },
-        extraSettingsSlot = {
-            PushNotificationSettings(uid)
-            AccountDeletionSettings()
-        },
-    )
-}
-
-@Composable
-fun DemoWorkspace(
-    role: String,
-    theme: String,
-    setTheme: (String) -> Unit,
-    logout: () -> Unit,
-) {
-    val demo by AndroidDemoStore.state.collectAsStateWithLifecycle()
-    val name = when (role) {
-        "organizer" -> demo.organizerName
-        "evaluator" -> demo.evaluatorName
-        else -> demo.studentName
+    var tab by remember(role) {
+        mutableStateOf(
+            when (role) {
+                "organizer" -> "Ops"
+                "evaluator" -> "Reviews"
+                else -> "Home"
+            },
+        )
     }
-    val institution = when (role) {
-        "organizer" -> demo.organizerInstitution
-        "evaluator" -> demo.evaluatorInstitution
-        else -> demo.studentInstitution
-    }
-    val dept = when (role) {
-        "organizer" -> "Event Operations"
-        "evaluator" -> "Judging Panel"
-        else -> demo.studentDepartment
-    }
-
-    WorkspaceScaffold(
-        role = role,
-        isDemo = true,
-        displayName = name,
-        institution = institution,
-        department = dept,
-        events = demo.events,
-        loading = false,
-        error = null,
-        savedIds = demo.savedEventIds,
-        onToggleSave = { AndroidDemoStore.toggleBookmark(it) },
-        theme = theme,
-        setTheme = setTheme,
-        logout = logout,
-        eventActionSlot = { event ->
-            val announcements = demo.announcementsByEvent[event.id].orEmpty()
-            if (announcements.isNotEmpty()) {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Organizer Announcements", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        announcements.forEach { note ->
-                            Text("• $note", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-            if (role == "participant") {
-                DemoEventActions(event = event, demo = demo)
-            } else {
-                Text(
-                    "Use the Operations tab to review applicants, simulate QR check-in, and broadcast announcements.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        journeySlot = { DemoJourney(demo) },
-        teamSlot = { DemoTeamScreen(demo) },
-        activitySlot = { DemoActivityList(demo) },
-        operationsSlot = { DemoOrganizerOperations(demo) },
-        evaluationsSlot = { DemoEvaluatorScreen(demo) },
-        extraSettingsSlot = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Demo Role Switcher", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("participant" to "Student", "organizer" to "Organizer", "evaluator" to "Evaluator").forEach { (id, lbl) ->
-                        FilterChip(
-                            selected = role == id,
-                            onClick = { AndroidDemoStore.start(id) },
-                            label = { Text(lbl) },
-                        )
-                    }
-                }
-                TextButton(onClick = { AndroidDemoStore.reset() }) {
-                    Text("Reset Demo Data")
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun WorkspaceScaffold(
-    role: String,
-    isDemo: Boolean,
-    displayName: String,
-    institution: String,
-    department: String,
-    events: List<Event>,
-    loading: Boolean,
-    error: String?,
-    savedIds: Set<String>,
-    onToggleSave: (String) -> Unit,
-    theme: String,
-    setTheme: (String) -> Unit,
-    logout: () -> Unit,
-    eventActionSlot: @Composable ColumnScope.(Event) -> Unit,
-    journeySlot: @Composable () -> Unit,
-    teamSlot: @Composable () -> Unit,
-    activitySlot: @Composable () -> Unit,
-    operationsSlot: @Composable () -> Unit,
-    evaluationsSlot: @Composable () -> Unit,
-    extraSettingsSlot: @Composable () -> Unit,
-) {
-    var tab by remember { mutableStateOf(if (role == "evaluator") "Evaluations" else "Events") }
-    var selected by remember { mutableStateOf<Event?>(null) }
-    var search by remember { mutableStateOf("") }
-    var categoryFilter by remember { mutableStateOf("All") }
+    val backStack = remember { mutableStateListOf<NavRoute>() }
+    var compareIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val navTabs = remember(role) {
         when (role) {
             "organizer" -> listOf(
                 NavTab("Events", Icons.Filled.Search),
-                NavTab("Operations", Icons.Filled.CheckCircle),
-                NavTab("Activity", Icons.Filled.Notifications),
-                NavTab("Settings", Icons.Filled.Settings),
+                NavTab("Ops", Icons.Filled.CheckCircle),
+                NavTab("Inbox", Icons.Filled.Notifications),
+                NavTab("Profile", Icons.Filled.Settings),
             )
             "evaluator" -> listOf(
-                NavTab("Evaluations", Icons.Filled.Star),
+                NavTab("Reviews", Icons.Filled.Star),
                 NavTab("Events", Icons.Filled.Search),
-                NavTab("Activity", Icons.Filled.Notifications),
-                NavTab("Settings", Icons.Filled.Settings),
+                NavTab("Inbox", Icons.Filled.Notifications),
+                NavTab("Profile", Icons.Filled.Settings),
             )
             else -> listOf(
-                NavTab("Events", Icons.Filled.Search),
-                NavTab("My journey", Icons.Filled.DateRange),
+                NavTab("Home", Icons.Filled.Home),
+                NavTab("Explore", Icons.Filled.Search),
+                NavTab("Journey", Icons.Filled.DateRange),
                 NavTab("Team", Icons.Filled.Person),
-                NavTab("Activity", Icons.Filled.Notifications),
-                NavTab("Settings", Icons.Filled.Settings),
+                NavTab("Profile", Icons.Filled.Settings),
             )
         }
     }
 
-    BackHandler(selected != null) { selected = null }
+    fun toggleBookmark(eventId: String) {
+        val wasSaved = eventId in savedIds
+        savedIds = if (wasSaved) (savedIds - eventId) else (savedIds + eventId)
+        val op = if (wasSaved) FieldValue.arrayRemove(eventId) else FieldValue.arrayUnion(eventId)
+        scope.launch {
+            runCatching { db.collection("users").document(uid).update("savedEvents", op).await() }
+        }
+    }
+
+    fun pushRoute(route: NavRoute) {
+        backStack.add(route)
+    }
+
+    fun popRoute() {
+        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
+    }
+
+    BackHandler(enabled = backStack.isNotEmpty()) { popRoute() }
+
+    val topRoute = backStack.lastOrNull()
+    val registeredTeamEvents = remember(state.events, registeredIds) {
+        state.events.filter { it.id in registeredIds && it.isTeamEvent }
+    }
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                navTabs.forEach { item ->
-                    NavigationBarItem(
-                        selected = tab == item.label,
-                        onClick = { tab = item.label; selected = null },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label, maxLines = 1) },
-                    )
+            if (topRoute == null) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    navTabs.forEach { item ->
+                        NavigationBarItem(
+                            selected = tab == item.label,
+                            onClick = { tab = item.label },
+                            icon = {
+                                if (item.label == "Inbox" && unreadInboxCount > 0) {
+                                    BadgedBox(badge = { Badge { Text("$unreadInboxCount") } }) {
+                                        Icon(item.icon, contentDescription = item.label)
+                                    }
+                                } else {
+                                    Icon(item.icon, contentDescription = item.label)
+                                }
+                            },
+                            label = { Text(item.label, maxLines = 1) },
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         Column(
             Modifier
+                .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (isDemo) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val roleTitle = when (role) {
-                            "organizer" -> "Organizer"
-                            "evaluator" -> "Evaluator"
-                            else -> "Student"
+            when (topRoute) {
+                is NavRoute.Detail -> {
+                    val liveEvent = state.events.find { it.id == topRoute.event.id } ?: topRoute.event
+                    EventDetailScreen(
+                        db = db,
+                        uid = uid,
+                        role = role,
+                        initialEvent = liveEvent,
+                        isSaved = liveEvent.id in savedIds,
+                        onToggleSave = { toggleBookmark(liveEvent.id) },
+                        onBack = { popRoute() },
+                        onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
+                    )
+                }
+
+                is NavRoute.EventJourney -> {
+                    val liveEvent = state.events.find { it.id == topRoute.event.id } ?: topRoute.event
+                    EventJourneyScreen(
+                        db = db,
+                        uid = uid,
+                        initialEvent = liveEvent,
+                        onBack = { popRoute() },
+                        onOpenTeamTab = {
+                            backStack.clear()
+                            tab = "Team"
+                        },
+                    )
+                }
+
+                is NavRoute.Compare -> CompareEventsScreen(
+                    events = state.events,
+                    initialChoices = topRoute.initialIds,
+                    onBack = { popRoute() },
+                    onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                )
+
+                NavRoute.Inbox -> Column(Modifier.fillMaxSize()) {
+                    TextButton(onClick = { popRoute() }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Back")
+                    }
+                    ActivityList(
+                        db = db,
+                        uid = uid,
+                        onOpenEventById = { eventId ->
+                            state.events.find { it.id == eventId }?.let { pushRoute(NavRoute.EventJourney(it)) }
+                        },
+                    )
+                }
+
+                NavRoute.Support -> SupportScreen(db = db, uid = uid, displayName = displayName, onBack = { popRoute() })
+
+                NavRoute.PrivacyLegal -> PrivacyLegalScreen(
+                    db = db,
+                    uid = uid,
+                    initialPublicPortfolio = publicPortfolio,
+                    initialEmailAlerts = emailAlerts,
+                    initialActivityUpdates = activityUpdates,
+                    onBack = { popRoute() },
+                )
+
+                null -> when (tab) {
+                    "Home" -> HomeTab(
+                        displayName = displayName,
+                        institution = institution,
+                        events = state.events,
+                        loading = state.loading,
+                        error = state.error,
+                        registeredIds = registeredIds,
+                        recentEventIds = recentEventIds,
+                        savedIds = savedIds,
+                        certCount = certCount,
+                        streak = loginStreak,
+                        skills = skills,
+                        unreadInboxCount = unreadInboxCount,
+                        onRetry = workspace::retry,
+                        onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                        onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
+                        onToggleSave = ::toggleBookmark,
+                        onOpenExplore = { tab = "Explore" },
+                        onOpenMyJourney = { tab = "Journey" },
+                        onOpenCompare = { pushRoute(NavRoute.Compare(compareIds)) },
+                        onOpenSupport = { pushRoute(NavRoute.Support) },
+                        onOpenInbox = { pushRoute(NavRoute.Inbox) },
+                    )
+
+                    "Explore", "Events" -> ExploreTab(
+                        role = role,
+                        events = state.events,
+                        loading = state.loading,
+                        error = state.error,
+                        savedIds = savedIds,
+                        compareIds = compareIds,
+                        onRetry = workspace::retry,
+                        onToggleCompareId = { id ->
+                            compareIds = if (id in compareIds) compareIds - id else (compareIds + id).takeLast(2)
+                        },
+                        onOpenCompare = { pushRoute(NavRoute.Compare(compareIds)) },
+                        onToggleSave = ::toggleBookmark,
+                        onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                    )
+
+                    "Journey" -> Journey(
+                        db = db,
+                        uid = uid,
+                        events = state.events,
+                        savedIds = savedIds,
+                        username = username,
+                        onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                        onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
+                    )
+
+                    "Team" -> TeamScreen(
+                        db = db,
+                        uid = uid,
+                        displayName = displayName,
+                        registeredTeamEvents = registeredTeamEvents,
+                    )
+
+                    "Ops" -> OrganizerOperations(
+                        db = db,
+                        uid = uid,
+                        events = state.events,
+                        loading = state.loading,
+                        error = state.error,
+                        onRetry = workspace::retry,
+                    )
+
+                    "Reviews" -> LiveEvaluatorScreen()
+
+                    "Inbox" -> ActivityList(
+                        db = db,
+                        uid = uid,
+                        onOpenEventById = { eventId ->
+                            state.events.find { it.id == eventId }?.let { pushRoute(NavRoute.Detail(it)) }
+                        },
+                    )
+
+                    "Profile" -> ProfileSettingsTab(
+                        db = db,
+                        uid = uid,
+                        role = role,
+                        displayName = displayName,
+                        username = username,
+                        institution = institution,
+                        department = department,
+                        bio = bio,
+                        degreeProgram = degreeProgram,
+                        academicYear = academicYear,
+                        skills = skills,
+                        organizerInterest = organizerInterest,
+                        unreadInboxCount = unreadInboxCount,
+                        theme = theme,
+                        setTheme = setTheme,
+                        onOpenInbox = { pushRoute(NavRoute.Inbox) },
+                        onOpenSupport = { pushRoute(NavRoute.Support) },
+                        onOpenPrivacyLegal = { pushRoute(NavRoute.PrivacyLegal) },
+                        logout = logout,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTab(
+    displayName: String,
+    institution: String,
+    events: List<Event>,
+    loading: Boolean,
+    error: String?,
+    registeredIds: List<String>,
+    recentEventIds: List<String>,
+    savedIds: Set<String>,
+    certCount: Int,
+    streak: Long,
+    skills: List<String>,
+    unreadInboxCount: Int,
+    onRetry: () -> Unit,
+    onOpenEvent: (Event) -> Unit,
+    onOpenJourney: (Event) -> Unit,
+    onToggleSave: (String) -> Unit,
+    onOpenExplore: () -> Unit,
+    onOpenMyJourney: () -> Unit,
+    onOpenCompare: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onOpenInbox: () -> Unit,
+) {
+    val recommended = remember(events, skills) {
+        if (skills.isEmpty()) events.take(4)
+        else events.map { ev ->
+            val hay = (listOf(ev.title, ev.category, ev.description) + ev.tags).joinToString(" ").lowercase()
+            val hits = skills.count { hay.contains(it.lowercase()) }
+            ev to hits
+        }.sortedByDescending { it.second }.take(4).map { it.first }
+    }
+    val upcomingJoined = remember(events, registeredIds) {
+        events.filter { it.id in registeredIds }.take(4)
+    }
+    val recentlyViewed = remember(events, recentEventIds) {
+        recentEventIds.mapNotNull { id -> events.find { it.id == id } }.take(4)
+    }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Welcome back, ${displayName.substringBefore(' ')}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        institution.ifBlank { "Student Workspace" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onOpenInbox) {
+                    if (unreadInboxCount > 0) {
+                        BadgedBox(badge = { Badge { Text("$unreadInboxCount") } }) {
+                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
                         }
-                        Text(
-                            "DEMO MODE · $roleTitle",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = {
-                                    val next = when (role) {
-                                        "participant" -> "organizer"
-                                        "organizer" -> "evaluator"
-                                        else -> "participant"
-                                    }
-                                    AndroidDemoStore.start(next)
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            ) {
-                                Text("Next Role", style = MaterialTheme.typography.labelMedium)
-                            }
-                            TextButton(
-                                onClick = logout,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            ) {
-                                Text("Exit", style = MaterialTheme.typography.labelMedium)
+                    } else {
+                        Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricTile(Modifier.weight(1f), "${registeredIds.size}", "Joined")
+                MetricTile(Modifier.weight(1f), "${savedIds.size}", "Saved")
+                MetricTile(Modifier.weight(1f), "$certCount", "Certs")
+                MetricTile(Modifier.weight(1f), "${streak}d", "Streak")
+            }
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { FilledTonalButton(onClick = onOpenMyJourney) { Text("My Journey") } }
+                item { FilledTonalButton(onClick = onOpenCompare) { Text("Compare") } }
+                item { FilledTonalButton(onClick = onOpenSupport) { Text("Support") } }
+                item { OutlinedButton(onClick = onOpenExplore) { Text("Explore (${events.size})") } }
+            }
+        }
+
+        if (upcomingJoined.isNotEmpty()) {
+            item {
+                Text("Active Competition Journeys", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(upcomingJoined, key = { "up-${it.id}" }) { ev ->
+                        Card(
+                            onClick = { onOpenJourney(ev) },
+                            modifier = Modifier.width(230.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OrinStatusPill(ev.activeRound?.name ?: ev.status)
+                                Text(ev.title, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(formatCountdownLabel(ev.activeRound?.deadline?.ifBlank { ev.date } ?: ev.date), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
                 }
             }
+        }
 
-            when (tab) {
-                "Settings" -> {
-                    SettingsTab(
-                        role = role,
-                        isDemo = isDemo,
-                        displayName = displayName,
-                        institution = institution,
-                        department = department,
-                        theme = theme,
-                        setTheme = setTheme,
-                        logout = logout,
-                        extraSettingsSlot = extraSettingsSlot,
-                    )
-                }
-                "Activity" -> activitySlot()
-                "My journey" -> journeySlot()
-                "Team" -> teamSlot()
-                "Operations" -> operationsSlot()
-                "Evaluations" -> evaluationsSlot()
-                else -> {
-                    val event = events.find { it.id == selected?.id } ?: selected
-                    if (event != null) {
-                        EventDetailView(
-                            event = event,
-                            isSaved = event.id in savedIds,
-                            onToggleSave = { onToggleSave(event.id) },
-                            onBack = { selected = null },
-                            actionContent = { eventActionSlot(event) },
-                        )
-                    } else {
-                        Text(
-                            if (role == "organizer") "Organizer Workspace" else "Discover Opportunities",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        OutlinedTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            label = { Text("Search events, categories, tags") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                        )
-                        val filters = listOf("All", "Hackathons", "Workshops", "Competitions", "Saved")
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(filters) { chip ->
-                                FilterChip(
-                                    selected = categoryFilter == chip,
-                                    onClick = { categoryFilter = chip },
-                                    label = { Text(chip) },
-                                )
-                            }
-                        }
-
-                        if (loading) {
-                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
-                            }
-                        } else if (error != null) {
-                            Text("Unable to load events: $error", color = MaterialTheme.colorScheme.error)
-                        } else {
-                            val filtered = events.filter { ev ->
-                                val matchesSearch = search.isBlank() ||
-                                    ev.title.contains(search, true) ||
-                                    ev.category.contains(search, true) ||
-                                    ev.tags.any { it.contains(search, true) }
-                                val matchesFilter = when (categoryFilter) {
-                                    "All" -> true
-                                    "Saved" -> ev.id in savedIds
-                                    else -> ev.category.equals(categoryFilter, ignoreCase = true)
-                                }
-                                matchesSearch && matchesFilter
-                            }
-                            if (filtered.isEmpty()) {
-                                Text("No matching events found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(filtered, key = { it.id }) { item ->
-                                    EventCard(
-                                        event = item,
-                                        isSaved = item.id in savedIds,
-                                        onToggleSave = { onToggleSave(item.id) },
-                                        onClick = { selected = item },
-                                    )
-                                }
-                            }
-                        }
+        if (recentlyViewed.isNotEmpty()) {
+            item {
+                Text("Recently Viewed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(recentlyViewed, key = { "rv-${it.id}" }) { ev ->
+                        OutlinedButton(onClick = { onOpenEvent(ev) }) { Text(ev.title, maxLines = 1) }
                     }
                 }
+            }
+        }
+
+        item {
+            Text(
+                if (skills.isEmpty()) "Featured Opportunities" else "Recommended For Your Skills",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        if (loading) {
+            item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        } else if (error != null) {
+            item { OrinRetryCard("Unable to load events: $error", onRetry = onRetry) }
+        } else if (recommended.isEmpty()) {
+            item { OrinEmptyCard("No published events yet", "New competitions and workshops appear here automatically once published.") }
+        } else {
+            items(recommended, key = { "home-${it.id}" }) { event ->
+                EventCard(
+                    event = event,
+                    isSaved = event.id in savedIds,
+                    isCompareSelected = false,
+                    onToggleCompare = null,
+                    onToggleSave = { onToggleSave(event.id) },
+                    onClick = { onOpenEvent(event) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(modifier: Modifier, value: String, label: String) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            Modifier.padding(vertical = 12.dp, horizontal = 6.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ExploreTab(
+    role: String,
+    events: List<Event>,
+    loading: Boolean,
+    error: String?,
+    savedIds: Set<String>,
+    compareIds: List<String>,
+    onRetry: () -> Unit,
+    onToggleCompareId: (String) -> Unit,
+    onOpenCompare: () -> Unit,
+    onToggleSave: (String) -> Unit,
+    onOpenEvent: (Event) -> Unit,
+) {
+    var search by remember { mutableStateOf("") }
+    var sortTab by remember { mutableStateOf("For You") }
+    var categoryFilter by remember { mutableStateOf("All") }
+    var modeFilter by remember { mutableStateOf("All") }
+    var difficultyFilter by remember { mutableStateOf("All") }
+    var feeFilter by remember { mutableStateOf("All") }
+    var showFilterSheet by remember { mutableStateOf(false) }
+
+    val categories = remember(events) { listOf("All") + events.map { it.category }.filter { it.isNotBlank() }.distinct() }
+    val hasActiveFilter = categoryFilter != "All" || modeFilter != "All" || difficultyFilter != "All" || feeFilter != "All"
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (role == "organizer") "Hosted Events" else "Explore Opportunities",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        if (events.size >= 2) {
+            TextButton(onClick = onOpenCompare) {
+                Text(if (compareIds.size == 2) "Compare (2)" else "Compare")
+            }
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            label = { Text("Search events...") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+        )
+        FilledTonalButton(
+            onClick = { showFilterSheet = true },
+            modifier = Modifier.heightIn(min = 52.dp),
+        ) {
+            Icon(Icons.Filled.Menu, contentDescription = "Open filters", modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(if (hasActiveFilter) "Filters*" else "Filter")
+        }
+    }
+
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(listOf("For You", "Trending", "New", "Closing Soon", "Saved")) { chip ->
+            FilterChip(
+                selected = sortTab == chip,
+                onClick = { sortTab = chip },
+                label = { Text(chip) },
+            )
+        }
+    }
+
+    if (loading) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    } else if (error != null) {
+        OrinRetryCard("Unable to load events: $error", onRetry = onRetry)
+    } else {
+        val nowMs = System.currentTimeMillis()
+        val sorted = when (sortTab) {
+            "Trending" -> events.sortedByDescending { it.registeredCount }
+            "New" -> events.sortedByDescending { it.createdAtMs }
+            "Closing Soon" -> events
+                .filter { (parseDateMillis(it.registrationDeadline.ifBlank { it.date }) ?: 0L) > nowMs }
+                .sortedBy { parseDateMillis(it.registrationDeadline.ifBlank { it.date }) ?: Long.MAX_VALUE }
+            "Saved" -> events.filter { it.id in savedIds }
+            else -> events
+        }
+        val filtered = sorted.filter { ev ->
+            val matchesSearch = search.isBlank() ||
+                ev.title.contains(search, true) ||
+                ev.category.contains(search, true) ||
+                ev.description.contains(search, true) ||
+                ev.tags.any { it.contains(search, true) }
+            val matchesCategory = categoryFilter == "All" || ev.category.equals(categoryFilter, true)
+            val matchesMode = modeFilter == "All" || ev.mode.contains(modeFilter, true)
+            val matchesDiff = difficultyFilter == "All" || ev.difficulty.equals(difficultyFilter, true)
+            val matchesFee = when (feeFilter) {
+                "Free" -> ev.feeLabel.equals("Free", true)
+                "Paid" -> !ev.feeLabel.equals("Free", true)
+                else -> true
+            }
+            matchesSearch && matchesCategory && matchesMode && matchesDiff && matchesFee
+        }
+
+        if (compareIds.isNotEmpty()) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
+            ) {
+                Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Selected ${compareIds.size}/2 for comparison", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (compareIds.size == 2) Button(onClick = onOpenCompare) { Text("Compare Now") }
+                    }
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            OrinEmptyCard(
+                "No matching events",
+                "Try clearing your search or resetting filter chips.",
+                actionLabel = if (hasActiveFilter || search.isNotBlank()) "Reset Filters" else null,
+                onAction = if (hasActiveFilter || search.isNotBlank()) {
+                    {
+                        search = ""; categoryFilter = "All"; modeFilter = "All"; difficultyFilter = "All"; feeFilter = "All"
+                    }
+                } else null,
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(filtered, key = { it.id }) { item ->
+                    EventCard(
+                        event = item,
+                        isSaved = item.id in savedIds,
+                        isCompareSelected = item.id in compareIds,
+                        onToggleCompare = if (events.size >= 2) { { onToggleCompareId(item.id) } } else null,
+                        onToggleSave = { onToggleSave(item.id) },
+                        onClick = { onOpenEvent(item) },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = { showFilterSheet = false }, sheetState = sheetState) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Filter Opportunities", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    TextButton(onClick = {
+                        categoryFilter = "All"; modeFilter = "All"; difficultyFilter = "All"; feeFilter = "All"
+                    }) { Text("Reset") }
+                }
+
+                Text("Category", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categories.forEach { cat ->
+                        FilterChip(selected = categoryFilter == cat, onClick = { categoryFilter = cat }, label = { Text(cat) })
+                    }
+                }
+
+                Text("Format", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Online", "Offline", "Hybrid").forEach { m ->
+                        FilterChip(selected = modeFilter == m, onClick = { modeFilter = m }, label = { Text(m) })
+                    }
+                }
+
+                Text("Difficulty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Beginner", "Intermediate", "Advanced").forEach { d ->
+                        FilterChip(selected = difficultyFilter == d, onClick = { difficultyFilter = d }, label = { Text(d) })
+                    }
+                }
+
+                Text("Entry Fee", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Free", "Paid").forEach { f ->
+                        FilterChip(selected = feeFilter == f, onClick = { feeFilter = f }, label = { Text(f) })
+                    }
+                }
+
+                Button(
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Apply Filters") }
             }
         }
     }
@@ -417,366 +791,88 @@ private fun WorkspaceScaffold(
 private fun EventCard(
     event: Event,
     isSaved: Boolean,
+    isCompareSelected: Boolean,
+    onToggleCompare: (() -> Unit)?,
     onToggleSave: () -> Unit,
     onClick: () -> Unit,
 ) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (event.category.isNotBlank()) OrinStatusPill(event.category)
-                    if (event.mode.isNotBlank()) {
-                        OrinStatusPill(
-                            event.mode,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (event.isSubmissionOpen) {
-                        OrinStatusPill(
-                            "Submission Open",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-                IconButton(onClick = onToggleSave, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Filled.Star,
-                        contentDescription = if (isSaved) "Remove bookmark" else "Save event",
-                        tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    )
-                }
-            }
-            Text(event.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (event.description.isNotBlank()) {
-                Text(
-                    event.description,
-                    maxLines = 2,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    listOfNotNull(
-                        event.date.takeIf { it.isNotBlank() },
-                        event.location.takeIf { it.isNotBlank() },
-                    ).joinToString(" · ").ifEmpty { event.status },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (event.maxCapacity > 0) {
-                    Text(
-                        "${event.registeredCount}/${event.maxCapacity} joined",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EventDetailView(
-    event: Event,
-    isSaved: Boolean,
-    onToggleSave: () -> Unit,
-    onBack: () -> Unit,
-    actionContent: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val displayStatus = deriveDisplayStatus(event)
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Back to events")
-            }
-            IconButton(onClick = onToggleSave) {
-                Icon(
-                    Icons.Filled.Star,
-                    contentDescription = if (isSaved) "Saved" else "Save event",
-                    tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (event.status.isNotBlank()) OrinStatusPill(event.status)
-            if (event.category.isNotBlank()) OrinStatusPill(event.category)
-            if (event.isTeamEvent) OrinStatusPill("Team Event")
-        }
-
-        Text(event.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        if (event.description.isNotBlank()) {
-            Text(event.description, style = MaterialTheme.typography.bodyMedium)
-        }
-
-        val metaLines = listOfNotNull(
-            event.date.takeIf { it.isNotBlank() }?.let { "Date: $it" },
-            event.location.takeIf { it.isNotBlank() }?.let { "Venue: $it (${event.mode.ifEmpty { "Event" }})" },
-            event.registrationDeadline.takeIf { it.isNotBlank() }?.let { "Registration closes: $it" },
-        )
-        if (metaLines.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    metaLines.forEach { line ->
-                        Text(line, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-
-        if (event.rounds.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Event Rounds Timeline", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    event.rounds.forEachIndexed { idx, round ->
-                        val isCurrent = idx == event.currentRoundIndex
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "${idx + 1}. ${round.name}",
-                                    fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                val subtitle = listOfNotNull(
-                                    round.type.takeIf { it.isNotBlank() },
-                                    round.deadline.takeIf { it.isNotBlank() }?.let { "Due $it" },
-                                ).joinToString(" · ")
-                                if (subtitle.isNotBlank()) {
-                                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            if (isCurrent) {
-                                OrinStatusPill(
-                                    if (round.submissionRequired) "Submission Open" else "Active",
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        actionContent()
-    }
-}
-
-@Composable
-private fun DemoEventActions(event: Event, demo: DemoState) {
-    val existing = demo.registrations.find { it.eventId == event.id && it.uid == "demo-student-1" }
-    var openRegDialog by remember(event.id) { mutableStateOf(false) }
-    var nameInput by remember { mutableStateOf(demo.studentName) }
-    var instInput by remember { mutableStateOf(demo.studentInstitution) }
-    var showDemoQr by remember(event.id) { mutableStateOf(false) }
-    var draftUrl by remember(event.id, demo.draftProjectUrls[event.id]) {
-        mutableStateOf(demo.draftProjectUrls[event.id].orEmpty())
-    }
-    val locked = event.id in demo.lockedSubmissions
-    var feedback by remember(event.id) { mutableStateOf("") }
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        Column {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF312E81), Color(0xFF6D28D9))))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text("Registration Status", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                OrinStatusPill(existing?.status ?: "Not registered")
-            }
-            if (existing == null) {
-                Button(onClick = { openRegDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Request registration")
-                }
-            } else {
-                if (existing.scoreText.isNotBlank()) {
-                    Text(existing.scoreText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (existing.status == "Approved") {
-                        OutlinedButton(onClick = { showDemoQr = !showDemoQr }) {
-                            Text(if (showDemoQr) "Hide QR Pass" else "Show QR Pass")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                        if (event.category.isNotBlank()) {
+                            OrinStatusPill(event.category, containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)
+                        }
+                        if (event.mode.isNotBlank()) {
+                            OrinStatusPill(event.mode, containerColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White)
                         }
                     }
-                    TextButton(onClick = { AndroidDemoStore.cancelRegistration(event.id) }) {
-                        Text("Cancel registration")
-                    }
-                }
-                if (showDemoQr) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("ORIN ATTENDANCE PASS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
-                            Text("Token: orin-pass:${event.id}-demo-student-1", style = MaterialTheme.typography.bodySmall)
-                            Text("Present to the event organizer scanner at check-in.", style = MaterialTheme.typography.labelSmall)
-                        }
+                    IconButton(onClick = onToggleSave, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = if (isSaved) "Remove bookmark" else "Save event",
+                            tint = if (isSaved) Color(0xFFFDE047) else Color.White.copy(alpha = 0.65f),
+                        )
                     }
                 }
             }
-        }
-    }
 
-    if (existing?.status == "Approved" && event.isSubmissionOpen) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Project Submission", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                if (locked) {
-                    Text("Final submission locked: ${draftUrl.ifBlank { "Submitted" }}", color = MaterialTheme.colorScheme.primary)
-                } else {
-                    OutlinedTextField(
-                        value = draftUrl,
-                        onValueChange = { draftUrl = it },
-                        label = { Text("GitHub / Demo URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            enabled = draftUrl.isNotBlank(),
-                            onClick = {
-                                AndroidDemoStore.saveSubmission(event.id, draftUrl.trim(), lock = false)
-                                feedback = "Draft saved."
-                            },
-                        ) { Text("Save draft") }
-                        Button(
-                            enabled = draftUrl.isNotBlank(),
-                            onClick = {
-                                AndroidDemoStore.saveSubmission(event.id, draftUrl.trim(), lock = true)
-                                feedback = "Final submission locked."
-                            },
-                        ) { Text("Final lock") }
-                    }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(event.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    OrinStatusPill(displayStatus)
                 }
-                if (feedback.isNotBlank()) Text(feedback, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
 
-    if (openRegDialog) {
-        AlertDialog(
-            onDismissRequest = { openRegDialog = false },
-            title = { Text("Register for ${event.title}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(nameInput, { nameInput = it }, label = { Text("Full name") }, singleLine = true)
-                    OutlinedTextField(instInput, { instInput = it }, label = { Text("Institution") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = nameInput.isNotBlank() && instInput.isNotBlank(),
-                    onClick = {
-                        AndroidDemoStore.registerStudent(event.id, nameInput.trim(), instInput.trim())
-                        openRegDialog = false
-                    },
-                ) { Text("Submit") }
-            },
-            dismissButton = {
-                TextButton(onClick = { openRegDialog = false }) { Text("Cancel") }
-            },
-        )
-    }
-}
-
-@Composable
-private fun SettingsTab(
-    role: String,
-    isDemo: Boolean,
-    displayName: String,
-    institution: String,
-    department: String,
-    theme: String,
-    setTheme: (String) -> Unit,
-    logout: () -> Unit,
-    extraSettingsSlot: @Composable () -> Unit,
-) {
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Profile & Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    OrinStatusPill(
-                        when (role) {
-                            "organizer" -> "Organizer"
-                            "evaluator" -> "Evaluator"
-                            else -> "Student"
-                        },
-                    )
-                }
-                if (institution.isNotBlank()) {
+                if (event.description.isNotBlank()) {
                     Text(
-                        listOfNotNull(institution, department.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        event.description.replace("**", ""),
+                        maxLines = 2,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (isDemo) {
-                    Text(
-                        "Running in offline/local Demo Mode.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Appearance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Light", "Dark", "System").forEach { option ->
-                        FilterChip(
-                            selected = theme == option,
-                            onClick = { setTheme(option) },
-                            label = { Text(option) },
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(
+                            event.date.takeIf { it.isNotBlank() },
+                            event.location.takeIf { it.isNotBlank() },
+                            event.feeLabel.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ").ifEmpty { "Open Opportunity" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (event.maxCapacity > 0) {
+                        Text(
+                            "${event.registeredCount}/${event.maxCapacity}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
+
+                if (onToggleCompare != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onToggleCompare, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                            Text(if (isCompareSelected) "Compare Selected ✓" else "+ Compare", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
             }
-        }
-
-        extraSettingsSlot()
-
-        Button(
-            onClick = logout,
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(if (isDemo) "Exit Demo Mode" else "Sign out")
         }
     }
 }
