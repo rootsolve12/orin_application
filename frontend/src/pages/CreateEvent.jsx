@@ -9,7 +9,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import {
   checkEventReadiness, publishEvent, createEvent, updateEvent,
-  uploadEventBanner, getEvent, getEventRounds, saveEventRounds
+  uploadEventBanner, getEvent, getEventRounds
 } from '../firebase/firestore';
 import EventCard from '../components/EventCard';
 
@@ -227,7 +227,6 @@ export default function CreateEvent() {
       const payload = buildPayload();
       if (isEditMode) {
         await updateEvent(editEventId, payload);
-        await saveEventRounds(editEventId, payload.rounds);
         navigate(`/organizer/events/${editEventId}`);
       } else {
         const newId = await createEvent(currentUser.uid, { ...payload, status: 'Draft' });
@@ -254,7 +253,6 @@ export default function CreateEvent() {
       const targetId = isEditMode ? editEventId : await createEvent(currentUser.uid, payload);
       if (isEditMode) {
         await updateEvent(editEventId, payload);
-        await saveEventRounds(editEventId, payload.rounds);
       }
       try {
         await publishEvent(targetId);
