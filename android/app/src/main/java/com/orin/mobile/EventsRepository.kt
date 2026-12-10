@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 private fun formatAnyDate(raw: Any?): String = when (raw) {
-    is String -> raw.take(16)
+    is String -> raw.trim()
     is Timestamp -> SimpleDateFormat("yyyy-MM-dd", Locale.US).format(raw.toDate())
     else -> ""
 }

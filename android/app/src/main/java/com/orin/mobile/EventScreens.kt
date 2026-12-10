@@ -296,7 +296,7 @@ fun EventDetailScreen(
                     ev.date.takeIf { it.isNotBlank() }?.let { "Event Date" to "$it ${ev.startTime}".trim() },
                     ev.endDate.takeIf { it.isNotBlank() }?.let { "End Date" to "$it ${ev.endTime}".trim() },
                     ev.registrationDeadline.takeIf { it.isNotBlank() }?.let { "Reg. Deadline" to it },
-                    "Format" to ev.mode.ifBlank { "Online" },
+                    ev.mode.takeIf { it.isNotBlank() }?.let { "Format" to it },
                     ev.location.takeIf { it.isNotBlank() }?.let { "Venue" to listOf(it, ev.hallDetails).filter { s -> s.isNotBlank() }.joinToString(" · ") },
                     ev.eligibility.takeIf { it.isNotBlank() }?.let { "Eligibility" to it },
                     ev.difficulty.takeIf { it.isNotBlank() }?.let { "Difficulty" to it },

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -52,6 +54,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -64,7 +68,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -75,6 +83,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -105,6 +114,9 @@ fun Workspace(
     )
     val state by workspace.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val savingIds = remember(uid) { mutableStateListOf<String>() }
+    val tabState = rememberSaveableStateHolder()
 
     var savedIds by remember(uid) { mutableStateOf(emptySet<String>()) }
     var registeredIds by remember(uid) { mutableStateOf(emptyList<String>()) }
@@ -170,7 +182,7 @@ fun Workspace(
         onDispose { userSub.remove(); notifSub.remove(); certSub.remove() }
     }
 
-    var tab by remember(role) {
+    var tab by rememberSaveable(uid, role) {
         mutableStateOf(
             when (role) {
                 "organizer" -> "Ops"
@@ -179,6 +191,7 @@ fun Workspace(
             },
         )
     }
+    var journeySection by rememberSaveable(uid) { mutableStateOf("Registrations") }
     val backStack = remember { mutableStateListOf<NavRoute>() }
     var compareIds by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -207,11 +220,19 @@ fun Workspace(
     }
 
     fun toggleBookmark(eventId: String) {
-        val wasSaved = eventId in savedIds
-        savedIds = if (wasSaved) (savedIds - eventId) else (savedIds + eventId)
-        val op = if (wasSaved) FieldValue.arrayRemove(eventId) else FieldValue.arrayUnion(eventId)
+        if (eventId in savingIds) return
+        savingIds.add(eventId)
+        val op = if (eventId in savedIds) FieldValue.arrayRemove(eventId) else FieldValue.arrayUnion(eventId)
         scope.launch {
-            runCatching { db.collection("users").document(uid).update("savedEvents", op).await() }
+            try {
+                db.collection("users").document(uid).update("savedEvents", op).await()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                snackbar.showSnackbar("Couldn’t update saved events. Try again.")
+            } finally {
+                savingIds.remove(eventId)
+            }
         }
     }
 
@@ -231,6 +252,7 @@ fun Workspace(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (topRoute == null) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
@@ -323,104 +345,116 @@ fun Workspace(
                     onBack = { popRoute() },
                 )
 
-                null -> when (tab) {
-                    "Home" -> HomeTab(
-                        displayName = displayName,
-                        institution = institution,
-                        events = state.events,
-                        loading = state.loading,
-                        error = state.error,
-                        registeredIds = registeredIds,
-                        recentEventIds = recentEventIds,
-                        savedIds = savedIds,
-                        certCount = certCount,
-                        streak = loginStreak,
-                        skills = skills,
-                        unreadInboxCount = unreadInboxCount,
-                        onRetry = workspace::retry,
-                        onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
-                        onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
-                        onToggleSave = ::toggleBookmark,
-                        onOpenExplore = { tab = "Explore" },
-                        onOpenMyJourney = { tab = "Journey" },
-                        onOpenCompare = { pushRoute(NavRoute.Compare(compareIds)) },
-                        onOpenSupport = { pushRoute(NavRoute.Support) },
-                        onOpenInbox = { pushRoute(NavRoute.Inbox) },
-                    )
+                null -> tabState.SaveableStateProvider(tab) {
+                    when (tab) {
+                        "Home" -> HomeTab(
+                            displayName = displayName,
+                            institution = institution,
+                            events = state.events,
+                            loading = state.loading,
+                            error = state.error,
+                            registeredIds = registeredIds,
+                            recentEventIds = recentEventIds,
+                            savedIds = savedIds,
+                            certCount = certCount,
+                            streak = loginStreak,
+                            skills = skills,
+                            unreadInboxCount = unreadInboxCount,
+                            onRetry = workspace::retry,
+                            onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                            onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
+                            onToggleSave = ::toggleBookmark,
+                            onOpenExplore = { tab = "Explore" },
+                            onOpenSchedule = {
+                                journeySection = "Schedule"
+                                tab = "Journey"
+                            },
+                            onOpenCompare = { pushRoute(NavRoute.Compare(compareIds)) },
+                            onOpenSupport = { pushRoute(NavRoute.Support) },
+                            onOpenInbox = { pushRoute(NavRoute.Inbox) },
+                        )
 
-                    "Explore", "Events" -> ExploreTab(
-                        role = role,
-                        events = state.events,
-                        loading = state.loading,
-                        error = state.error,
-                        savedIds = savedIds,
-                        compareIds = compareIds,
-                        onRetry = workspace::retry,
-                        onToggleCompareId = { id ->
-                            compareIds = if (id in compareIds) compareIds - id else (compareIds + id).takeLast(2)
-                        },
-                        onOpenCompare = { pushRoute(NavRoute.Compare(compareIds)) },
-                        onToggleSave = ::toggleBookmark,
-                        onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
-                    )
+                        "Explore", "Events" -> ExploreTab(
+                            role = role,
+                            skills = skills,
+                            events = state.events,
+                            loading = state.loading,
+                            error = state.error,
+                            savedIds = savedIds,
+                            compareIds = compareIds,
+                            onRetry = workspace::retry,
+                            onToggleCompareId = { id ->
+                                when {
+                                    id in compareIds -> compareIds = compareIds - id
+                                    compareIds.size < 2 -> compareIds = compareIds + id
+                                    else -> scope.launch { snackbar.showSnackbar("Remove an event before adding another to compare.") }
+                                }
+                            },
+                            onOpenCompare = { pushRoute(NavRoute.Compare(compareIds)) },
+                            onToggleSave = ::toggleBookmark,
+                            onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                        )
 
-                    "Journey" -> Journey(
-                        db = db,
-                        uid = uid,
-                        events = state.events,
-                        savedIds = savedIds,
-                        username = username,
-                        onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
-                        onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
-                    )
+                        "Journey" -> Journey(
+                            db = db,
+                            uid = uid,
+                            events = state.events,
+                            savedIds = savedIds,
+                            username = username,
+                            subTab = journeySection,
+                            onSubTabChange = { journeySection = it },
+                            onOpenEvent = { pushRoute(NavRoute.Detail(it)) },
+                            onOpenJourney = { pushRoute(NavRoute.EventJourney(it)) },
+                        )
 
-                    "Team" -> TeamScreen(
-                        db = db,
-                        uid = uid,
-                        displayName = displayName,
-                        registeredTeamEvents = registeredTeamEvents,
-                    )
+                        "Team" -> TeamScreen(
+                            db = db,
+                            uid = uid,
+                            displayName = displayName,
+                            registeredTeamEvents = registeredTeamEvents,
+                        )
 
-                    "Ops" -> OrganizerOperations(
-                        db = db,
-                        uid = uid,
-                        events = state.events,
-                        loading = state.loading,
-                        error = state.error,
-                        onRetry = workspace::retry,
-                    )
+                        "Ops" -> OrganizerOperations(
+                            db = db,
+                            uid = uid,
+                            events = state.events,
+                            loading = state.loading,
+                            error = state.error,
+                            onRetry = workspace::retry,
+                        )
 
-                    "Reviews" -> LiveEvaluatorScreen()
+                        "Reviews" -> LiveEvaluatorScreen()
 
-                    "Inbox" -> ActivityList(
-                        db = db,
-                        uid = uid,
-                        onOpenEventById = { eventId ->
-                            state.events.find { it.id == eventId }?.let { pushRoute(NavRoute.Detail(it)) }
-                        },
-                    )
+                        "Inbox" -> ActivityList(
+                            db = db,
+                            uid = uid,
+                            onOpenEventById = { eventId ->
+                                state.events.find { it.id == eventId }?.let { pushRoute(NavRoute.Detail(it)) }
+                            },
+                        )
 
-                    "Profile" -> ProfileSettingsTab(
-                        db = db,
-                        uid = uid,
-                        role = role,
-                        displayName = displayName,
-                        username = username,
-                        institution = institution,
-                        department = department,
-                        bio = bio,
-                        degreeProgram = degreeProgram,
-                        academicYear = academicYear,
-                        skills = skills,
-                        organizerInterest = organizerInterest,
-                        unreadInboxCount = unreadInboxCount,
-                        theme = theme,
-                        setTheme = setTheme,
-                        onOpenInbox = { pushRoute(NavRoute.Inbox) },
-                        onOpenSupport = { pushRoute(NavRoute.Support) },
-                        onOpenPrivacyLegal = { pushRoute(NavRoute.PrivacyLegal) },
-                        logout = logout,
-                    )
+                        "Profile" -> ProfileSettingsTab(
+                            db = db,
+                            uid = uid,
+                            role = role,
+                            displayName = displayName,
+                            username = username,
+                            institution = institution,
+                            department = department,
+                            bio = bio,
+                            degreeProgram = degreeProgram,
+                            academicYear = academicYear,
+                            skills = skills,
+                            organizerInterest = organizerInterest,
+                            unreadInboxCount = unreadInboxCount,
+                            theme = theme,
+                            setTheme = setTheme,
+                            onOpenInbox = { pushRoute(NavRoute.Inbox) },
+                            onOpenSupport = { pushRoute(NavRoute.Support) },
+                            onOpenPrivacyLegal = { pushRoute(NavRoute.PrivacyLegal) },
+                            logout = logout,
+                        )
+                    }
                 }
             }
         }
@@ -446,19 +480,12 @@ private fun HomeTab(
     onOpenJourney: (Event) -> Unit,
     onToggleSave: (String) -> Unit,
     onOpenExplore: () -> Unit,
-    onOpenMyJourney: () -> Unit,
+    onOpenSchedule: () -> Unit,
     onOpenCompare: () -> Unit,
     onOpenSupport: () -> Unit,
     onOpenInbox: () -> Unit,
 ) {
-    val recommended = remember(events, skills) {
-        if (skills.isEmpty()) events.take(4)
-        else events.map { ev ->
-            val hay = (listOf(ev.title, ev.category, ev.description) + ev.tags).joinToString(" ").lowercase()
-            val hits = skills.count { hay.contains(it.lowercase()) }
-            ev to hits
-        }.sortedByDescending { it.second }.take(4).map { it.first }
-    }
+    val recommended = remember(events, skills) { events.rankedBySkills(skills).take(4) }
     val upcomingJoined = remember(events, registeredIds) {
         events.filter { it.id in registeredIds }.take(4)
     }
@@ -503,11 +530,24 @@ private fun HomeTab(
         }
 
         item {
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF172554), Color(0xFF47309C))))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Find your next event", color = Color.White,
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Button(onClick = onOpenExplore) { Text("Explore events") }
+            }
+        }
+
+        item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilledTonalButton(onClick = onOpenMyJourney) { Text("My Journey") } }
-                item { FilledTonalButton(onClick = onOpenCompare) { Text("Compare") } }
-                item { FilledTonalButton(onClick = onOpenSupport) { Text("Support") } }
-                item { OutlinedButton(onClick = onOpenExplore) { Text("Explore (${events.size})") } }
+                item { FilledTonalButton(onClick = onOpenSchedule) { Text("Schedule") } }
+                item { OutlinedButton(onClick = onOpenCompare) { Text("Compare") } }
+                item { OutlinedButton(onClick = onOpenSupport) { Text("Support") } }
             }
         }
 
@@ -566,6 +606,7 @@ private fun HomeTab(
             items(recommended, key = { "home-${it.id}" }) { event ->
                 EventCard(
                     event = event,
+                    matchingSkills = event.matchingSkills(skills),
                     isSaved = event.id in savedIds,
                     isCompareSelected = false,
                     onToggleCompare = null,
@@ -598,6 +639,7 @@ private fun MetricTile(modifier: Modifier, value: String, label: String) {
 @Composable
 private fun ExploreTab(
     role: String,
+    skills: List<String>,
     events: List<Event>,
     loading: Boolean,
     error: String?,
@@ -609,15 +651,17 @@ private fun ExploreTab(
     onToggleSave: (String) -> Unit,
     onOpenEvent: (Event) -> Unit,
 ) {
-    var search by remember { mutableStateOf("") }
-    var sortTab by remember { mutableStateOf("For You") }
-    var categoryFilter by remember { mutableStateOf("All") }
-    var modeFilter by remember { mutableStateOf("All") }
-    var difficultyFilter by remember { mutableStateOf("All") }
-    var feeFilter by remember { mutableStateOf("All") }
+    var search by rememberSaveable { mutableStateOf("") }
+    var sortTab by rememberSaveable { mutableStateOf("Recommended") }
+    var categoryFilter by rememberSaveable { mutableStateOf("All") }
+    var modeFilter by rememberSaveable { mutableStateOf("All") }
+    var difficultyFilter by rememberSaveable { mutableStateOf("All") }
+    var feeFilter by rememberSaveable { mutableStateOf("All") }
     var showFilterSheet by remember { mutableStateOf(false) }
 
     val categories = remember(events) { listOf("All") + events.map { it.category }.filter { it.isNotBlank() }.distinct() }
+    val modes = remember(events) { listOf("All") + events.map { it.mode }.filter { it.isNotBlank() }.distinct().sorted() }
+    val difficulties = remember(events) { listOf("All") + events.map { it.difficulty }.filter { it.isNotBlank() }.distinct().sorted() }
     val hasActiveFilter = categoryFilter != "All" || modeFilter != "All" || difficultyFilter != "All" || feeFilter != "All"
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -654,7 +698,7 @@ private fun ExploreTab(
     }
 
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(listOf("For You", "Trending", "New", "Closing Soon", "Saved")) { chip ->
+        items(listOf("Recommended", "Trending", "New", "Closing Soon", "Saved")) { chip ->
             FilterChip(
                 selected = sortTab == chip,
                 onClick = { sortTab = chip },
@@ -676,7 +720,7 @@ private fun ExploreTab(
                 .filter { (parseDateMillis(it.registrationDeadline.ifBlank { it.date }) ?: 0L) > nowMs }
                 .sortedBy { parseDateMillis(it.registrationDeadline.ifBlank { it.date }) ?: Long.MAX_VALUE }
             "Saved" -> events.filter { it.id in savedIds }
-            else -> events
+            else -> events.rankedBySkills(skills)
         }
         val filtered = sorted.filter { ev ->
             val matchesSearch = search.isBlank() ||
@@ -685,7 +729,7 @@ private fun ExploreTab(
                 ev.description.contains(search, true) ||
                 ev.tags.any { it.contains(search, true) }
             val matchesCategory = categoryFilter == "All" || ev.category.equals(categoryFilter, true)
-            val matchesMode = modeFilter == "All" || ev.mode.contains(modeFilter, true)
+            val matchesMode = modeFilter == "All" || ev.mode.equals(modeFilter, true)
             val matchesDiff = difficultyFilter == "All" || ev.difficulty.equals(difficultyFilter, true)
             val matchesFee = when (feeFilter) {
                 "Free" -> ev.feeLabel.equals("Free", true)
@@ -701,7 +745,7 @@ private fun ExploreTab(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
             ) {
                 Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Selected ${compareIds.size}/2 for comparison", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("${compareIds.size} of 2 selected", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (compareIds.size == 2) Button(onClick = onOpenCompare) { Text("Compare Now") }
                     }
@@ -711,8 +755,8 @@ private fun ExploreTab(
 
         if (filtered.isEmpty()) {
             OrinEmptyCard(
-                "No matching events",
-                "Try clearing your search or resetting filter chips.",
+                if (sortTab == "Saved" && savedIds.isEmpty()) "No saved events" else "No matching events",
+                if (sortTab == "Saved" && savedIds.isEmpty()) "Save an event to find it here." else "Try changing your search or filters.",
                 actionLabel = if (hasActiveFilter || search.isNotBlank()) "Reset Filters" else null,
                 onAction = if (hasActiveFilter || search.isNotBlank()) {
                     {
@@ -725,6 +769,7 @@ private fun ExploreTab(
                 items(filtered, key = { it.id }) { item ->
                     EventCard(
                         event = item,
+                        matchingSkills = if (sortTab == "Recommended") item.matchingSkills(skills) else emptyList(),
                         isSaved = item.id in savedIds,
                         isCompareSelected = item.id in compareIds,
                         onToggleCompare = if (events.size >= 2) { { onToggleCompareId(item.id) } } else null,
@@ -759,14 +804,14 @@ private fun ExploreTab(
 
                 Text("Format", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Online", "Offline", "Hybrid").forEach { m ->
+                    modes.forEach { m ->
                         FilterChip(selected = modeFilter == m, onClick = { modeFilter = m }, label = { Text(m) })
                     }
                 }
 
                 Text("Difficulty", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Beginner", "Intermediate", "Advanced").forEach { d ->
+                    difficulties.forEach { d ->
                         FilterChip(selected = difficultyFilter == d, onClick = { difficultyFilter = d }, label = { Text(d) })
                     }
                 }
@@ -787,90 +832,79 @@ private fun ExploreTab(
     }
 }
 
+private fun Event.matchingSkills(skills: List<String>): List<String> {
+    val text = (listOf(title, category, description) + tags).joinToString(" ")
+    return skills.map(String::trim).filter { it.isNotEmpty() && text.contains(it, ignoreCase = true) }.distinct()
+}
+
+private fun List<Event>.rankedBySkills(skills: List<String>): List<Event> =
+    sortedByDescending { it.matchingSkills(skills).size }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EventCard(
     event: Event,
+    matchingSkills: List<String>,
     isSaved: Boolean,
     isCompareSelected: Boolean,
     onToggleCompare: (() -> Unit)?,
     onToggleSave: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val displayStatus = deriveDisplayStatus(event)
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Color(0xFF312E81), Color(0xFF6D28D9))))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                        if (event.category.isNotBlank()) {
-                            OrinStatusPill(event.category, containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White)
-                        }
-                        if (event.mode.isNotBlank()) {
-                            OrinStatusPill(event.mode, containerColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White)
-                        }
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    Modifier.weight(1f).padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(event.category, event.mode).filter { it.isNotBlank() }.forEach { label ->
+                        OrinStatusPill(label)
                     }
-                    IconButton(onClick = onToggleSave, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Filled.Star,
-                            contentDescription = if (isSaved) "Remove bookmark" else "Save event",
-                            tint = if (isSaved) Color(0xFFFDE047) else Color.White.copy(alpha = 0.65f),
-                        )
-                    }
+                }
+                IconToggleButton(checked = isSaved, onCheckedChange = { onToggleSave() }) {
+                    Icon(
+                        Icons.Filled.Star,
+                        contentDescription = "Save event",
+                        tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    )
                 }
             }
 
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(event.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                    OrinStatusPill(displayStatus)
-                }
-
-                if (event.description.isNotBlank()) {
-                    Text(
-                        event.description.replace("**", ""),
-                        maxLines = 2,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        listOfNotNull(
-                            event.date.takeIf { it.isNotBlank() },
-                            event.location.takeIf { it.isNotBlank() },
-                            event.feeLabel.takeIf { it.isNotBlank() },
-                        ).joinToString(" · ").ifEmpty { "Open Opportunity" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (event.maxCapacity > 0) {
-                        Text(
-                            "${event.registeredCount}/${event.maxCapacity}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-
+            Text(event.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            val metadata = listOf(event.date, event.location, event.feeLabel)
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            if (metadata.isNotEmpty()) {
+                Text(metadata, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (matchingSkills.isNotEmpty()) {
+                Text(
+                    "Matches your skills · ${matchingSkills.take(3).joinToString(", ")}",
+                    Modifier.padding(top = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { OrinStatusPill(deriveDisplayStatus(event)) }
                 if (onToggleCompare != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onToggleCompare, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                            Text(if (isCompareSelected) "Compare Selected ✓" else "+ Compare", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
+                    FilterChip(
+                        selected = isCompareSelected,
+                        onClick = onToggleCompare,
+                        label = { Text(if (isCompareSelected) "Selected" else "Compare", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    )
                 }
             }
         }

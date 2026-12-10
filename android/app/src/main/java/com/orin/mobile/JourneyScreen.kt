@@ -1,6 +1,5 @@
 package com.orin.mobile
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -205,6 +204,8 @@ fun Journey(
     events: List<Event> = emptyList(),
     savedIds: Set<String> = emptySet(),
     username: String = "",
+    subTab: String,
+    onSubTabChange: (String) -> Unit,
     onOpenEvent: (Event) -> Unit = {},
     onOpenJourney: (Event) -> Unit = onOpenEvent,
 ) {
@@ -212,7 +213,6 @@ fun Journey(
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
 
-    var subTab by remember { mutableStateOf("Registrations") }
     var regStatusFilter by remember { mutableStateOf("All") }
     var roundFilter by remember { mutableStateOf("All") }
 
@@ -317,10 +317,7 @@ fun Journey(
     }
 
     val savedEvents = remember(events, savedIds) { events.filter { it.id in savedIds } }
-    val scheduleEvents = remember(events, regEventsMap, savedIds) {
-        (regEventsMap.values + events.filter { it.id in savedIds }).distinctBy { it.id }
-            .sortedBy { it.date.ifBlank { "9999-12-31" } }
-    }
+
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("My Journey", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
@@ -329,8 +326,20 @@ fun Journey(
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("Registrations", "Rounds", "Schedule", "Saved", "Credentials", "Portfolio")) { tabName ->
-                FilterChip(selected = subTab == tabName, onClick = { subTab = tabName; notice = "" }, label = { Text(tabName) })
+                FilterChip(selected = subTab == tabName, onClick = { onSubTabChange(tabName); notice = "" }, label = { Text(tabName) })
             }
+        }
+
+        if (subTab == "Schedule") {
+            val attendingIds = regIds.filterNot { regStatuses[it] in listOf("Rejected", "Cancelled") }.toSet()
+            ScheduleAgenda(
+                db = db,
+                events = (events + regEventsMap.values).distinctBy { it.id },
+                registeredIds = attendingIds,
+                savedIds = savedIds,
+                onOpenEvent = { if (it.id in attendingIds) onOpenJourney(it) else onOpenEvent(it) },
+            )
+            return@Column
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -392,37 +401,6 @@ fun Journey(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "Schedule" -> {
-                    if (scheduleEvents.isEmpty()) {
-                        item {
-                            OrinEmptyCard("No scheduled dates yet", "Register for or bookmark events to build your academic calendar.")
-                        }
-                    } else {
-                        items(scheduleEvents, key = { "sched-${it.id}" }) { ev ->
-                            Card(onClick = { onOpenJourney(ev) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(ev.date.ifBlank { "Date TBD" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                                        OrinStatusPill(if (ev.id in regIds) (regStatuses[ev.id] ?: "Registered") else "Saved")
-                                    }
-                                    Text(ev.title, fontWeight = FontWeight.Bold)
-                                    if (ev.activeRound != null) {
-                                        Text("Active round: ${ev.activeRound?.name}", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    if (ev.registrationDeadline.isNotBlank()) {
-                                        Text("Reg. deadline: ${ev.registrationDeadline}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    TextButton(onClick = {
-                                        val startCompact = ev.date.replace("-", "").take(8).ifEmpty { "20261215" }
-                                        val gcal = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=${Uri.encode(ev.title)}&dates=${startCompact}/${startCompact}&details=${Uri.encode(ev.description.take(200))}"
-                                        runCatching { uriHandler.openUri(gcal) }
-                                    }) { Text("Add to Google Calendar") }
                                 }
                             }
                         }
