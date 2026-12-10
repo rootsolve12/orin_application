@@ -1,0 +1,90 @@
+# ORIN delivery matrix
+
+The attached product reference lists 62 target screens. This matrix maps those requirements to repository functionality. Core paths marked **Available** still require the connected staging release checks. **Partial** identifies deployed code paths with substantial gaps. **Open** means the requested workflow is absent.
+
+## Student
+
+| Screen | Status | Coverage or gap |
+|---|---|---|
+| Today | Partial | Web activity and event views. Full personalized dashboard on both platforms remains open. |
+| Opportunity radar | Partial | Published-event search and discovery. Explainable recommendations and filter parity remain open. |
+| Compare | Open | No side-by-side event comparison. |
+| Calendar | Partial | Web calendar and calendar links. Native parity and scheduled reminders remain open. |
+| Event details | Partial | Web details and native discovery. Native organizer, eligibility, and round detail parity remain open. |
+| Registration | Available | Shared eligibility, capacity, consent, cancellation, waitlist and status rules. Custom registration fields remain open. |
+| My journey | Available | Event registration status, results and credentials. Task and timeline parity remains open. |
+| Team finder | Partial | Invitation-based creation and join. Skills matching and finder remain open. |
+| Team workspace | Partial | Team membership and real-time chat. Web task and file features exceed Android coverage. |
+| Campus circles | Partial | Existing web community features. Moderation and Android coverage remain open. |
+| Live arena | Partial | QR passes, announcements and emergency records. Full native agenda and alert parity remain open. |
+| Assessment | Open | No genuine assessment runner or autosave workflow. |
+| Project studio | Available | Versioned drafts, files, final submission and server-enforced access on both platforms. |
+| Skill passport | Partial | Verified PDFs and revocation. Structured competencies and evidence remain open. |
+| Portfolio | Partial | Opt-in web portfolio and public projection. Android editor and complete showcase remain open. |
+| Career bridge | Open | No verified careers integration or skill recommendations. |
+| Inbox | Partial | Persistent activity, read status on web, and Android push integration. Deep links and live FCM verification remain open. |
+| Settings | Partial | Appearance, profile and privacy controls, export, deletion request. Automated erasure and full mobile parity remain open. |
+
+## Organizer
+
+| Screen | Status | Coverage or gap |
+|---|---|---|
+| Command centre | Partial | Owned events and operational counts. Native parity and alert scoring remain open. |
+| Event architect | Partial | Web draft builder and publication. Native editor, configurable rounds and rubric authoring remain open. |
+| Event management | Partial | Draft, publish, pause, archive and deadline changes. Full event cancellation remains open. |
+| Readiness inspector | Partial | Server validates dates, venue, description, capacity and team sizes. Rubric readiness remains open. |
+| Registration desk | Available | Web-only decisions and export. Bulk decision tooling remains open. |
+| Teams | Partial | Shared membership. Full organizer roster and integrity controls remain open. |
+| Live operations | Partial | Native QR scan and idempotent check-in. Native round management remains open. |
+| Submissions | Available | Submission viewing and evaluations. Native organizer viewing parity remains open. |
+| Judge allocation | Partial | Assignment and scope checks. Workload reporting and reassignment controls remain open. |
+| Evaluation studio | Partial | Server-validated fixed rubric, feedback and shortlist. Weighted rubric configuration remains open. |
+| Results | Available | Ranked publication and participant access on both clients. |
+| Certificates | Partial | Issuance, PDF verification and revocation. Template editing remains open. |
+| Communications | Partial | Announcements, emergency records and some Android push notifications. Templates and delivery status remain open. |
+| Analytics | Partial | Real operational counts. Conversion cohorts, feedback analysis and exports remain open. |
+| Sponsor studio | Open | No sponsor workflow. |
+| Staff | Open | No delegated organizer staff workflow. |
+| Impact report | Open | No complete impact analysis or dedicated export. |
+| Settings | Partial | Personal and theme settings. Organization settings remain open. |
+
+## Evaluator
+
+| Screen | Status | Coverage or gap |
+|---|---|---|
+| Dashboard | Partial | Assigned projects and statuses. Deadline overview remains open. |
+| Review queue | Available | Assigned submissions are scope-checked on the server. Advanced filters remain open. |
+| Submission review | Partial | Project links and files. Reviewer-friendly version comparison remains open. |
+| Rubric studio | Partial | Fixed score criteria. Weighted rubrics and drafts remain open. |
+| Feedback lab | Available | Written feedback and final submission. |
+| Conflicts | Available | Conflict declaration. Guided reassignment remains open. |
+| History | Partial | Assignment status history. Amendments remain open. |
+| Inbox | Partial | Shared web notifications. Evaluator-specific reminders remain open. |
+| Settings | Partial | Shared settings and appearance. Evaluator-specific controls remain open. |
+
+## Institution
+
+| Screen | Status | Coverage or gap |
+|---|---|---|
+| Dashboard | Partial | Institution-scoped event overview. Participation outcome analytics remain open. |
+| Institution profile | Partial | Trusted institution scope. Profile and representative editing remain open. |
+| Approvals | Partial | Scoped organizer review. Campus event approval remains open. |
+| Campus network | Open | No organization network workflow. |
+| Student outcomes | Open | No consolidated outcomes view. |
+| Reports | Open | No institution aggregate reports or export. |
+| Inbox | Partial | Shared web notifications. Dedicated approval alerts remain open. |
+| Settings | Partial | Shared appearance. Membership and permission UI remain open. |
+
+## Administrator
+
+| Screen | Status | Coverage or gap |
+|---|---|---|
+| Command centre | Partial | Account, event, support and privacy queues. Full platform health metrics remain open. |
+| Approvals | Partial | Organizer review. Institution assignments use a trusted operator command. |
+| Users and roles | Partial | Role-backed access, account suspension and restore. More granular role management remains open. |
+| Event moderation | Partial | Audited pause. Appeals and case workflow remain open. |
+| Trust centre | Partial | Audit history. Dedicated abuse reports and monitoring remain open. |
+| Support | Partial | Ticket list and closure. Ownership and escalation remain open. |
+| Platform analytics | Open | No comprehensive aggregate analytics. |
+| Configuration | Open | No policy version or template control panel. |
+| Settings | Partial | Shared appearance and privacy controls. Administrative security settings remain open. |

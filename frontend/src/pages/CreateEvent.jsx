@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff, Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, FileText, Shield, Info, Save, Layout } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { createEvent, uploadEventBanner } from '../firebase/firestore';
+import { checkEventReadiness, publishEvent, createEvent, uploadEventBanner } from '../firebase/firestore';
 import EventCard from '../components/EventCard';
 
 const PHASES = [
@@ -241,15 +241,22 @@ export default function CreateEvent() {
     if (!formData.date) return alert("Start Date is required!");
     setIsSaving(true);
     try {
-      await createEvent(currentUser.uid, { 
-        ...formData, 
-        hostingCollege: userProfile?.institution || '',
-        status: 'Published' 
-      });
+      const event = { ...formData, hostingCollege: userProfile?.institution || '' };
+      const issues = await checkEventReadiness(event);
+      if (issues.length) {
+        alert(issues.join('\n'));
+        return;
+      }
+      const eventId = await createEvent(currentUser.uid, event);
+      try {
+        await publishEvent(eventId);
+      } catch (error) {
+        alert(`Draft saved. ${error.message}`);
+      }
       navigate('/organizer');
     } catch (err) {
       console.error(err);
-      alert("Error publishing event.");
+      alert(err.message || "Error publishing event.");
     } finally {
       setIsSaving(false);
     }

@@ -24,6 +24,7 @@ import Settings from './pages/Settings';
 import Certificates from './pages/Certificates';
 import Portfolio from './pages/Portfolio';
 import SavedEvents from './pages/SavedEvents';
+import AccountDeletion from './pages/AccountDeletion';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -83,6 +84,7 @@ export default function App() {
               <Route path="/verify/:id" element={<CertificateVerify />} />
 
               {/* ── Legal / Information: public ── */}
+              <Route path="/account-deletion" element={<AccountDeletion />} />
               <Route path="/privacy-policy" element={<PrivacyPolicy />} />
               <Route path="/terms-of-service" element={<TermsOfService />} />
 

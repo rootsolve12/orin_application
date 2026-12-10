@@ -106,7 +106,7 @@ export const createEvent = async (organizerId, eventData) => {
       ? ['Registration', 'Results', 'Certification']
       : ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification'],
     registeredCount: 0,
-    status: eventData.status || 'Active',
+    status: 'Draft',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -161,6 +161,14 @@ export const registerForEvent = (eventId, registrationData) =>
     registrationData,
     consent: true,
   });
+
+export const checkEventReadiness = async event => {
+  const response = await postOrinAction('/api/event-publication/check', event, true);
+  return (await response.json()).issues;
+};
+
+export const publishEvent = eventId =>
+  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/publish`, {}, true);
 
 export const cancelRegistration = eventId =>
   postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}/cancel`, {});
@@ -364,15 +372,6 @@ export const subscribeToTeamMessages = (teamId, callback) => {
 // ─────────────────────────────────────────────
 // NOTIFICATIONS
 // ─────────────────────────────────────────────
-
-/** Add a notification to a user's subcollection */
-export const addNotification = async (userId, notification) => {
-  await addDoc(collection(db, 'users', userId, 'notifications'), {
-    ...notification,
-    read: false,
-    createdAt: serverTimestamp(),
-  });
-};
 
 /** Subscribe to a user's notifications (real-time) */
 export const subscribeToNotifications = (userId, callback) => {

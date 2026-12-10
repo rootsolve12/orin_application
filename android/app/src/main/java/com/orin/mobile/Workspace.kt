@@ -34,6 +34,8 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                 "Settings" -> {
                     Text("Appearance")
                     Row { listOf("Light", "Dark", "System").forEach { option -> FilterChip(selected = theme == option, onClick = { setTheme(option) }, label = { Text(option) }) } }
+                    PushNotificationSettings(uid)
+                    AccountDeletionSettings()
                     Button(onClick = logout) { Text("Sign out") }
                 }
                 "Activity" -> ActivityList(db, uid)

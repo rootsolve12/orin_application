@@ -10,6 +10,7 @@ import {
   evaluateSubmission,
   assignProjectEvaluator,
   publishEventResults,
+  publishEvent,
   downloadSubmissionFile,
   advanceEventRound, 
   createEvent, 
@@ -289,13 +290,13 @@ export default function Organizer() {
 
     try {
       if (action === 'Publish') {
-        await updateEvent(eventId, { status: 'Published' });
+        await publishEvent(eventId);
         alert('Event published successfully.');
       } else if (action === 'Pause Registrations') {
         await updateEvent(eventId, { status: 'Paused' });
         alert('Registrations paused.');
       } else if (action === 'Resume Registrations') {
-        await updateEvent(eventId, { status: 'Published' });
+        await publishEvent(eventId);
         alert('Registrations resumed.');
       } else if (action === 'Archive') {
         if (window.confirm('Are you sure you want to archive this event?')) {
@@ -303,7 +304,7 @@ export default function Organizer() {
           alert('Event archived.');
         }
       } else if (action === 'Duplicate') {
-        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount']);
+        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus']);
         const cloneData = Object.fromEntries(Object.entries(targetEvent).filter(([key]) => !privateKeys.has(key)));
         const newId = await createEvent(currentUser.uid, {
           ...cloneData,

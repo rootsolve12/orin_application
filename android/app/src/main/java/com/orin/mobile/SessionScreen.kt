@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -14,6 +15,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 @Composable
@@ -54,7 +56,26 @@ fun OrinApp(theme: String, setTheme: (String) -> Unit) {
         }
         return
     }
-    key(user, role) { Workspace(db, user, role, theme, setTheme) { auth.signOut() } }
+    val context = LocalContext.current
+    val push = remember(context) { PushNotifications(context) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(user) {
+        if (!BuildConfig.USE_FIREBASE_EMULATORS && push.isOptedIn(user)) {
+            try { push.enable(user) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* The next session or settings action can retry registration. */ }
+        }
+    }
+    key(user, role) {
+        Workspace(db, user, role, theme, setTheme) {
+            scope.launch {
+                try { push.disable(user) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Local opt-in is removed before the network request. */ }
+                finally { auth.signOut() }
+            }
+        }
+    }
 }
 @Composable
 fun Login(auth: FirebaseAuth) {

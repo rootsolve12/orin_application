@@ -23,6 +23,7 @@ export default function PrivacyPolicy() {
         <ul style={{ paddingLeft: '24px', color: '#495057', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <li><strong>Account Data:</strong> Name, email address, university affiliation, and profile details provided during onboarding.</li>
           <li><strong>Event Registration:</strong> Responses to registration forms, resumes (if uploaded), and team formation details.</li>
+          <li><strong>Push notifications:</strong> Android stores a device registration token when you enable push. Notification details are available in the signed-in Activity screen.</li>
           <li><strong>Submission Data:</strong> Code repositories, project links, and files uploaded to team vaults or submission portals.</li>
         </ul>
       </section>
@@ -50,6 +51,11 @@ export default function PrivacyPolicy() {
         <p style={{ color: '#495057' }}>
           We utilize Firebase Authentication and Firestore security rules to protect your data. While we strive for commercially acceptable means of protecting your information, no method of transmission over the internet is 100% secure.
         </p>
+      </section>
+
+      <section style={{ marginBottom: 32 }}>
+        <h2>Account data and deletion</h2>
+        <p>Export your account data in Settings or <Link to="/account-deletion">request account deletion</Link>.</p>
       </section>
 
       <div style={{ background: '#F8F9FA', padding: '24px', borderRadius: '16px', border: '1px solid #E9ECEF', marginTop: '48px' }}>

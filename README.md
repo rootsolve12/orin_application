@@ -4,7 +4,7 @@ ORIN is an academic event application with a React/Vite frontend, an independent
 
 ## Local development
 
-Use Node 22.12 or newer, Java 21 for Firebase emulators, and Android SDK 35 plus Gradle 8.9 for Android.
+Use Node 22.12 or newer, Java 21 for Firebase emulators, and Android SDK 36 plus Gradle 8.11.1 for Android.
 
 1. Run `npm ci` in `frontend`, `backend`, and any test runner you need.
 2. Copy the frontend and backend `.env.example` files into `.env.local` and `.env` in their respective directories. For integrated testing use a staging Firebase project with Email/Password and Google providers, Firestore, and Storage. Set all web Firebase identifiers together. The existing web project identifiers remain the default for development compatibility.

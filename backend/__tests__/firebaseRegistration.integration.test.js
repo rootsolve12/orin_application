@@ -266,6 +266,45 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.equal(shared.body.phone, undefined);
   });
 
+  it('validates event readiness before the organizer can publish', async () => {
+    const event = await db.collection('events').add({ status: 'Draft', organizerId: owner.uid });
+    const path = `/api/event-publication/${event.id}/publish`;
+    const originalAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const publish = user => request(app).post(path)
+      .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+    try {
+      await publish(first).expect(403);
+      const rejected = await publish(owner).expect(422);
+      assert.ok(rejected.body.issues.includes('Enter an event title.'));
+      const future = Timestamp.fromMillis(Date.now() + 86_400_000);
+      await event.update({
+        title: 'Research symposium', description: 'Student research presentation and discussion.',
+        date: future, endDate: future, mode: 'Online', maxCapacity: 20,
+        registrationDeadline: Timestamp.fromMillis(Date.now() + 3_600_000),
+      });
+      await publish(owner).expect(204);
+      await publish(owner).expect(204);
+      assert.equal((await event.get()).get('status'), 'Published');
+    } finally {
+      attestation.mock.restore();
+      if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = originalAppId;
+    }
+  });
+
+  it('allows only the owning account to revoke a notification registration', async () => {
+    const token = `fixture:${randomUUID()}`;
+    const send = (account, action) => request(app).post(`/api/push-devices/${action}`)
+      .set('Authorization', `Bearer ${account.token}`).send({ token });
+    await send(first, 'register').expect(204);
+    await send(second, 'revoke').expect(204);
+    assert.equal((await db.collection('pushDevices').where('uid', '==', first.uid).get()).size, 1);
+    await send(first, 'revoke').expect(204);
+    assert.equal((await db.collection('pushDevices').where('uid', '==', first.uid).get()).size, 0);
+  });
+
   it('limits institution oversight and prevents unauthorized governance actions', async () => {
     const administrator = await account('admin');
     const scoped = await account({ role: 'institution', verifiedInstitution: 'Scoped Institute' });

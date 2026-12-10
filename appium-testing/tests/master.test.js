@@ -33,9 +33,10 @@ describe('Native Android sign-in', function () {
     expect(await driver.$('android=new UiSelector().text("Reset password")').isDisplayed()).to.equal(true);
   });
 
-  it('prevents submitting an empty native sign-in form', async function () {
-    const signIn = await driver.$('android=new UiSelector().text("Sign in")');
-    expect(await signIn.isEnabled()).to.equal(false);
+  it('exposes separate native email and password fields', async function () {
+    const fields = await driver.$$('android=new UiSelector().className("android.widget.EditText")');
+    expect(fields.length).to.equal(2);
+    expect(await fields[1].getAttribute('password')).to.equal('true');
   });
 
   it('signs into the student workspace using the Auth emulator', async function () {

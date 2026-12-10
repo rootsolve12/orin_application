@@ -1,0 +1,10 @@
+{
+  "name": "orin-notification-functions",
+  "private": true,
+  "main": "notifications.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "firebase-admin": "^14.0.0",
+    "firebase-functions": "^7.0.0"
+  }
+}
