@@ -120,7 +120,9 @@ export default function CreateEvent() {
           ...ev,
           tags: Array.isArray(ev.tags) ? ev.tags.join(', ') : (ev.tags || ''),
           rounds: resolvedRounds,
-          tracks: Array.isArray(ev.tracks) ? ev.tracks : [],
+          description: ev.aboutText ?? ev.description ?? '',
+          themeIntro: ev.themeAndTracks?.intro ?? ev.themeIntro ?? '',
+          tracks: ev.themeAndTracks?.tracks ?? (Array.isArray(ev.tracks) ? ev.tracks : []),
           gallery: Array.isArray(ev.gallery) ? ev.gallery : [],
           contacts: Array.isArray(ev.contacts) ? ev.contacts : [],
           rewards: Array.isArray(ev.rewards) ? ev.rewards : [],
@@ -257,7 +259,7 @@ export default function CreateEvent() {
       try {
         await publishEvent(targetId);
       } catch (pubErr) {
-        alert(`Saved. ${pubErr.message}`);
+        alert(`Event saved. ${pubErr.message}`);
       }
       navigate(`/organizer/events/${targetId}`);
     } catch (err) {
@@ -819,7 +821,7 @@ export default function CreateEvent() {
             </button>
           ) : (
             <button onClick={handlePublish} disabled={isSaving} className="btn-primary" style={{ background: '#10B981', padding: '10px 22px', borderRadius: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Check size={16} /> {isSaving ? 'Publishing...' : (isEditMode ? 'Save & Publish' : 'Publish Event')}
+              <Check size={16} /> {isSaving ? 'Submitting...' : 'Submit for Approval'}
             </button>
           )}
         </div>

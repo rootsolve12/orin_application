@@ -305,7 +305,22 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 60
     assert.equal(shared.body.phone, undefined);
   });
 
-  it('validates event readiness before the organizer can publish', async () => {
+  it('increments event views once per viewer session, including concurrent requests', async () => {
+    const event = await db.collection('events').add({ status: 'Published', viewsCount: 4 });
+    const view = (user, sessionId) => request(app).post(`/api/event-publication/${event.id}/view`)
+      .set('Authorization', `Bearer ${user.token}`).send({ sessionId });
+    await Promise.all([view(first, 'session-a').expect(204), view(first, 'session-a').expect(204)]);
+    assert.equal((await event.get()).get('viewCount'), 5);
+    await view(first, 'session-b').expect(204);
+    await view(second, 'session-a').expect(204);
+    await event.update({ status: 'Pending Approval' });
+    await view(first, 'session-c').expect(404);
+    const snap = await event.get();
+    assert.equal(snap.get('viewCount'), 7);
+    assert.equal(snap.get('viewsCount'), 7);
+  });
+
+  it('validates event readiness and restricts publication to approved events', async () => {
     const event = await db.collection('events').add({ status: 'Draft', organizerId: owner.uid });
     const path = `/api/event-publication/${event.id}/publish`;
     const originalAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
@@ -325,12 +340,26 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 60
       });
       await publish(owner).expect(204);
       await publish(owner).expect(204);
+      assert.equal((await event.get()).get('lifecycleStatus'), 'pending_approval');
+      const approve = user => request(app).post(`/api/governance/events/${event.id}/approve`)
+        .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+      await approve(owner).expect(403);
+      await approve(await account({ role: 'institution', verifiedInstitution: 'Different Institute' })).expect(404);
+      await approve(await account('admin')).expect(204);
       const metrics = account => request(app).post(`/api/event-metrics/${event.id}`)
         .set('Authorization', `Bearer ${account.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
       await metrics(first).expect(403);
       await event.collection('registrations').doc(first.uid).set({ status: 'Approved', checkedIn: true });
       await metrics(owner).expect(200, { requests: 1, approved: 1, attended: 1, projects: 0, evaluated: 0, ranked: 0 });
       assert.equal((await event.get()).get('status'), 'Published');
+      const transition = status => request(app).post(`/api/event-publication/${event.id}/status`)
+        .set('Authorization', `Bearer ${owner.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({ status });
+      await transition('completed').expect(409);
+      for (const status of ['registration_closed', 'in_progress', 'completed', 'archived']) {
+        await transition(status).expect(204);
+        assert.equal((await event.get()).get('lifecycleStatus'), status);
+      }
+
     } finally {
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;

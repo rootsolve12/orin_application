@@ -188,7 +188,7 @@ export default function OrganizerEventCommandCenter() {
 
   const handleDuplicateEvent = async () => {
     if (!event) return;
-    const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus', 'viewsCount', 'coOrganizerIds', 'coOrganizerProfiles']);
+    const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus', 'viewsCount', 'coOrganizerIds', 'coOrganizerProfiles', 'approvalRequestedAt']);
     const clone = Object.fromEntries(Object.entries(event).filter(([k]) => !privateKeys.has(k)));
     const clearedRounds = rounds.map((r) => ({ ...r, startDate: '', endDate: '' }));
     await runAction(async () => {
@@ -459,7 +459,7 @@ export default function OrganizerEventCommandCenter() {
               </div>
             </div>
             <button
-              disabled={busy || currentRoundIdx >= rounds.length - 1}
+              disabled={busy || currentRoundIdx >= rounds.length - 1 || !['Registration Closed', 'In Progress'].includes(event.status)}
               onClick={() => runAction(() => advanceEventRound(eventId), 'Advanced to next round and notified approved participants.')}
               className="btn-primary"
               style={{ opacity: currentRoundIdx >= rounds.length - 1 ? 0.5 : 1 }}
@@ -889,8 +889,8 @@ export default function OrganizerEventCommandCenter() {
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {event.status === 'Draft' && (
-                <button disabled={busy} onClick={() => runAction(() => publishEvent(eventId), 'Event published!')} className="btn-primary" style={{ background: '#10B981' }}>
-                  Publish Event
+                <button disabled={busy} onClick={() => runAction(() => publishEvent(eventId), 'Event submitted for approval.')} className="btn-primary" style={{ background: '#10B981' }}>
+                  Submit for Approval
                 </button>
               )}
               {['Published', 'Active'].includes(event.status) && (
@@ -898,12 +898,12 @@ export default function OrganizerEventCommandCenter() {
                   Close Registrations
                 </button>
               )}
-              {['Published', 'Active', 'Registration Closed'].includes(event.status) && (
+              {event.status === 'Registration Closed' && (
                 <button disabled={busy} onClick={() => runAction(() => updateEventStatus(eventId, 'In Progress'), 'Event marked In Progress.')} className="btn-primary">
                   Mark In Progress
                 </button>
               )}
-              {['Published', 'Active', 'Registration Closed', 'In Progress'].includes(event.status) && (
+              {event.status === 'In Progress' && (
                 <button disabled={busy} onClick={() => runAction(() => updateEventStatus(eventId, 'Completed'), 'Event marked Completed.')} style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-light)', background: 'var(--bg-light)', fontWeight: 700, cursor: 'pointer' }}>
                   Mark Completed
                 </button>
@@ -913,7 +913,7 @@ export default function OrganizerEventCommandCenter() {
                   Resume Event
                 </button>
               )}
-              {event.status !== 'Archived' && (
+              {event.status === 'Completed' && (
                 <button disabled={busy} onClick={() => runAction(() => updateEventStatus(eventId, 'Archived'), 'Event archived.')} style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-light)', background: 'var(--bg-light)', color: '#EF4444', fontWeight: 700, cursor: 'pointer' }}>
                   Archive Event
                 </button>

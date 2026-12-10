@@ -2,44 +2,14 @@ const express = require('express');
 const { getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const deadlineMillis = require('../lib/deadline');
+const { createHash } = require('node:crypto');
+const { labels, lifecycleOf, lifecycleFields, publicationIssues } = require('../lib/eventLifecycle');
 const { requireWebOrganizer } = require('../middleware/webSession');
 const { isEventOrganizer, resolveRoundName } = require('../lib/eventAccess');
 const { addNotification } = require('../lib/notifications');
 
 const router = express.Router();
 const idPattern = /^[\w-]{1,128}$/;
-
-function publicationIssues(event, now) {
-  const issues = [];
-  if (typeof event.title !== 'string' || !event.title.trim()) issues.push('Enter an event title.');
-  if (typeof event.description !== 'string' || !event.description.trim()) issues.push('Describe the event.');
-  const start = deadlineMillis(event.date);
-  const end = deadlineMillis(event.endDate || event.date);
-  const registrationDeadline = deadlineMillis(event.registrationDeadline);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || end <= now) {
-    issues.push('Enter a valid schedule that ends in the future.');
-  }
-  if (!Number.isFinite(registrationDeadline) || registrationDeadline <= now || registrationDeadline > start) {
-    issues.push('Set a future registration deadline on or before the event start date.');
-  }
-  const capacity = Number(event.maxCapacity ?? 0);
-  if (!Number.isSafeInteger(capacity) || capacity < 0 || capacity < (event.registeredCount ?? 0) && capacity !== 0) {
-    issues.push('Capacity must be a whole number that accommodates existing registrations.');
-  }
-  if (!['Online', 'Offline', 'Hybrid'].includes(event.mode)) issues.push('Choose an event format.');
-  if (['Offline', 'Hybrid'].includes(event.mode) && (typeof event.location !== 'string' || !event.location.trim())) {
-    issues.push('Add the city or venue for in-person attendance.');
-  }
-  if (event.isTeamEvent) {
-    const minimum = Number(event.minTeamSize);
-    const maximum = Number(event.maxTeamSize);
-    if (!Number.isInteger(minimum) || !Number.isInteger(maximum) || minimum < 1 || maximum < minimum || maximum > 20) {
-      issues.push('Team sizes must be between 1 and 20, with the minimum below or equal to the maximum.');
-    }
-  }
-  return issues;
-}
 
 router.post('/check', requireWebOrganizer, (req, res) => {
   const issues = publicationIssues(req.body ?? {}, Date.now());
@@ -55,33 +25,40 @@ router.post('/:eventId/publish', requireWebOrganizer, async (req, res) => {
     const snapshot = await tx.get(event);
     if (!snapshot.exists || !isEventOrganizer(snapshot.data(), actor.uid)) return { status: 404 };
     const data = snapshot.data();
-    if (data.status === 'Published') return { status: 204 };
-    if (!['Draft', 'Paused', 'Registration Closed'].includes(data.status) || data.moderationStatus === 'Paused') return { status: 409 };
+    const state = lifecycleOf(data);
+    if (data.moderationStatus === 'Paused') return { status: 409 };
+    if (data.status === 'Paused' && ['published', 'registration_closed', 'in_progress'].includes(state)) {
+      tx.update(event, { ...lifecycleFields(state), updatedAt: FieldValue.serverTimestamp() });
+      return { status: 204 };
+    }
+    if (['pending_approval', 'published'].includes(state)) return { status: 204 };
+    if (state !== 'draft') return { status: 409 };
     const issues = publicationIssues(data, Date.now());
     if (issues.length) return { status: 422, issues };
-    tx.update(event, { status: 'Published', publishedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    tx.update(event, {
+      ...lifecycleFields('pending_approval'),
+      approvalRequestedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
     return { status: 204 };
   });
   if (result.issues) return res.status(result.status).json({ message: result.issues.join(' '), issues: result.issues });
   return res.sendStatus(result.status);
 });
 
-const ALLOWED_STATUS_TRANSITIONS = {
-  Draft: ['Published', 'Archived'],
-  Published: ['Registration Closed', 'In Progress', 'Paused', 'Completed', 'Archived'],
-  Active: ['Registration Closed', 'In Progress', 'Paused', 'Completed', 'Archived'],
-  'Registration Closed': ['Published', 'In Progress', 'Paused', 'Completed', 'Archived'],
-  'In Progress': ['Completed', 'Paused', 'Archived'],
-  Paused: ['Published', 'In Progress', 'Archived'],
-  Completed: ['Archived'],
-  Archived: ['Draft'],
+const nextLifecycleState = {
+  published: 'registration_closed',
+  registration_closed: 'in_progress',
+  in_progress: 'completed',
+  completed: 'archived',
 };
 
 router.post('/:eventId/status', requireWebOrganizer, async (req, res) => {
   const { actor, db } = req.orin;
   const { eventId } = req.params;
-  const nextStatus = req.body?.status;
-  if (!idPattern.test(eventId) || !Object.hasOwn(ALLOWED_STATUS_TRANSITIONS, nextStatus)) {
+  const input = req.body?.status;
+  const nextState = Object.keys(labels).find(state => state === input || labels[state] === input);
+  if (!idPattern.test(eventId) || !Object.values(nextLifecycleState).includes(nextState)) {
     return res.status(400).json({ message: 'Invalid event status.' });
   }
   const event = db.collection('events').doc(eventId);
@@ -89,20 +66,13 @@ router.post('/:eventId/status', requireWebOrganizer, async (req, res) => {
     const snapshot = await tx.get(event);
     if (!snapshot.exists || !isEventOrganizer(snapshot.data(), actor.uid)) return 404;
     const data = snapshot.data();
-    if (data.moderationStatus === 'Paused' && nextStatus !== 'Archived') return 409;
-    if (data.status === nextStatus) return 204;
-    const allowed = ALLOWED_STATUS_TRANSITIONS[data.status] ?? [];
-    if (!allowed.includes(nextStatus)) return 409;
-    if (nextStatus === 'Published') {
-      const issues = publicationIssues(data, Date.now());
-      if (issues.length) return { status: 422, issues };
-    }
-    tx.update(event, { status: nextStatus, updatedAt: FieldValue.serverTimestamp() });
+    const state = lifecycleOf(data);
+    if (data.moderationStatus === 'Paused' && nextState !== 'archived') return 409;
+    if (state === nextState) return 204;
+    if (nextLifecycleState[state] !== nextState) return 409;
+    tx.update(event, { ...lifecycleFields(nextState), updatedAt: FieldValue.serverTimestamp() });
     return 204;
   });
-  if (typeof result === 'object' && result.issues) {
-    return res.status(result.status).json({ message: result.issues.join(' '), issues: result.issues });
-  }
   return result === 204 ? res.sendStatus(204) : res.status(result).json({ message: 'Status transition not allowed.' });
 });
 
@@ -121,6 +91,8 @@ router.post('/:eventId/advance-round', requireWebOrganizer, async (req, res) => 
     ]);
     if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid)) return { status: 404 };
     const data = eventDoc.data();
+    const state = lifecycleOf(data);
+    if (data.status === 'Paused' || !['registration_closed', 'in_progress'].includes(state)) return { status: 409, message: 'Close registration before advancing rounds.' };
     const rounds = !roundsSnap.empty ? roundsSnap.docs.map(d => d.data()) : (Array.isArray(data.rounds) ? data.rounds : []);
     if (!rounds.length) return { status: 409, message: 'No rounds configured for this event.' };
     const nextIdx = targetIndex !== null ? targetIndex : (data.currentRoundIndex ?? 0) + 1;
@@ -128,7 +100,7 @@ router.post('/:eventId/advance-round', requireWebOrganizer, async (req, res) => 
     const roundName = resolveRoundName(rounds[nextIdx]) || `Round ${nextIdx + 1}`;
     tx.update(eventRef, {
       currentRoundIndex: nextIdx,
-      status: ['Published', 'Active', 'Registration Closed'].includes(data.status) ? 'In Progress' : data.status,
+      ...lifecycleFields('in_progress'),
       updatedAt: FieldValue.serverTimestamp(),
     });
     regsSnap.docs.forEach(reg => {
@@ -212,14 +184,29 @@ router.post('/:eventId/view', async (req, res) => {
   const bearer = req.get('Authorization')?.match(/^Bearer (\S+)$/i);
   if (!bearer) return res.sendStatus(401);
   const app = getApps()[0] ?? initializeApp();
+  let actor;
   try {
-    await getAuth(app).verifyIdToken(bearer[1], true);
+    actor = await getAuth(app).verifyIdToken(bearer[1], true);
   } catch {
     return res.sendStatus(401);
   }
-  const eventRef = getFirestore(app).collection('events').doc(eventId);
-  await eventRef.update({ viewsCount: FieldValue.increment(1) }).catch(() => null);
-  return res.sendStatus(204);
+  const sessionId = req.body?.sessionId ?? String(actor.auth_time);
+  if (typeof sessionId !== 'string' || !idPattern.test(sessionId)) return res.sendStatus(400);
+  const db = getFirestore(app);
+  const event = db.collection('events').doc(eventId);
+  const key = createHash('sha256').update(JSON.stringify([actor.uid, sessionId])).digest('hex');
+  const view = event.collection('viewSessions').doc(key);
+  const code = await db.runTransaction(async tx => {
+    const [snapshot, priorView] = await Promise.all([tx.get(event), tx.get(view)]);
+    if (!snapshot.exists || !['Active', 'Published', 'Registration Closed', 'In Progress', 'Completed'].includes(snapshot.get('status'))) return 404;
+    if (priorView.exists) return 204;
+    const data = snapshot.data();
+    const viewCount = Math.max(data.viewCount ?? 0, data.viewsCount ?? 0) + 1;
+    tx.create(view, { createdAt: FieldValue.serverTimestamp() });
+    tx.update(event, { viewCount, viewsCount: viewCount });
+    return 204;
+  });
+  return res.sendStatus(code);
 });
 
 module.exports = router;

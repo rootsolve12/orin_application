@@ -174,6 +174,9 @@ export default function Governance() {
                             <button onClick={() => setMonitorEvent(ev)} style={{ padding: '5px 10px', borderRadius: 8, border: '1px solid var(--border-light)', background: 'var(--bg-light)', color: 'var(--text-light)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                               <Eye size={13} /> Drill-down
                             </button>
+                            {ev.lifecycleStatus === 'pending_approval' && (
+                              <button className="btn-primary" disabled={busy} onClick={() => run(`/events/${encodeURIComponent(ev.id)}/approve`, `Approve and publish ${ev.title}?`)}>Approve & Publish</button>
+                            )}
                             {isSuperAdmin && ['Published', 'Active', 'In Progress'].includes(ev.status) && (
                               <button disabled={busy} onClick={() => run(`/events/${encodeURIComponent(ev.id)}/pause`, `Pause registration for ${ev.title}?`)} style={{ padding: '5px 10px', borderRadius: 8, border: 'none', background: '#EF4444', color: 'white', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
                                 Pause
@@ -200,6 +203,9 @@ export default function Governance() {
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button onClick={() => setMonitorEvent(ev)} style={{ flex: 1, padding: 8, borderRadius: 8, border: '1px solid var(--border-light)', background: 'var(--surface)', color: 'var(--text-light)', fontSize: 12, fontWeight: 700 }}>Drill-down</button>
+                    {ev.lifecycleStatus === 'pending_approval' && (
+                      <button className="btn-primary" disabled={busy} onClick={() => run(`/events/${encodeURIComponent(ev.id)}/approve`, `Approve and publish ${ev.title}?`)}>Approve & Publish</button>
+                    )}
                     {isSuperAdmin && ['Published', 'Active', 'In Progress'].includes(ev.status) && (
                       <button disabled={busy} onClick={() => run(`/events/${encodeURIComponent(ev.id)}/pause`, `Pause ${ev.title}?`)} style={{ padding: '8px 12px', borderRadius: 8, border: 'none', background: '#EF4444', color: 'white', fontSize: 12, fontWeight: 700 }}>Pause</button>
                     )}

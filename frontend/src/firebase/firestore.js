@@ -188,8 +188,23 @@ export const getOrganizerEvents = async (organizerId) => {
   return [...map.values()];
 };
 
+function eventContent(data) {
+  const aboutText = data.description ?? data.aboutText ?? '';
+  const themeAndTracks = {
+    intro: data.themeIntro ?? data.themeAndTracks?.intro ?? '',
+    tracks: data.tracks ?? data.themeAndTracks?.tracks ?? [],
+  };
+  return {
+    aboutText, themeAndTracks,
+    description: aboutText, themeIntro: themeAndTracks.intro, tracks: themeAndTracks.tracks,
+    details: data.details ?? '', gallery: data.gallery ?? [], contacts: data.contacts ?? [],
+    rewards: data.rewards ?? [], aboutHost: data.aboutHost ?? '',
+  };
+}
+
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
+  eventData = { ...eventData, ...eventContent(eventData) };
   if (isDemoMode()) return demoApi.createEvent(organizerId, eventData);
   const { claims } = await auth.currentUser.getIdTokenResult();
   const initialRounds = prepareEventRounds(Array.isArray(eventData.rounds) && eventData.rounds.length
@@ -210,7 +225,9 @@ export const createEvent = async (organizerId, eventData) => {
     rounds: initialRounds,
     registeredCount: 0,
     viewsCount: 0,
+    viewCount: 0,
     status: 'Draft',
+    lifecycleStatus: 'draft',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -221,6 +238,14 @@ export const createEvent = async (organizerId, eventData) => {
 
 /** Update event data */
 export const updateEvent = async (eventId, data) => {
+  const lockedFields = new Set([
+    'id', 'status', 'lifecycleStatus', 'viewCount', 'viewsCount', 'createdAt',
+    'updatedAt', 'organizerId', 'institutionScope', 'registeredCount', 'publishedAt',
+    'approvalRequestedAt', 'resultsPublishedAt', 'moderationStatus', 'coOrganizerIds',
+    'coOrganizerProfiles', 'currentRoundIndex',
+  ]);
+  data = Object.fromEntries(Object.entries(data).filter(([key]) => !lockedFields.has(key)));
+  if (Array.isArray(data.rounds)) data = { ...data, ...eventContent(data) };
   if (isDemoMode()) {
     demoApi.updateEvent(eventId, data);
     return;
@@ -253,23 +278,15 @@ export const updateEvent = async (eventId, data) => {
   });
 };
 
-/** Advance event to next round (server-side with participant notifications, fallback to Firestore) */
+/** Advance event to next round (server-side with participant notifications) */
 export const advanceEventRound = async (eventId, roundIndex = null) => {
   if (isDemoMode()) return demoApi.advanceEventRound(eventId, roundIndex);
-  try {
-    const response = await postOrinAction(
-      `/api/event-publication/${encodeURIComponent(eventId)}/advance-round`,
-      roundIndex !== null ? { roundIndex } : {},
-      true
-    );
-    return response.json();
-  } catch {
-    await updateDoc(doc(db, 'events', eventId), {
-      currentRoundIndex: roundIndex !== null ? roundIndex : increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    return null;
-  }
+  const response = await postOrinAction(
+    `/api/event-publication/${encodeURIComponent(eventId)}/advance-round`,
+    roundIndex !== null ? { roundIndex } : {},
+    true
+  );
+  return response.json();
 };
 
 // ─────────────────────────────────────────────
@@ -1116,10 +1133,20 @@ export const trackRecentlyViewed = async (userId, eventId) => {
   }
 };
 
+let eventViewSessionId;
+
 export const recordEventView = async (eventId) => {
   if (isDemoMode()) return;
   try {
-    await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, {});
+    if (!eventViewSessionId) {
+      try {
+        eventViewSessionId = sessionStorage.getItem('orin-event-view-session') || crypto.randomUUID();
+        sessionStorage.setItem('orin-event-view-session', eventViewSessionId);
+      } catch {
+        eventViewSessionId ||= crypto.randomUUID();
+      }
+    }
+    await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, { sessionId: eventViewSessionId });
   } catch {
     // Non-blocking
   }
