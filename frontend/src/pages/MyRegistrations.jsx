@@ -1,19 +1,26 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bookmark, Compass, Loader2, Calendar } from 'lucide-react';
+import { Bookmark, Compass, Calendar, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserRegistrations, getEventRegistration } from '../firebase/firestore';
-import EventCard from '../components/EventCard';
+import StatusBadge from '../components/ui/StatusBadge';
+import EmptyState from '../components/ui/EmptyState';
+import { SkeletonList } from '../components/ui/SkeletonLoader';
+import { formatShortDate } from '../utils/rounds';
 
 export default function MyRegistrations() {
   const navigate = useNavigate();
-  const { currentUser, userProfile } = useAuth();
+  const { currentUser } = useAuth();
   const [registrations, setRegistrations] = useState([]);
+  const [statusFilter, setStatusFilter] = useState('All');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchRegs = async () => {
-      if (!currentUser) return;
+      if (!currentUser) {
+        setLoading(false);
+        return;
+      }
       try {
         const regs = await getUserRegistrations(currentUser.uid);
         const regsWithStatus = await Promise.all(
@@ -22,14 +29,12 @@ export default function MyRegistrations() {
               const regDoc = await getEventRegistration(event.id, currentUser.uid);
               return {
                 ...event,
-                registrationStatus: regDoc?.status || 'Registered'
+                registrationStatus: regDoc?.status || 'Pending',
+                organizerNote: regDoc?.organizerNote || '',
+                checkedIn: Boolean(regDoc?.checkedIn),
               };
-            } catch (e) {
-              console.warn("Failed to fetch reg status for event:", event.id, e);
-              return {
-                ...event,
-                registrationStatus: 'Registered'
-              };
+            } catch {
+              return { ...event, registrationStatus: 'Pending', organizerNote: '', checkedIn: false };
             }
           })
         );
@@ -43,109 +48,112 @@ export default function MyRegistrations() {
     fetchRegs();
   }, [currentUser]);
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ textAlign: 'center' }}>
-          <Loader2 size={36} className="animate-spin" color="var(--primary)" style={{ margin: '0 auto 12px' }} />
-          <p className="text-muted">Loading your registrations...</p>
-        </div>
-      </div>
-    );
-  }
+  const statuses = ['All', 'Approved', 'Pending', 'Waitlisted', 'Rejected', 'Cancelled'];
+  const filtered = registrations.filter(
+    (item) => statusFilter === 'All' || item.registrationStatus.toLowerCase() === statusFilter.toLowerCase()
+  );
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 24px 60px' }}>
-      
-      {/* Header */}
-      <div style={{ marginBottom: '32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+    <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '28px 24px 60px' }}>
+      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h1 className="heading-1" style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-            <Bookmark size={28} color="var(--primary)" fill="var(--primary)" /> My Registrations
+          <h1 className="heading-1" style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px', fontSize: 28 }}>
+            <Bookmark size={26} color="var(--primary)" fill="var(--primary)" /> My Registrations
           </h1>
-          <p className="text-muted">
-            Track all the hackathons, workshops, and assessments you've registered for.
+          <p className="text-muted" style={{ margin: 0, fontSize: 14 }}>
+            Track approval status and jump directly into each competition&apos;s workspace.
           </p>
         </div>
-        <button 
+        <button
           onClick={() => navigate('/my-events')}
-          className="btn-secondary"
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', borderRadius: '12px' }}
+          style={{
+            display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 18px', borderRadius: '10px',
+            background: 'var(--surface)', border: '1px solid var(--border-light)', color: 'var(--text-light)',
+            fontWeight: 700, fontSize: 13, cursor: 'pointer',
+          }}
         >
-          <Calendar size={18} /> View Academic Calendar
+          <Calendar size={16} /> Academic Calendar
         </button>
       </div>
 
-      {registrations.length > 0 ? (
-        <div className="card-grid">
-          {registrations.map((event) => {
-            const userSkills = userProfile?.skills || [];
-            const eventText = `${event.title} ${event.description} ${event.category}`.toLowerCase();
-            const matchedSkills = userSkills.filter(s => eventText.includes(s.toLowerCase()));
-            
-            return (
-              <div key={event.id} style={{ position: 'relative', display: 'flex', flexDirection: 'column' }}>
-                <EventCard 
-                  event={event} 
-                  isMatched={matchedSkills.length > 0} 
-                  matchedSkills={matchedSkills} 
-                />
-                {/* Status Badge overlay */}
-                <div style={{ 
-                  position: 'absolute', 
-                  bottom: '16px', 
-                  right: '16px', 
-                  background: 'var(--surface)', 
-                  border: '1px solid var(--border-light)', 
-                  padding: '4px 12px', 
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: '700',
-                  color: event.registrationStatus === 'Approved' ? '#10B981' : 'var(--primary)',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-                  zIndex: 10
-                }}>
-                  {event.registrationStatus}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div style={{ 
-          background: 'var(--surface)', 
-          border: '1px solid var(--border-light)', 
-          borderRadius: '24px', 
-          padding: '60px 24px', 
-          textAlign: 'center',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.01)',
-          maxWidth: '500px',
-          margin: '40px auto 0'
-        }}>
-          <div style={{ 
-            width: '64px', height: '64px', borderRadius: '50%', 
-            background: 'var(--primary-light)', color: 'var(--primary)', 
-            display: 'flex', alignItems: 'center', justifyContent: 'center', 
-            margin: '0 auto 20px' 
-          }}>
-            <Bookmark size={28} />
-          </div>
-          <h3 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>
-            No registrations found
-          </h3>
-          <p className="text-muted" style={{ fontSize: '14px', lineHeight: '1.5', marginBottom: '24px' }}>
-            You haven't registered for any events yet. Explore upcoming opportunities to get started!
-          </p>
-          <button 
-            onClick={() => navigate('/explore')} 
-            className="btn-primary" 
-            style={{ 
-              display: 'inline-flex', alignItems: 'center', gap: '8px',
-              padding: '12px 24px', borderRadius: '12px', fontSize: '14px' 
+      {/* Status Filter Pills */}
+      <div className="swipe-container" style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+        {statuses.map((st) => (
+          <button
+            key={st}
+            onClick={() => setStatusFilter(st)}
+            style={{
+              padding: '8px 16px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',
+              background: statusFilter === st ? 'var(--primary)' : 'var(--surface)',
+              color: statusFilter === st ? 'white' : 'var(--text-light)',
+              border: `1px solid ${statusFilter === st ? 'var(--primary)' : 'var(--border-light)'}`,
             }}
           >
-            <Compass size={16} /> Explore Events
+            {st} ({st === 'All' ? registrations.length : registrations.filter((r) => r.registrationStatus.toLowerCase() === st.toLowerCase()).length})
           </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <SkeletonList count={4} />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={Compass}
+          title={registrations.length === 0 ? 'No registrations yet' : `No ${statusFilter.toLowerCase()} registrations`}
+          description={
+            registrations.length === 0
+              ? 'Explore upcoming hackathons, workshops, and academic events to get started.'
+              : 'Try another status filter or explore new opportunities.'
+          }
+          actionLabel={registrations.length === 0 ? 'Explore Events' : 'Show All'}
+          onAction={() => (registrations.length === 0 ? navigate('/explore') : setStatusFilter('All'))}
+        />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {filtered.map((event) => (
+            <div
+              key={event.id}
+              style={{
+                background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 16,
+                padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                gap: 16, flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ minWidth: 220, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <StatusBadge status={event.registrationStatus} size="md" />
+                  {event.checkedIn && <StatusBadge status="Approved" label="Checked In" />}
+                  <span style={{ fontSize: 12, color: 'var(--muted-light)', fontWeight: 600 }}>
+                    {event.category} &bull; {event.mode || 'Online'}
+                  </span>
+                </div>
+                <h3 style={{ fontSize: 17, fontWeight: 800, margin: '0 0 4px' }}>{event.title}</h3>
+                <div style={{ fontSize: 12, color: 'var(--muted-light)' }}>
+                  Event Date: {formatShortDate(event.date)}
+                  {event.organizerNote ? ` · Note: ${event.organizerNote}` : ''}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  onClick={() => navigate(`/event/${event.id}`)}
+                  style={{
+                    padding: '9px 14px', borderRadius: 10, border: '1px solid var(--border-light)',
+                    background: 'var(--bg-light)', color: 'var(--text-light)', fontWeight: 700, fontSize: 13, cursor: 'pointer',
+                  }}
+                >
+                  Event Details
+                </button>
+                <button
+                  onClick={() => navigate(`/event/${event.id}/timeline`)}
+                  className="btn-primary"
+                  style={{ padding: '9px 16px', borderRadius: 10, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  Open Workspace <ArrowRight size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

@@ -9,7 +9,7 @@ import { resetPassword, logout } from '../firebase/auth';
 export default function Settings() {
   const navigate = useNavigate();
   const { preference, setTheme } = useTheme();
-  const { currentUser, userProfile, refreshProfile } = useAuth();
+  const { currentUser, userProfile, refreshProfile, isDemoMode, exitDemo, isOrganizer, isEvaluator, isCollegeAdmin, isSuperAdmin } = useAuth();
   
   // Profile states
   const [nameDraft, setDisplayName] = useState(null);
@@ -76,7 +76,7 @@ export default function Settings() {
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
       console.error("Error saving settings:", err);
-      alert("Failed to save settings. Please try again.");
+      setPrivacyMessage("Failed to save settings. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -92,16 +92,30 @@ export default function Settings() {
       setTimeout(() => setResetSuccess(false), 5000);
     } catch (err) {
       console.error("Error resetting password:", err);
-      alert("Failed to send password reset email. Please try again.");
+      setPrivacyMessage("Failed to send password reset email. Please try again.");
     } finally {
       setIsResettingPassword(false);
     }
   };
 
   const handleLogout = async () => {
+    const targetLogin = isSuperAdmin
+      ? '/admin/login'
+      : isCollegeAdmin
+        ? '/college-admin/login'
+        : isOrganizer
+          ? '/organizer/login'
+          : isEvaluator
+            ? '/evaluator/login'
+            : '/login';
     try {
+      if (isDemoMode) {
+        exitDemo();
+        navigate(isSuperAdmin || isCollegeAdmin || isOrganizer || isEvaluator ? targetLogin : '/');
+        return;
+      }
       await logout();
-      navigate('/login');
+      navigate(targetLogin);
     } catch (err) {
       console.error("Error logging out:", err);
     }

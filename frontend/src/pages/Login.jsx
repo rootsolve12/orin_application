@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { loginWithEmail, loginWithGoogle } from '../firebase/auth';
+import { useAuth } from '../contexts/AuthContext';
 
 const GOOGLE_SVG = (
   <svg viewBox="0 0 24 24" width="20" height="20" xmlns="http://www.w3.org/2000/svg">
@@ -19,6 +20,7 @@ const FEATURES = [
 ];
 
 export default function Login() {
+  const { startDemo } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -123,11 +125,14 @@ export default function Login() {
             <span style={{ fontSize: '20px', fontWeight: '800', letterSpacing: '-0.5px' }}>Orin</span>
           </div>
           <div style={{ marginBottom: '32px' }}>
+            <div style={{ display: 'inline-block', padding: '4px 10px', borderRadius: '999px', background: '#F5F3FF', color: '#6D28D9', fontSize: '11px', fontWeight: 800, letterSpacing: '0.5px', marginBottom: '10px' }}>
+              STUDENT & PARTICIPANT PORTAL
+            </div>
             <h1 style={{ fontSize: '28px', fontWeight: '800', color: '#1A1A1A', marginBottom: '6px' }}>
               Welcome back 👋
             </h1>
             <p style={{ color: '#6C757D', fontSize: '15px' }}>
-              Sign in to continue to Orin
+              Sign in with your student account to discover and join events
             </p>
           </div>
 
@@ -210,17 +215,52 @@ export default function Login() {
             </button>
           </form>
 
-          <p style={{ textAlign: 'center', marginTop: '28px', fontSize: '14px', color: '#6C757D' }}>
+          <button
+            type="button"
+            onClick={() => startDemo('participant')}
+            style={{
+              width: '100%', padding: '12px', marginTop: '14px', borderRadius: '12px',
+              border: '1.5px solid #6D28D9', background: '#F5F3FF', color: '#5B21B6',
+              fontWeight: '700', fontSize: '14px', cursor: 'pointer',
+            }}
+          >
+            Launch Student Interactive Demo
+          </button>
+
+          <p style={{ textAlign: 'center', marginTop: '24px', fontSize: '14px', color: '#6C757D' }}>
             Don't have an account?{' '}
             <Link to="/signup" style={{ color: '#7B61FF', fontWeight: '700', textDecoration: 'none' }}>
               Create account
             </Link>
           </p>
 
-          <p style={{ textAlign: 'center', marginTop: '24px', fontSize: '12px', color: '#9CA3AF', lineHeight: '1.5' }}>
+          <div style={{
+            marginTop: '22px', padding: '14px 16px', borderRadius: '12px',
+            background: '#F8FAFC', border: '1px solid #E2E8F0', textAlign: 'center',
+          }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '8px' }}>
+              Signing in as an Organizer, College Admin, or Super Admin?
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '12px' }}>
+              <Link to="/organizer/login" style={{ color: '#4F46E5', fontWeight: 700, textDecoration: 'none', padding: '4px 10px', borderRadius: '999px', background: '#EEF2FF' }}>
+                Organizer Portal
+              </Link>
+              <Link to="/evaluator/login" style={{ color: '#9333EA', fontWeight: 700, textDecoration: 'none', padding: '4px 10px', borderRadius: '999px', background: '#F3E8FF' }}>
+                Evaluator Studio
+              </Link>
+              <Link to="/college-admin/login" style={{ color: '#0F766E', fontWeight: 700, textDecoration: 'none', padding: '4px 10px', borderRadius: '999px', background: '#CCFBF1' }}>
+                College Admin
+              </Link>
+              <Link to="/admin/login" style={{ color: '#0284C7', fontWeight: 700, textDecoration: 'none', padding: '4px 10px', borderRadius: '999px', background: '#E0F2FE' }}>
+                Super Admin
+              </Link>
+            </div>
+          </div>
+
+          <p style={{ textAlign: 'center', marginTop: '20px', fontSize: '12px', color: '#9CA3AF', lineHeight: '1.5' }}>
             By signing in, you agree to our{' '}
-            <span style={{ color: '#7B61FF', cursor: 'pointer' }}>Terms of Service</span> and{' '}
-            <span style={{ color: '#7B61FF', cursor: 'pointer' }}>Privacy Policy</span>
+            <Link to="/terms-of-service" style={{ color: '#7B61FF', textDecoration: 'none' }}>Terms of Service</Link> and{' '}
+            <Link to="/privacy-policy" style={{ color: '#7B61FF', textDecoration: 'none' }}>Privacy Policy</Link>
           </p>
         </div>
       </div>

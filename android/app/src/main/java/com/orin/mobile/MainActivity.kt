@@ -4,21 +4,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
@@ -37,10 +35,37 @@ class MainActivity : ComponentActivity() {
         setContent {
             var theme by remember { mutableStateOf(prefs.getString("theme", "System") ?: "System") }
             val dark = theme == "Dark" || (theme == "System" && isSystemInDarkTheme())
-            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B6FF)) else lightColorScheme(primary = Color(0xFF5635C5))) {
+            val scheme = if (dark) {
+                darkColorScheme(
+                    primary = Color(0xFFC9B6FF),
+                    onPrimary = Color(0xFF28125E),
+                    primaryContainer = Color(0xFF4527A0),
+                    onPrimaryContainer = Color(0xFFEDE7F6),
+                    secondary = Color(0xFF5EEAD4),
+                    secondaryContainer = Color(0xFF134E4A),
+                    onSecondaryContainer = Color(0xFFCCFBF1),
+                    background = Color(0xFF0F172A),
+                    surface = Color(0xFF1E293B),
+                )
+            } else {
+                lightColorScheme(
+                    primary = Color(0xFF6D28D9),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFEDE9FE),
+                    onPrimaryContainer = Color(0xFF4C1D95),
+                    secondary = Color(0xFF0F766E),
+                    secondaryContainer = Color(0xFFCCFBF1),
+                    onSecondaryContainer = Color(0xFF134E4A),
+                    background = Color(0xFFF8FAFC),
+                    surface = Color.White,
+                )
+            }
+            MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize()) {
-                    if (!configured) Box(Modifier.safeDrawingPadding().padding(24.dp)) { Text("ORIN requires its Firebase Android configuration before connecting.") }
-                    else OrinApp(theme) { theme = it; prefs.edit().putString("theme", it).apply() }
+                    OrinApp(theme = theme, firebaseConfigured = configured) { nextTheme ->
+                        theme = nextTheme
+                        prefs.edit().putString("theme", nextTheme).apply()
+                    }
                 }
             }
         }

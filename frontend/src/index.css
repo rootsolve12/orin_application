@@ -746,4 +746,56 @@ input, select, textarea {
 .orin-appearance a { color:var(--primary); }
 :root.dark .btn-primary { background:#6845ca; color:#fff; }
 :root.dark .app-drawer,:root.dark .mobile-bottom-sheet,:root.dark .mobile-bottom-bar { background:var(--surface); color:var(--text-light); }
-@media(prefers-reduced-motion:reduce) { .bg-blob-purple,.bg-blob-blue,.bg-blob-pink,.animate-fade-in-up { animation:none; } .glass-card,.event-card { transition:none; } }
+@media(prefers-reduced-motion:reduce) { .bg-blob-purple,.bg-blob-blue,.bg-blob-pink,.animate-fade-in-up,.orin-skeleton { animation:none; } .glass-card,.event-card { transition:none; } }
+
+/* Skeleton shimmer */
+@keyframes orin-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.orin-skeleton {
+  background: linear-gradient(90deg, var(--border-light) 25%, var(--bg-light) 50%, var(--border-light) 75%);
+  background-size: 200% 100%;
+  animation: orin-shimmer 1.4s infinite linear;
+}
+
+/* Three Distinct Visual Contexts */
+[data-console="college"] {
+  --primary: #0F766E;
+  --primary-light: rgba(15, 118, 110, 0.12);
+  --secondary: #115E59;
+  --bg-light: #F1F5F9;
+  --background: #F1F5F9;
+  --surface: #FFFFFF;
+  --border-light: #CBD5E1;
+}
+:root.dark [data-console="college"] {
+  --primary: #2DD4BF;
+  --primary-light: rgba(45, 212, 191, 0.14);
+  --secondary: #14B8A6;
+  --bg-light: #0B1315;
+  --background: #0B1315;
+  --surface: #111D20;
+  --border-light: #24383D;
+}
+
+[data-console="super"] {
+  --primary: #0EA5E9;
+  --primary-light: rgba(14, 165, 233, 0.14);
+  --secondary: #0284C7;
+  --bg-light: #0F172A;
+  --background: #0F172A;
+  --surface: #1E293B;
+  --text-light: #F8FAFC;
+  --muted-light: #94A3B8;
+  --meta-light: #64748B;
+  --border-light: #334155;
+}
+
+/* Responsive table -> mobile card fallback (< 768px) */
+.orin-table-desktop { display: block; }
+.orin-cards-mobile { display: none; }
+@media (max-width: 768px) {
+  .orin-table-desktop { display: none; }
+  .orin-cards-mobile { display: flex; flex-direction: column; gap: 12px; }
+}

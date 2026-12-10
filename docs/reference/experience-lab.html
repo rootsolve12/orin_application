@@ -1,27 +1,569 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORIN Experience Lab</title><style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap');
-*{box-sizing:border-box}body{margin:0;font:15px Inter,system-ui,sans-serif;--bg:#f5f5fc;--panel:white;--ink:#17182b;--muted:#50536a;--edge:#ddddea;--soft:#eee8ff;background:var(--bg);color:var(--ink)}body.dark{--bg:#111321;--panel:#202336;--ink:#f4f3ff;--muted:#c1c3d7;--edge:#41445b;--soft:#382d59}h1,h2,h3{font-family:'Space Grotesk',system-ui,sans-serif}h1{font-size:clamp(42px,7vw,88px);line-height:1;letter-spacing:-3px}p{color:var(--muted);line-height:1.6}header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px 5%;background:var(--panel);border-bottom:1px solid var(--edge)}button,input,select,textarea{font:inherit}button{cursor:pointer;background:#6543cf;color:white;border:0;border-radius:10px;padding:12px 16px}button.secondary{background:var(--soft);color:var(--ink)}button:focus-visible,input:focus-visible{outline:3px solid #a18aff}input,select,textarea{padding:12px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:8px;max-width:100%}main{padding:28px;flex:1;min-width:0}.shell{display:flex;min-height:85vh}nav{width:220px;background:var(--panel);padding:15px;flex-shrink:0}nav button{display:block;width:100%;text-align:left;background:transparent;color:var(--ink);margin:3px 0}nav button.active{background:var(--soft);font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px}.card{padding:22px;border:1px solid var(--edge);border-radius:18px;background:var(--panel);box-shadow:0 8px 24px #25204c0b}.hero{padding:7%;background:radial-gradient(ellipse at 85% 30%,#8958cf,transparent 50%),linear-gradient(125deg,#15142d,#39316b);color:white;display:flex;align-items:center;gap:30px;overflow:hidden}.hero p{color:#eee9ff}.orb{min-width:220px;height:220px;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff0bc,#d995ed 20%,#7960df 48%,#24507d 80%);box-shadow:0 0 65px #b68aff88;animation:float 5s infinite ease-in-out;position:relative}.orb:after{content:'';position:absolute;inset:-20px;border:2px solid #ffffff77;border-radius:50%;transform:rotateX(60deg) rotateZ(25deg)}@keyframes float{50%{transform:translateY(-16px)}}.poster{padding:28px 18px;border-radius:12px;background:linear-gradient(135deg,#49319a,#d28bd2);color:white;font-size:25px;font-weight:700}.card:nth-child(even) .poster{background:linear-gradient(135deg,#087c83,#54c9aa)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.tag{background:var(--soft);padding:5px 9px;border-radius:20px;font-size:12px}.notice{padding:14px;background:var(--soft);border-radius:10px}label{display:block;margin:12px 0 5px}footer{padding:20px;color:var(--muted)}@media(max-width:650px){.shell{flex-direction:column}nav{display:flex;overflow:auto;width:100%}nav button{white-space:nowrap;width:auto}.hero{flex-direction:column;align-items:start}main{padding:16px}header{flex-wrap:wrap}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}body.reduce *{animation:none!important}
-</style><header><button class="secondary" id="home">ORIN.</button><span>Experience lab · fictional data</span><select id="role" aria-label="Workspace"><option>Student</option><option>Organizer</option><option>Evaluator</option><option>Institution</option><option>Admin</option></select></header><div id="app"></div><footer>Isolated demo · No production API calls or credentials</footer><script>
-const seed=()=>[{title:'Futurecraft',type:'Hackathon',date:'2027-01-16',deadline:'2027-01-14',round:1,people:[{name:'Maya R.',team:'Pixel Labs',status:'Pending',check:false},{name:'Arjun K.',team:'Code Collective',status:'Approved',check:false}],projects:[{name:'Smart Campus',score:[8,7,8,9,7,8],feedback:'',saved:false,short:false},{name:'Green Transit',score:[7,8,7,8,9,7],feedback:'',saved:false,short:false}],joined:false,saved:false,published:false,cert:false,notes:[]},{title:'Design Assembly',type:'Workshop',date:'2027-01-22',deadline:'2027-01-20',round:1,people:[{name:'Sara M.',team:'Studio North',status:'Pending',check:false},{name:'Dev P.',team:'Design Forge',status:'Approved',check:false}],projects:[{name:'Accessible Learning',score:[8,8,9,7,8,8],feedback:'',saved:false,short:false},{name:'Campus Wayfinding',score:[7,9,8,8,7,9],feedback:'',saved:false,short:false}],joined:false,saved:false,published:false,cert:false,notes:[]}];
-let data=seed(),role='Student',page='Landing',idx=0,theme='System',reduce=false,msg='',compare=[],search='';const menus={Student:['Today','Discover','Compare','My journey','Teams','Skill passport','Settings'],Organizer:['Overview','Event builder','Event management','Registrations','Teams','Live operations','Submissions','Evaluation','Results','Certificates','Communications','Analytics','Settings'],Evaluator:['Overview','Evaluation','Results','Settings'],Institution:['Overview','Analytics','Settings'],Admin:['Overview','Registrations','Settings']};const app=document.getElementById('app');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const b=(t,a)=>'<button onclick="'+a+'">'+t+'</button>';function go(p){page=p;msg='';render()}function say(t){msg=t;render()}function card(t,d,a=''){return '<article class="card"><h3>'+esc(t)+'</h3><p>'+esc(d)+'</p>'+a+'</article>'}function selectEvent(i,p){idx=i;go(p)}function appearance(){document.body.classList.toggle('dark',theme==='Dark'||theme==='System'&&matchMedia('(prefers-color-scheme: dark)').matches);document.body.classList.toggle('reduce',reduce)}function eventCards(){return data.map((e,i)=>({e,i})).filter(({e})=>(e.title+' '+e.type).toLowerCase().includes(search.toLowerCase())).map(({e,i})=>'<article class="card"><div class="poster">'+esc(e.title)+'</div><p>'+e.type+' · '+e.date+'</p><div class="row">'+b('Explore','selectEvent('+i+',\'Details\')')+b(e.saved?'Saved':'Save','data['+i+'].saved=!data['+i+'].saved;render()')+b(compare.includes(i)?'Selected':'Compare','compare=compare.includes('+i+')?compare.filter(x=>x!=='+i+'):[...compare,'+i+'];render()')+'</div></article>').join('')||'<p>No matching events.</p>'}
-function render(){appearance();let e=data[idx],c='';if(page==='Landing'){app.innerHTML='<section class="hero"><div><span>THE OPPORTUNITY ECOSYSTEM</span><h1>Experience more.<br>Become more.</h1><p>Discover opportunities, build teams and turn experiences into evidence.</p>'+b('Explore ORIN',"go('Discover')")+'</div><div class="orb" aria-hidden="true"></div></section><main><h2>Featured experiences</h2><div class="grid">'+eventCards()+'</div></main>';return}
-if(page==='Today'||page==='Overview')c='<h1 style="font-size:42px">'+(role==='Student'?'Your future, in motion.':role+' command centre')+'</h1><div class="grid">'+card('Active experiences',data.length,b('Explore',"go('"+(role==='Student'?'Discover':'Event management')+"')"))+card('Registrations',data.reduce((a,x)=>a+x.people.length,0))+card('Projects',data.reduce((a,x)=>a+x.projects.length,0))+card('Published results',data.filter(x=>x.published).length)+'</div>';
-else if(page==='Discover')c='<h2>Opportunity radar</h2><input placeholder="Search opportunities" value="'+esc(search)+'" oninput="search=this.value;document.getElementById(\'results\').innerHTML=eventCards()"><div class="grid" id="results">'+eventCards()+'</div>';
-else if(page==='Compare')c='<h2>Compare opportunities</h2><div class="grid">'+compare.map(i=>card(data[i].title,data[i].type+' · '+data[i].date,b('Explore','selectEvent('+i+',\'Details\')'))).join('')+'</div>';
-else if(page==='Details')c='<div class="poster">'+esc(e.title)+'</div><p>'+e.type+' · '+e.date+'</p><h3>Registration → Preparation → Participation → Evaluation → Recognition</h3>'+b(e.joined?'Open journey':'Register in demo',"eJoin()") ;
-else if(page==='My journey')c='<h2>Your experiences</h2>'+data.filter(x=>x.joined).map(x=>card(x.title,'Round '+x.round+' · '+(x.published?'Results available':'In progress'))).join('');
-else if(page==='Teams')c='<h2>Team workspace</h2><div class="grid">'+e.people.map(p=>card(p.team,p.name+' · '+p.status)).join('')+'</div>';
-else if(page==='Skill passport'||page==='Certificates')c='<h2>Credential studio</h2>'+card(e.title,e.cert?'Sample credential issued':'Awaiting recognition',role==='Organizer'?b('Issue credential',"if(data[idx].published){data[idx].cert=true;render()}else say('Publish results first')"):'');
-else if(page==='Event builder')c='<h2>Event architect</h2><label>Title</label><input id="title"><label>Type</label><select id="type"><option>Hackathon</option><option>Workshop</option></select><label>Date</label><input type="date" id="date">'+b('Create sample event',"createEvent()");
-else if(page==='Event management')c='<h2>'+esc(e.title)+'</h2><label>Registration deadline</label><input type="date" value="'+e.deadline+'" onchange="data[idx].deadline=this.value"><h3>Round '+e.round+'/4</h3>'+b('Advance round',"advance()");
-else if(page==='Registrations')c='<h2>Participant screening</h2>'+b('Export CSV',"exportCsv()")+e.people.map((p,i)=>card(p.name,p.team+' · '+p.status,b('Approve','status('+i+',\'Approved\')')+' '+b('Reject','status('+i+',\'Rejected\')'))).join('');
-else if(page==='Live operations')c='<h2>Live event operations</h2><p>Round '+e.round+'</p>'+b('Advance round','advance()')+'<label>Demo pass (ORIN-1 or ORIN-2)</label><input id="pass">'+b('Verify check-in','checkin()')+'<label>Emergency announcement</label><textarea id="note"></textarea>'+b('Record broadcast','broadcast()');
-else if(page==='Submissions'||page==='Evaluation')c='<h2>Evaluation studio</h2>'+e.projects.map((p,i)=>'<article class="card"><h3>'+esc(p.name)+'</h3>'+['Innovation','Technical depth','Problem solving','Feasibility','Impact','Presentation'].map((k,j)=>'<label>'+k+' · '+p.score[j]+'/10</label><input type="range" min="0" max="10" value="'+p.score[j]+'" onchange="data[idx].projects['+i+'].score['+j+']=Number(this.value);render()">').join('')+'<label>Feedback</label><textarea oninput="data[idx].projects['+i+'].feedback=this.value">'+esc(p.feedback)+'</textarea><div class="row">'+b('Save evaluation','saveReview('+i+')')+b(p.short?'Shortlisted':'Shortlist','data[idx].projects['+i+'].short=!data[idx].projects['+i+'].short;render()')+'</div></article>').join('');
-else if(page==='Results')c='<h2>Rankings</h2>'+[...e.projects].sort((a,b)=>sum(b)-sum(a)).map(p=>card(p.name,p.saved?sum(p)+'/60':'Pending evaluation')).join('')+b('Publish results',"if(data[idx].projects.length&&data[idx].projects.every(p=>p.saved)){data[idx].published=true;say('Sample results published')}else say('Complete all evaluations first')");
-else if(page==='Communications')c='<h2>Announcements</h2><textarea id="note"></textarea>'+b('Record announcement','broadcast()')+e.notes.map(n=>card('Announcement',n)).join('');
-else if(page==='Analytics')c='<h2>Event intelligence</h2><div class="grid">'+card('Registrations',e.people.length)+card('Approved',e.people.filter(p=>p.status==='Approved').length)+card('Attendance',e.people.filter(p=>p.check).length)+card('Evaluations',e.projects.filter(p=>p.saved).length)+'</div>';
-else if(page==='Settings')c='<h2>Appearance</h2><div class="row">'+['Light','Dark','System'].map(t=>b(t+(theme===t?' ✓':''),"theme='"+t+"';render()")).join('')+'</div><label><input type="checkbox" '+(reduce?'checked':'')+' onchange="reduce=this.checked;appearance()"> Reduce motion</label>'+b('Reset sample data',"data=seed();idx=0;compare=[];render()");
-app.innerHTML='<div class="shell"><nav>'+menus[role].map(p=>'<button class="'+(p===page?'active':'')+'" onclick="go(\''+p+'\')">'+p+'</button>').join('')+'</nav><main><div class="row"><label>Active sample event</label><select onchange="idx=Number(this.value);render()">'+data.map((x,i)=>'<option value="'+i+'" '+(idx===i?'selected':'')+'>'+esc(x.title)+'</option>').join('')+'</select></div>'+(msg?'<p class="notice" role="status">'+esc(msg)+'</p>':'')+c+'</main></div>'}
-function eJoin(){data[idx].joined=true;go('My journey')}function status(i,s){data[idx].people[i].status=s;if(s!=='Approved')data[idx].people[i].check=false;render()}function advance(){if(data[idx].round<4)data[idx].round++;else msg='Final round reached';render()}function checkin(){let p=data[idx].people[Number(document.getElementById('pass').value.trim().replace(/^ORIN-/i,''))-1];if(!p)return say('Invalid pass');if(p.status!=='Approved')return say('Approval required');if(p.check)return say('Already checked in');p.check=true;say('Check-in recorded')}function broadcast(){let n=document.getElementById('note').value.trim();if(n){data[idx].notes.push(n);say('Sample announcement recorded')}else say('Enter an announcement')}function sum(p){return p.score.reduce((a,b)=>a+b,0)}function saveReview(i){let p=data[idx].projects[i];if(!p.feedback.trim())return say('Feedback required');p.saved=true;say('Evaluation saved')}function createEvent(){let title=document.getElementById('title').value.trim(),date=document.getElementById('date').value;if(!title||!date)return say('Title and date required');data.push({title,type:document.getElementById('type').value,date,deadline:date,round:1,people:[],projects:[],notes:[],joined:false,saved:false,published:false,cert:false});idx=data.length-1;go('Event management')}function exportCsv(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['Name,Team,Status,Checked in\n'+data[idx].people.map(p=>[p.name,p.team,p.status,p.check].join(',')).join('\n')],{type:'text/csv'}));a.download='orin-demo.csv';a.click();URL.revokeObjectURL(a.href)}
-document.getElementById('home').onclick=()=>go('Landing');document.getElementById('role').onchange=e=>{role=e.target.value;go(role==='Student'?'Today':'Overview')};matchMedia('(prefers-color-scheme: dark)').addEventListener('change',appearance);render();
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ORIN Experience Lab · Showcase & Role Simulator</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 15px/1.55 Inter, system-ui, sans-serif;
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --panel-soft: #f8f7ff;
+      --ink: #0f172a;
+      --muted: #5b6478;
+      --edge: #e2e8f0;
+      --soft: #ede9fe;
+      --primary: #6d28d9;
+      --accent: #0f766e;
+      background: var(--bg);
+      color: var(--ink);
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+    body.dark {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-soft: #1c2440;
+      --ink: #f8fafc;
+      --muted: #a8b3cf;
+      --edge: #27324f;
+      --soft: #2e2459;
+      --primary: #a78bfa;
+      --accent: #5eead4;
+    }
+    h1, h2, h3 { font-family: 'Space Grotesk', system-ui, sans-serif; margin-top: 0; }
+    p { color: var(--muted); }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 5%;
+      background: color-mix(in srgb, var(--panel) 88%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--edge);
+    }
+    button, input, select, textarea { font: inherit; }
+    button {
+      cursor: pointer;
+      background: var(--primary);
+      color: #ffffff;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    body.dark button { color: #0f172a; }
+    body.dark button.secondary, body.dark header button.secondary { color: var(--ink); }
+    button.secondary { background: var(--soft); color: var(--ink); }
+    button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--edge); }
+    button:hover { transform: translateY(-1px); }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #a78bfa; outline-offset: 2px; }
+    input, select, textarea {
+      padding: 10px 12px;
+      border: 1px solid var(--edge);
+      background: var(--panel);
+      color: var(--ink);
+      border-radius: 10px;
+      max-width: 100%;
+    }
+    main { padding: 28px; flex: 1; min-width: 0; }
+    .shell { display: flex; min-height: 85vh; }
+    nav {
+      width: 232px;
+      background: var(--panel);
+      border-right: 1px solid var(--edge);
+      padding: 18px 14px;
+      flex-shrink: 0;
+    }
+    nav button {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      color: var(--ink);
+      margin: 3px 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-weight: 500;
+    }
+    body.dark nav button { color: var(--ink); }
+    nav button.active {
+      background: var(--soft);
+      color: var(--primary);
+      font-weight: 700;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; }
+    .card {
+      padding: 22px;
+      border: 1px solid var(--edge);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+    }
+    .hero {
+      padding: clamp(40px, 6vw, 76px) 5%;
+      background: radial-gradient(circle at 80% 25%, rgba(167, 139, 250, 0.35), transparent 52%),
+                  radial-gradient(circle at 15% 85%, rgba(20, 184, 166, 0.25), transparent 45%),
+                  linear-gradient(135deg, #0f1028 0%, #261e54 55%, #18304d 100%);
+      color: #ffffff;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+      align-items: center;
+      gap: 36px;
+    }
+    .hero h1 { font-size: clamp(36px, 5.5vw, 68px); line-height: 1.02; letter-spacing: -0.04em; margin-bottom: 16px; }
+    .hero p { color: #e2e8f0; max-width: 54ch; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      margin-bottom: 18px;
+    }
+    .slide-stage {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 22px;
+      padding: 24px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      min-height: 290px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      animation: slideFade 0.35s ease;
+    }
+    @keyframes slideFade {
+      from { opacity: 0.45; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .slide-kpi {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .slide-kpi strong { display: block; font-size: 18px; color: #ffffff; }
+    .slide-kpi span { font-size: 11px; color: #cbd5e1; }
+    .slide-dots { display: flex; gap: 6px; align-items: center; }
+    .slide-dot {
+      width: 24px; height: 6px; border-radius: 999px; border: 0; padding: 0;
+      background: rgba(255, 255, 255, 0.25); cursor: pointer;
+    }
+    .slide-dot.active { width: 38px; background: #c4b5fd; }
+    .deck-section { padding: 42px 5% 18px; max-width: 1260px; margin: 0 auto; }
+    .poster {
+      padding: 24px 18px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #4c1d95, #9333ea);
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .card:nth-child(even) .poster { background: linear-gradient(135deg, #0f766e, #14b8a6); }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--soft);
+      color: var(--primary);
+    }
+    .notice { padding: 14px 16px; background: var(--soft); border-radius: 12px; font-weight: 600; margin-bottom: 16px; }
+    label { display: block; margin: 10px 0 4px; font-size: 13px; font-weight: 600; }
+    footer { padding: 24px 5%; color: var(--muted); border-top: 1px solid var(--edge); font-size: 13px; }
+    @media (max-width: 820px) {
+      .hero { grid-template-columns: 1fr; }
+      .shell { flex-direction: column; }
+      nav { display: flex; overflow: auto; width: 100%; border-right: 0; border-bottom: 1px solid var(--edge); }
+      nav button { white-space: nowrap; width: auto; }
+      main { padding: 16px; }
+      header { flex-wrap: wrap; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+    body.reduce * { animation: none !important; transition: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <button class="secondary" id="home">ORIN.</button>
+      <span class="pill">Experience Lab · Interactive Showcase</span>
+    </div>
+    <div class="row">
+      <label for="role" style="margin:0">Role:</label>
+      <select id="role" aria-label="Workspace">
+        <option>Student</option>
+        <option>Organizer</option>
+        <option>Evaluator</option>
+        <option>Institution</option>
+        <option>Admin</option>
+      </select>
+    </div>
+  </header>
+  <div id="app"></div>
+  <footer>Isolated interactive design showcase · Supports all 5 ORIN roles (Student, Organizer, Evaluator, Institution, Admin)</footer>
+
+  <script>
+    const SLIDES = [
+      {
+        tag: 'Slide 01 · Discovery & Radar',
+        title: 'Find skill-matched campus challenges fast',
+        body: 'Filter hackathons, workshops, and coding sprints by mode, deadline, and stack — then compare opportunities side by side.',
+        role: 'Student',
+        targetPage: 'Discover',
+        metrics: [['3', 'Active Tracks'], ['94%', 'Skill Match'], ['Side-by-Side', 'Compare View']],
+      },
+      {
+        tag: 'Slide 02 · Teams & Multi-Round Execution',
+        title: 'Collaborate inside structured event rounds',
+        body: 'Form invite-code teams, track round deadlines, unlock submission studios automatically, and carry QR attendance passes on mobile.',
+        role: 'Student',
+        targetPage: 'My journey',
+        metrics: [['4 Rounds', 'Live Progression'], ['1-Click', 'QR Check-In'], ['Realtime', 'Team Chat']],
+      },
+      {
+        tag: 'Slide 03 · Organizer Command Center',
+        title: 'Approve applicants, scan passes, publish results',
+        body: 'Manage rosters, advance event phases, export CSV participant tables, broadcast pinned alerts, and bulk-issue credentials.',
+        role: 'Organizer',
+        targetPage: 'Overview',
+        metrics: [['Bulk', 'Screening'], ['Idempotent', 'QR Scan'], ['PDF + Hash', 'Credentials']],
+      },
+      {
+        tag: 'Slide 04 · Evaluator Rubric Studio',
+        title: 'Blind rubric scoring across 6 weighted criteria',
+        body: 'Judges score Innovation, Technical Depth, Problem Solving, Feasibility, Impact, and Presentation with conflict declarations.',
+        role: 'Evaluator',
+        targetPage: 'Evaluation',
+        metrics: [['6 Criteria', '0–10 Scale'], ['Shortlist', 'Curation'], ['COI Guard', 'Conflict Check']],
+      },
+      {
+        tag: 'Slide 05 · Institutional & Root Governance',
+        title: 'Campus oversight and immutable audit logs',
+        body: 'College Admins verify campus organizers, while Super Admins oversee multi-college moderation, support tickets, and platform health.',
+        role: 'Institution',
+        targetPage: 'Overview',
+        metrics: [['Scoped', 'College Admin'], ['Global', 'Moderation'], ['Audited', 'Role Changes']],
+      },
+    ];
+
+    const seed = () => ({
+      events: [
+        {
+          title: 'Futurecraft AI Hackathon',
+          type: 'Hackathon',
+          date: '2027-01-16',
+          deadline: '2027-01-14',
+          round: 2,
+          people: [
+            { name: 'Maya R.', team: 'Pixel Labs', status: 'Pending', check: false },
+            { name: 'Arjun K.', team: 'Code Collective', status: 'Approved', check: false },
+          ],
+          projects: [
+            { name: 'Smart Campus Grid', score: [8, 7, 8, 9, 7, 8], feedback: 'Strong hardware telemetry.', saved: true, short: true, conflict: false },
+            { name: 'Green Transit Copilot', score: [7, 8, 7, 8, 9, 7], feedback: '', saved: false, short: false, conflict: false },
+          ],
+          joined: true,
+          saved: false,
+          published: false,
+          cert: false,
+          notes: ['Prototype submission lock closes Sunday 11:59 PM.'],
+        },
+        {
+          title: 'Design Assembly Workshop',
+          type: 'Workshop',
+          date: '2027-01-22',
+          deadline: '2027-01-20',
+          round: 1,
+          people: [
+            { name: 'Sara M.', team: 'Studio North', status: 'Pending', check: false },
+            { name: 'Dev P.', team: 'Design Forge', status: 'Approved', check: true },
+          ],
+          projects: [
+            { name: 'Accessible Learning', score: [8, 8, 9, 7, 8, 8], feedback: '', saved: false, short: false, conflict: false },
+          ],
+          joined: false,
+          saved: true,
+          published: false,
+          cert: false,
+          notes: [],
+        },
+      ],
+      organizerRequests: [
+        { name: 'Diya Nair', college: 'IIT Madras', club: 'WebOps & AI Club', status: 'Pending' },
+        { name: 'Karthik Rao', college: 'NIT Trichy', club: 'Robotics Society', status: 'Pending' },
+      ],
+      flaggedEvents: [
+        { id: 'FLG-104', event: 'External Coding Marathon', reason: 'Unverified prize claim', status: 'Open' },
+      ],
+      auditLogs: [
+        'Verified IIT Madras College Admin session',
+        'Approved Organizer Maya Krishnan (IIT Madras)',
+      ],
+    });
+
+    let state = seed();
+    let role = 'Student';
+    let page = 'Landing';
+    let idx = 0;
+    let slideIdx = 0;
+    let theme = 'System';
+    let reduce = false;
+    let msg = '';
+    let compare = [];
+    let search = '';
+
+    const menus = {
+      Student: ['Today', 'Discover', 'Compare', 'My journey', 'Teams', 'Skill passport', 'Settings'],
+      Organizer: ['Overview', 'Event builder', 'Event management', 'Registrations', 'Teams', 'Live operations', 'Submissions', 'Evaluation', 'Results', 'Certificates', 'Communications', 'Analytics', 'Settings'],
+      Evaluator: ['Overview', 'Evaluation', 'Results', 'Settings'],
+      Institution: ['Overview', 'Approvals', 'Analytics', 'Settings'],
+      Admin: ['Overview', 'Registrations', 'Moderation', 'Settings'],
+    };
+
+    const app = document.getElementById('app');
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const btn = (label, onclick, cls = '') => `<button class="${cls}" onclick="${onclick}">${label}</button>`;
+    function go(p) { page = p; msg = ''; render(); }
+    function say(t) { msg = t; render(); }
+    function selectEvent(i, p) { idx = i; go(p); }
+    function sum(p) { return p.score.reduce((a, b) => a + b, 0); }
+
+    function appearance() {
+      document.body.classList.toggle('dark', theme === 'Dark' || (theme === 'System' && matchMedia('(prefers-color-scheme: dark)').matches));
+      document.body.classList.toggle('reduce', reduce);
+    }
+
+    function openSlideWorkspace(nextRole, nextPage) {
+      role = nextRole;
+      document.getElementById('role').value = role;
+      go(nextPage);
+    }
+
+    function eventCards() {
+      return state.events
+        .map((e, i) => ({ e, i }))
+        .filter(({ e }) => (e.title + ' ' + e.type).toLowerCase().includes(search.toLowerCase()))
+        .map(({ e, i }) => `
+          <article class="card">
+            <div class="poster">${esc(e.title)}</div>
+            <div class="row" style="margin-bottom:8px">
+              <span class="pill">${esc(e.type)}</span>
+              <span class="pill">Round ${e.round}/4</span>
+              ${e.published ? '<span class="pill">Results Live</span>' : ''}
+            </div>
+            <p>${esc(e.date)} · ${e.people.length} participants · ${e.projects.length} submissions</p>
+            <div class="row">
+              ${btn('Explore', `selectEvent(${i},'Details')`)}
+              ${btn(e.saved ? 'Saved ★' : 'Save', `state.events[${i}].saved=!state.events[${i}].saved;render()`, 'secondary')}
+              ${btn(compare.includes(i) ? 'Selected ✓' : 'Compare', `compare=compare.includes(${i})?compare.filter(x=>x!==${i}):[...compare,${i}];render()`, 'ghost')}
+            </div>
+          </article>
+        `).join('') || '<p>No matching events.</p>';
+    }
+
+    function renderLanding() {
+      const s = SLIDES[slideIdx];
+      app.innerHTML = `
+        <section class="hero">
+          <div>
+            <span class="eyebrow">ORIN PLATFORM · 5 CONNECTED WORKSPACES</span>
+            <h1>Experience more.<br>Become more.</h1>
+            <p>Discover campus events, build teams, submit prototypes, run rubric judging, and verify digital credentials across web and mobile.</p>
+            <div class="row" style="margin-top:24px">
+              ${btn('Explore ORIN', "openSlideWorkspace('Student','Discover')")}
+              ${btn('Organizer Console', "openSlideWorkspace('Organizer','Overview')", 'secondary')}
+              ${btn('Evaluator Studio', "openSlideWorkspace('Evaluator','Evaluation')", 'secondary')}
+            </div>
+          </div>
+          <div class="slide-stage" aria-live="polite">
+            <div>
+              <span class="eyebrow" style="margin-bottom:12px">${esc(s.tag)}</span>
+              <h2 style="font-size:24px;color:#fff;margin-bottom:8px">${esc(s.title)}</h2>
+              <p style="font-size:14px;color:#dbeafe;margin:0">${esc(s.body)}</p>
+            </div>
+            <div class="slide-kpis">
+              ${s.metrics.map(([val, lbl]) => `<div class="slide-kpi"><strong>${esc(val)}</strong><span>${esc(lbl)}</span></div>`).join('')}
+            </div>
+            <div class="row" style="justify-content:space-between">
+              <div class="slide-dots">
+                ${SLIDES.map((_, i) => `<button class="slide-dot ${i === slideIdx ? 'active' : ''}" aria-label="Slide ${i + 1}" onclick="slideIdx=${i};render()"></button>`).join('')}
+              </div>
+              <div class="row">
+                ${btn('←', `slideIdx=(slideIdx+${SLIDES.length}-1)%${SLIDES.length};render()`, 'secondary')}
+                ${btn('→', `slideIdx=(slideIdx+1)%${SLIDES.length};render()`, 'secondary')}
+                ${btn('Open View', `openSlideWorkspace('${s.role}','${s.targetPage}')`)}
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="deck-section">
+          <div class="row" style="justify-content:space-between;margin-bottom:16px">
+            <h2 style="margin:0">Featured Experiences</h2>
+            <span class="pill">${state.events.length} Live Seeded Events</span>
+          </div>
+          <div class="grid">${eventCards()}</div>
+        </section>
+      `;
+    }
+
+    function render() {
+      appearance();
+      if (page === 'Landing') { renderLanding(); return; }
+      const e = state.events[idx];
+      let c = '';
+
+      if (page === 'Today' || page === 'Overview') {
+        c = `
+          <h1 style="font-size:34px;margin-bottom:18px">${role === 'Student' ? 'Your future, in motion.' : `${role} Command Centre`}</h1>
+          <div class="grid">
+            <article class="card"><h3>Active Experiences</h3><p style="font-size:28px;font-weight:800;margin:8px 0">${state.events.length}</p>${btn('Open Events', `go('${role === 'Student' ? 'Discover' : role === 'Evaluator' ? 'Evaluation' : 'Event management'}')`)}</article>
+            <article class="card"><h3>Registrations</h3><p style="font-size:28px;font-weight:800;margin:8px 0">${state.events.reduce((a, x) => a + x.people.length, 0)}</p></article>
+            <article class="card"><h3>Submissions</h3><p style="font-size:28px;font-weight:800;margin:8px 0">${state.events.reduce((a, x) => a + x.projects.length, 0)}</p></article>
+            <article class="card"><h3>Published Results</h3><p style="font-size:28px;font-weight:800;margin:8px 0">${state.events.filter((x) => x.published).length}</p></article>
+          </div>
+        `;
+      } else if (page === 'Discover') {
+        c = `<h2>Opportunity Radar</h2><input placeholder="Search opportunities..." value="${esc(search)}" oninput="search=this.value;document.getElementById('results').innerHTML=eventCards()" style="width:100%;max-width:420px;margin-bottom:18px"><div class="grid" id="results">${eventCards()}</div>`;
+      } else if (page === 'Compare') {
+        c = `<h2>Compare Opportunities</h2><div class="grid">${compare.map((i) => `<article class="card"><h3>${esc(state.events[i].title)}</h3><p>${state.events[i].type} · ${state.events[i].date} · Round ${state.events[i].round}/4</p>${btn('Open Details', `selectEvent(${i},'Details')`)}</article>`).join('') || '<p>Select two events from Discover or Landing to compare them.</p>'}</div>`;
+      } else if (page === 'Details') {
+        c = `<div class="poster">${esc(e.title)}</div><p>${esc(e.type)} · ${esc(e.date)} · Round ${e.round}/4</p><h3>Registration → Preparation → Participation → Evaluation → Recognition</h3>${btn(e.joined ? 'Open Journey' : 'Register in Demo', 'eJoin()')}`;
+      } else if (page === 'My journey') {
+        c = `<h2>Your Experiences</h2><div class="grid">${state.events.filter((x) => x.joined).map((x) => `<article class="card"><h3>${esc(x.title)}</h3><p>Round ${x.round}/4 · ${x.published ? 'Results published' : 'In progress'}</p></article>`).join('') || '<p>No joined events yet.</p>'}</div>`;
+      } else if (page === 'Teams') {
+        c = `<h2>Team Workspace</h2><div class="grid">${e.people.map((p) => `<article class="card"><h3>${esc(p.team)}</h3><p>${esc(p.name)} · <span class="pill">${esc(p.status)}</span></p></article>`).join('')}</div>`;
+      } else if (page === 'Skill passport' || page === 'Certificates') {
+        c = `<h2>Credential Studio</h2><article class="card"><h3>${esc(e.title)}</h3><p>${e.cert ? 'Verified Credential Issued (ORIN-v1)' : 'Awaiting evaluation & publication'}</p>${role === 'Organizer' ? btn('Issue Credential', "if(state.events[idx].published){state.events[idx].cert=true;say('Credential issued');}else say('Publish results first.')") : ''}</article>`;
+      } else if (page === 'Event builder') {
+        c = `<h2>Event Architect</h2><div class="card" style="max-width:520px"><label>Title</label><input id="title" style="width:100%"><label>Type</label><select id="type" style="width:100%"><option>Hackathon</option><option>Workshop</option><option>Competition</option></select><label>Date</label><input type="date" id="date" style="width:100%"><div style="margin-top:16px">${btn('Create Sample Event', 'createEvent()')}</div></div>`;
+      } else if (page === 'Event management') {
+        c = `<h2>${esc(e.title)}</h2><div class="card" style="max-width:520px"><label>Registration deadline</label><input type="date" value="${esc(e.deadline)}" onchange="state.events[idx].deadline=this.value"><h3>Current Round: ${e.round}/4</h3>${btn('Advance Round', 'advance()')}</div>`;
+      } else if (page === 'Registrations') {
+        c = `<h2>Participant Screening</h2><div style="margin-bottom:14px">${btn('Export CSV', 'exportCsv()', 'secondary')}</div><div class="grid">${e.people.map((p, i) => `<article class="card"><h3>${esc(p.name)}</h3><p>${esc(p.team)} · <span class="pill">${esc(p.status)}</span></p><div class="row">${btn('Approve', `setStatus(${i},'Approved')`)} ${btn('Reject', `setStatus(${i},'Rejected')`, 'secondary')}</div></article>`).join('')}</div>`;
+      } else if (page === 'Live operations') {
+        c = `<h2>Live Event Operations</h2><div class="card" style="max-width:520px"><p>Current Round ${e.round}/4</p>${btn('Advance Round', 'advance()')}<label>Demo pass (ORIN-1 or ORIN-2)</label><input id="pass" style="width:100%"><div style="margin-top:10px">${btn('Verify Check-In', 'checkin()')}</div><label>Emergency announcement</label><textarea id="note" style="width:100%"></textarea><div style="margin-top:10px">${btn('Record Broadcast', 'broadcast()')}</div></div>`;
+      } else if (page === 'Submissions' || page === 'Evaluation') {
+        c = `<h2>Evaluation Studio</h2><div class="grid">${e.projects.map((p, i) => `
+          <article class="card">
+            <div class="row" style="justify-content:space-between">
+              <h3 style="margin:0">${esc(p.name)}</h3>
+              <span class="pill">${p.conflict ? 'Conflict' : p.saved ? `Scored ${sum(p)}/60` : 'Pending'}</span>
+            </div>
+            ${['Innovation', 'Technical depth', 'Problem solving', 'Feasibility', 'Impact', 'Presentation'].map((k, j) => `<label>${k} · ${p.score[j]}/10</label><input type="range" min="0" max="10" value="${p.score[j]}" onchange="state.events[idx].projects[${i}].score[${j}]=Number(this.value);render()" style="width:100%">`).join('')}
+            <label>Feedback</label>
+            <textarea style="width:100%" oninput="state.events[idx].projects[${i}].feedback=this.value">${esc(p.feedback)}</textarea>
+            <div class="row" style="margin-top:12px">
+              ${btn('Save Evaluation', `saveReview(${i})`)}
+              ${btn(p.short ? 'Shortlisted ★' : 'Shortlist', `state.events[idx].projects[${i}].short=!state.events[idx].projects[${i}].short;render()`, 'secondary')}
+              ${btn('Flag Conflict', `state.events[idx].projects[${i}].conflict=true;say('Conflict declared');`, 'ghost')}
+            </div>
+          </article>`).join('')}</div>`;
+      } else if (page === 'Results') {
+        c = `<h2>Rankings</h2><div class="grid" style="margin-bottom:16px">${[...e.projects].sort((a, b) => sum(b) - sum(a)).map((p, r) => `<article class="card"><h3>#${r + 1} ${esc(p.name)}</h3><p>${p.saved ? `${sum(p)}/60 pts` : 'Pending evaluation'}</p></article>`).join('')}</div>${role === 'Organizer' ? btn('Publish Results', "if(state.events[idx].projects.length&&state.events[idx].projects.every(p=>p.saved||p.conflict)){state.events[idx].published=true;say('Sample results published');}else say('Complete all project evaluations first.')") : ''}`;
+      } else if (page === 'Communications') {
+        c = `<h2>Announcements</h2><textarea id="note" style="width:100%;max-width:520px"></textarea><div style="margin:10px 0 18px">${btn('Record Announcement', 'broadcast()')}</div><div class="grid">${e.notes.map((n) => `<article class="card"><h3>Broadcast</h3><p>${esc(n)}</p></article>`).join('')}</div>`;
+      } else if (page === 'Approvals') {
+        c = `<h2>Campus Organizer Requests</h2><div class="grid">${state.organizerRequests.map((r, i) => `<article class="card"><h3>${esc(r.name)}</h3><p>${esc(r.college)} · ${esc(r.club)} · <span class="pill">${esc(r.status)}</span></p><div class="row">${btn('Approve', `approveOrg(${i},'Approved')`)} ${btn('Reject', `approveOrg(${i},'Rejected')`, 'secondary')}</div></article>`).join('')}</div>`;
+      } else if (page === 'Moderation') {
+        c = `<h2>Platform Moderation & Audit Log</h2><div class="grid" style="margin-bottom:20px">${state.flaggedEvents.map((f, i) => `<article class="card"><h3>${esc(f.event)}</h3><p>${esc(f.reason)} · <span class="pill">${esc(f.status)}</span></p><div class="row">${btn('Pause Event', `resolveFlag(${i},'Paused')`)} ${btn('Dismiss', `resolveFlag(${i},'Dismissed')`, 'secondary')}</div></article>`).join('')}</div><article class="card"><h3>Audit Trail</h3>${state.auditLogs.map((l) => `<p style="margin:4px 0">• ${esc(l)}</p>`).join('')}</article>`;
+      } else if (page === 'Analytics') {
+        c = `<h2>Event Intelligence</h2><div class="grid"><article class="card"><h3>Registrations</h3><p style="font-size:28px;font-weight:800">${e.people.length}</p></article><article class="card"><h3>Approved</h3><p style="font-size:28px;font-weight:800">${e.people.filter((p) => p.status === 'Approved').length}</p></article><article class="card"><h3>Checked In</h3><p style="font-size:28px;font-weight:800">${e.people.filter((p) => p.check).length}</p></article><article class="card"><h3>Evaluated</h3><p style="font-size:28px;font-weight:800">${e.projects.filter((p) => p.saved).length}</p></article></div>`;
+      } else if (page === 'Settings') {
+        c = `<h2>Appearance & Controls</h2><div class="card" style="max-width:520px"><div class="row">${['Light', 'Dark', 'System'].map((t) => btn(t + (theme === t ? ' ✓' : ''), `theme='${t}';render()`, theme === t ? '' : 'secondary')).join('')}</div><label style="margin-top:16px"><input type="checkbox" ${reduce ? 'checked' : ''} onchange="reduce=this.checked;appearance()"> Reduce motion</label><div style="margin-top:16px">${btn('Reset Sample Data', "state=seed();idx=0;compare=[];say('Demo data reset');", 'secondary')}</div></div>`;
+      }
+
+      app.innerHTML = `
+        <div class="shell">
+          <nav>${menus[role].map((p) => `<button class="${p === page ? 'active' : ''}" onclick="go('${p}')">${p}</button>`).join('')}</nav>
+          <main>
+            <div class="row" style="margin-bottom:18px">
+              <label style="margin:0">Active sample event:</label>
+              <select onchange="idx=Number(this.value);render()">${state.events.map((x, i) => `<option value="${i}" ${idx === i ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>
+            </div>
+            ${msg ? `<p class="notice" role="status">${esc(msg)}</p>` : ''}
+            ${c}
+          </main>
+        </div>
+      `;
+    }
+
+    function eJoin() { state.events[idx].joined = true; go('My journey'); }
+    function setStatus(i, s) { state.events[idx].people[i].status = s; if (s !== 'Approved') state.events[idx].people[i].check = false; render(); }
+    function advance() { if (state.events[idx].round < 4) state.events[idx].round++; else msg = 'Final round reached.'; render(); }
+    function checkin() {
+      const p = state.events[idx].people[Number(document.getElementById('pass').value.trim().replace(/^ORIN-/i, '')) - 1];
+      if (!p) return say('Invalid pass (try ORIN-1 or ORIN-2).');
+      if (p.status !== 'Approved') return say('Approval required before check-in.');
+      if (p.check) return say('Already checked in.');
+      p.check = true;
+      say('Check-in recorded.');
+    }
+    function broadcast() {
+      const n = document.getElementById('note').value.trim();
+      if (!n) return say('Enter an announcement.');
+      state.events[idx].notes.unshift(n);
+      say('Sample announcement recorded.');
+    }
+    function saveReview(i) {
+      const p = state.events[idx].projects[i];
+      if (!p.feedback.trim()) return say('Feedback required.');
+      p.saved = true;
+      say('Evaluation saved.');
+    }
+    function approveOrg(i, st) {
+      state.organizerRequests[i].status = st;
+      state.auditLogs.unshift(`${st} organizer ${state.organizerRequests[i].name}`);
+      say(`Organizer ${state.organizerRequests[i].name} ${st.toLowerCase()}.`);
+    }
+    function resolveFlag(i, st) {
+      state.flaggedEvents[i].status = st;
+      state.auditLogs.unshift(`Flag ${state.flaggedEvents[i].id} marked ${st}`);
+      say(`Flagged event ${st.toLowerCase()}.`);
+    }
+    function createEvent() {
+      const title = document.getElementById('title').value.trim();
+      const date = document.getElementById('date').value;
+      if (!title || !date) return say('Title and date required.');
+      state.events.push({ title, type: document.getElementById('type').value, date, deadline: date, round: 1, people: [], projects: [], notes: [], joined: false, saved: false, published: false, cert: false });
+      idx = state.events.length - 1;
+      go('Event management');
+    }
+    function exportCsv() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['Name,Team,Status,Checked in\n' + state.events[idx].people.map((p) => [p.name, p.team, p.status, p.check].join(',')).join('\n')], { type: 'text/csv' }));
+      a.download = 'orin-demo.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    document.getElementById('home').onclick = () => go('Landing');
+    document.getElementById('role').onchange = (e) => { role = e.target.value; go(role === 'Student' ? 'Today' : 'Overview'); };
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', appearance);
+    render();
+  </script>
+</body>
+</html>

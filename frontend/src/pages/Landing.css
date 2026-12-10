@@ -80,11 +80,119 @@
 .orin-opportunities li { background: #211b3b; padding: 18px; border-radius: 10px; }
 .orin-opportunities li p { color: #d3cde7; font-size: .9rem; margin-bottom: 9px; }
 .orin-opportunities a, .orin-institutions a { display: inline-flex; gap: 8px; align-items: center; }
+.orin-showcase-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.orin-showcase-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.orin-slide-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid #8177ad66;
+  background: #1d193a;
+  color: #f8f6ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.orin-slide-count { font-size: 0.85rem; color: #bdb0fa; font-weight: 700; min-width: 44px; text-align: center; }
+.orin-slide-deck {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+.orin-slide-card {
+  background: linear-gradient(145deg, #1d173d, #261e52);
+  border: 1px solid #8177ad66;
+  border-radius: 18px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+.orin-slide-pill {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #34296e;
+  color: #e4dcff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.orin-slide-card h3 { font-size: 1.45rem; line-height: 1.25; margin: 0; }
+.orin-slide-card p { color: #d3cde7; line-height: 1.6; margin: 0; }
+.orin-slide-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.orin-slide-list li {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid #8177ad55;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+}
+.orin-slide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.orin-slide-dots { display: flex; gap: 6px; align-items: center; }
+.orin-slide-dot {
+  width: 22px;
+  height: 6px;
+  border-radius: 999px;
+  border: none;
+  background: #8177ad55;
+  cursor: pointer;
+  padding: 0;
+}
+.orin-slide-dot.active { width: 38px; background: #d1c4ff; }
+.orin-slide-rails { display: flex; flex-direction: column; gap: 8px; }
+.orin-slide-tab {
+  text-align: left;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: 1px solid #8177ad44;
+  background: #171430;
+  color: #d3cde7;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.orin-slide-tab span { font-size: 0.75rem; color: #bdb0fa; font-weight: 700; }
+.orin-slide-tab strong { font-size: 0.94rem; color: #f8f6ff; }
+.orin-slide-tab.active {
+  background: #2b2159;
+  border-color: #d1c4ff;
+}
 .orin-landing footer { padding-block: 20px; border-top: 1px solid #8177ad66; }
 .orin-landing :focus-visible { outline: 2px solid #9df5dc; outline-offset: 4px; }
 @media (max-width: 760px) {
   .orin-hero { grid-template-columns: 1fr; }
   .orin-hero-visual { width: min(100%, 380px); margin-inline: auto; }
+  .orin-slide-deck { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .orin-orbit { transition: none; transform: none; }

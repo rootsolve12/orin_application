@@ -4,6 +4,7 @@ const { getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const QRCode = require('qrcode');
+const { isEventOrganizer } = require('../lib/eventAccess');
 
 const router = express.Router();
 const hash = token => createHash('sha256').update(token).digest('hex');
@@ -31,7 +32,7 @@ router.post('/:eventId/pass', async (req, res) => {
   const registration = event.collection('registrations').doc(actor.uid);
   const allowed = await db.runTransaction(async tx => {
     const [eventDoc, entry] = await tx.getAll(event, registration);
-    if (!['Published', 'Active'].includes(eventDoc.get('status')) || entry.get('status') !== 'Approved' ||
+    if (!['Published', 'Active', 'In Progress'].includes(eventDoc.get('status')) || entry.get('status') !== 'Approved' ||
         entry.get('checkedIn') === true) return false;
     const previous = entry.get('activePassHash');
     if (typeof previous === 'string' && /^[a-f0-9]{64}$/.test(previous)) {
@@ -57,8 +58,8 @@ router.post('/:eventId/check-in', async (req, res) => {
   const pass = db.collection('attendancePasses').doc(hash(code[1]));
   const result = await db.runTransaction(async tx => {
     const [eventDoc, passDoc] = await tx.getAll(event, pass);
-    if (eventDoc.get('organizerId') !== actor.uid || passDoc.get('eventId') !== eventId) return 404;
-    if (!['Published', 'Active'].includes(eventDoc.get('status')) ||
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || passDoc.get('eventId') !== eventId) return 404;
+    if (!['Published', 'Active', 'In Progress'].includes(eventDoc.get('status')) ||
         passDoc.get('expiresAt')?.toMillis() <= Date.now()) return 409;
     const participantId = passDoc.get('participantId');
     const registration = event.collection('registrations').doc(participantId);

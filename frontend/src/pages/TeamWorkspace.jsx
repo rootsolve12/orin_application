@@ -33,6 +33,12 @@ export default function TeamWorkspace() {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [linkedEvent, setLinkedEvent] = useState(null);
+  const [statusNotice, setStatusNotice] = useState(null);
+
+  const showNotice = (type, text) => {
+    setStatusNotice({ type, text });
+    setTimeout(() => setStatusNotice(null), 4000);
+  };
 
   // Tabs for Right Panel
   const [rightTab, setRightTab] = useState('vault'); // 'vault', 'kanban', 'links'
@@ -129,15 +135,18 @@ export default function TeamWorkspace() {
 
   const handleCreateTeam = async (e) => {
     e.preventDefault();
-    if (!newTeamName.trim()) return alert("Enter team name!");
+    if (!newTeamName.trim()) {
+      showNotice('error', 'Please enter a team name.');
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await createTeam(newTeamName, selectedEventId || null);
-      alert('Team created successfully!');
+      await createTeam(newTeamName.trim(), selectedEventId || null);
+      showNotice('success', 'Team created successfully.');
       await refreshProfile();
     } catch (err) {
       console.error(err);
-      alert(err.message || 'Failed to create team.');
+      showNotice('error', err.message || 'Failed to create team.');
     } finally {
       setIsSubmitting(false);
     }
@@ -145,15 +154,18 @@ export default function TeamWorkspace() {
 
   const handleJoinTeam = async (e) => {
     e.preventDefault();
-    if (!inviteCodeInput.trim()) return alert("Enter invite code!");
+    if (!inviteCodeInput.trim()) {
+      showNotice('error', 'Please enter an invite code.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await joinTeam(inviteCodeInput.trim().toUpperCase());
-      alert('Successfully joined the team!');
+      showNotice('success', 'Successfully joined the team.');
       await refreshProfile();
     } catch (err) {
       console.error(err);
-      alert(err.message || 'Failed to join team.');
+      showNotice('error', err.message || 'Failed to join team.');
     } finally {
       setIsSubmitting(false);
     }
@@ -165,7 +177,7 @@ export default function TeamWorkspace() {
     const textToSend = chatMessage;
     setChatMessage('');
     try {
-      await sendTeamMessage(team.id, currentUser.uid, userProfile.displayName || currentUser?.displayName || 'Anonymous', textToSend);
+      await sendTeamMessage(team.id, currentUser.uid, userProfile?.displayName || currentUser?.displayName || 'Anonymous', textToSend);
     } catch (err) {
       console.error(err);
     }
@@ -175,10 +187,8 @@ export default function TeamWorkspace() {
     const file = e.target.files[0];
     if (!file || !team?.id) return;
 
-    // To bypass the paid Firebase Storage plan, files are stored directly in Firestore as Base64 strings.
-    // Firestore documents are limited to 1MB.
     if (file.size > 1024 * 1024) {
-      alert("To keep your database hosting completely free, files are synced directly to Firestore. The maximum file size is limited to 1MB. Please upload a smaller file.");
+      showNotice('error', 'Maximum file size is 1MB for synced vault files.');
       return;
     }
 
@@ -193,20 +203,20 @@ export default function TeamWorkspace() {
           name: file.name, 
           url: downloadUrl, 
           size: (file.size / 1024).toFixed(1) + " KB",
-          uploaderName: userProfile.displayName || currentUser?.displayName || 'Team Member', 
+          uploaderName: userProfile?.displayName || currentUser?.displayName || 'Team Member', 
           uploadedAt: new Date().toISOString()
         };
         await addTeamVaultFile(team.id, fileData);
         setUploadProgress(null);
-        alert('File uploaded to team vault successfully!');
+        showNotice('success', 'File uploaded to team vault.');
       } catch (err) {
         console.error(err);
-        alert('Failed to save file.');
+        showNotice('error', 'Failed to save file.');
         setUploadProgress(null);
       }
     };
     reader.onerror = () => {
-      alert('Failed to read file.');
+      showNotice('error', 'Failed to read file.');
       setUploadProgress(null);
     };
   };
@@ -236,14 +246,14 @@ export default function TeamWorkspace() {
       setIsSubmitting(true);
       try {
         await disbandTeam(team.id);
-        alert('Team disbanded successfully.');
+        showNotice('success', 'Team disbanded successfully.');
         setTeam(null);
         setTeamMembers([]);
         setMessages([]);
         await refreshProfile();
       } catch (err) {
         console.error(err);
-        alert('Failed to disband team.');
+        showNotice('error', 'Failed to disband team.');
       } finally {
         setIsSubmitting(false);
       }
@@ -255,14 +265,14 @@ export default function TeamWorkspace() {
     if (window.confirm("Are you sure you want to leave this team?")) {
       try {
         await leaveTeam(team.id);
-        alert('You have successfully left the team.');
+        showNotice('success', 'You have left the team.');
         setTeam(null);
         setTeamMembers([]);
         setMessages([]);
         await refreshProfile();
       } catch (err) {
         console.error(err);
-        alert('Error leaving team.');
+        showNotice('error', 'Error leaving team.');
       }
     }
   };
@@ -357,7 +367,17 @@ export default function TeamWorkspace() {
     return (
       <div style={{ maxWidth: '600px', margin: '40px auto', padding: '0 20px' }}>
         <h1 className="heading-1" style={{ marginBottom: '8px', textAlign: 'center', color: 'var(--text-light)' }}>Team Workspace</h1>
-        <p className="text-muted" style={{ marginBottom: '32px', textAlign: 'center', color: 'var(--muted-light)' }}>Create or join a team to participate in collaborative events.</p>
+        <p className="text-muted" style={{ marginBottom: '24px', textAlign: 'center', color: 'var(--muted-light)' }}>Create or join a team to participate in collaborative events.</p>
+        {statusNotice && (
+          <div role="status" style={{
+            marginBottom: '18px', padding: '12px 16px', borderRadius: '12px', fontSize: '13px', fontWeight: 700,
+            background: statusNotice.type === 'error' ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)',
+            color: statusNotice.type === 'error' ? '#EF4444' : '#10B981',
+            border: `1px solid ${statusNotice.type === 'error' ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)'}`,
+          }}>
+            {statusNotice.text}
+          </div>
+        )}
         
         {registeredEvents.length > 0 && (
           <div style={{ background: 'var(--surface)', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)', marginBottom: '24px' }}>
@@ -414,6 +434,16 @@ export default function TeamWorkspace() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 120px)', gap: '20px' }}>
+      {statusNotice && (
+        <div role="status" style={{
+          padding: '10px 16px', borderRadius: '12px', fontSize: '13px', fontWeight: 700,
+          background: statusNotice.type === 'error' ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)',
+          color: statusNotice.type === 'error' ? '#EF4444' : '#10B981',
+          border: `1px solid ${statusNotice.type === 'error' ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)'}`,
+        }}>
+          {statusNotice.text}
+        </div>
+      )}
       
       {/* Top Banner */}
       <div style={{ 

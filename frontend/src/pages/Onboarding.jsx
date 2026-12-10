@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { updateUserProfile, isUsernameUnique } from '../firebase/firestore';
@@ -121,7 +121,8 @@ export default function Onboarding() {
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
   const [showCollegeDropdown, setShowCollegeDropdown] = useState(false);
-  const [usernameStatus, setUsernameStatus] = useState(''); // '', 'checking', 'available', 'taken', 'invalid'
+  const [usernameStatus, setUsernameStatus] = useState(''); // '', 'checking', 'available', 'taken', 'invalid', 'error'
+  const usernameRequestRef = useRef(0);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -153,18 +154,22 @@ export default function Onboarding() {
   const handleUsernameChange = async (val) => {
     const cleanVal = val.toLowerCase().replace(/[^a-z0-9_.-]/g, '');
     handleChange('username', cleanVal);
-    
+    const reqId = ++usernameRequestRef.current;
+
     if (cleanVal.length < 3) {
       setUsernameStatus('invalid');
       return;
     }
-    
+
     setUsernameStatus('checking');
     try {
       const isUnique = await isUsernameUnique(cleanVal);
+      if (usernameRequestRef.current !== reqId) return;
       setUsernameStatus(isUnique ? 'available' : 'taken');
     } catch (err) {
       console.error(err);
+      if (usernameRequestRef.current !== reqId) return;
+      // Offline / unconfigured API should not permanently lock the user out of onboarding.
       setUsernameStatus('error');
     }
   };
@@ -183,13 +188,13 @@ export default function Onboarding() {
     setSaving(true);
     try {
       const payload = {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
         username: formData.username.trim().toLowerCase(),
-        displayName: `${formData.firstName} ${formData.lastName}`.trim(),
-        mobile: formData.mobile,
-        email: formData.email,
-        location: formData.location,
+        displayName: `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim(),
+        mobile: formData.mobile.trim(),
+        email: (formData.email || currentUser?.email || '').trim(),
+        location: formData.location.trim(),
         institution: formData.institution,
         degree: formData.degree,
         graduationYear: formData.graduationYear,
@@ -216,16 +221,41 @@ export default function Onboarding() {
 
   const canProceed = () => {
     if (step === 1) {
-      return formData.firstName.trim().length > 0 && 
-             formData.lastName.trim().length > 0 && 
+      const usernameBlocking = ['checking', 'taken', 'invalid'].includes(usernameStatus);
+      return formData.firstName.trim().length > 0 &&
+             formData.lastName.trim().length > 0 &&
              formData.username.trim().length >= 3 &&
-             usernameStatus === 'available' &&
-             formData.mobile.trim().length === 10 && 
+             !usernameBlocking &&
+             formData.mobile.trim().length === 10 &&
              formData.location.trim().length > 0;
     }
     if (step === 2) return formData.institution.trim().length > 0 && formData.degree.trim().length > 0;
     if (step === 3) return formData.techStack.length > 0;
     return true;
+  };
+
+  const getStepRequirementHint = () => {
+    if (step === 1) {
+      const missing = [];
+      if (!formData.firstName.trim()) missing.push('first name');
+      if (!formData.lastName.trim()) missing.push('last name');
+      if (formData.username.trim().length < 3) missing.push('username (min 3 chars)');
+      else if (usernameStatus === 'checking') return 'Checking username availability...';
+      else if (usernameStatus === 'taken') return 'Choose an unused username to continue.';
+      if (formData.mobile.trim().length !== 10) missing.push('10-digit mobile number');
+      if (!formData.location.trim()) missing.push('location');
+      return missing.length ? `Required to continue: ${missing.join(', ')}.` : '';
+    }
+    if (step === 2) {
+      const missing = [];
+      if (!formData.institution.trim()) missing.push('college / institution');
+      if (!formData.degree.trim()) missing.push('degree / branch');
+      return missing.length ? `Required to continue: ${missing.join(', ')}.` : '';
+    }
+    if (step === 3 && formData.techStack.length === 0) {
+      return 'Select at least 1 technical skill to continue.';
+    }
+    return '';
   };
 
   const labelStyle = { display: 'block', fontSize: '13px', fontWeight: '700', marginBottom: '8px', color: '#495057' };
@@ -303,6 +333,7 @@ export default function Onboarding() {
               {usernameStatus === 'available' && <p style={{ fontSize: '11px', color: '#28A745', marginTop: '4px', fontWeight: 'bold' }}>✓ Username is available!</p>}
               {usernameStatus === 'taken' && <p style={{ fontSize: '11px', color: '#EF4444', marginTop: '4px', fontWeight: 'bold' }}>✗ This username is already taken.</p>}
               {usernameStatus === 'invalid' && <p style={{ fontSize: '11px', color: '#EF4444', marginTop: '4px' }}>At least 3 lowercase alphanumeric/underscore chars.</p>}
+              {usernameStatus === 'error' && <p style={{ fontSize: '11px', color: '#64748B', marginTop: '4px', fontWeight: '600' }}>✓ Username format valid (live check unavailable right now).</p>}
             </div>
 
             <div style={{ marginBottom: '20px' }}>
@@ -310,7 +341,7 @@ export default function Onboarding() {
               <input 
                 style={{ ...inputStyle, background: '#E2E8F0', cursor: 'not-allowed' }}
                 disabled
-                value={formData.email}
+                value={formData.email || currentUser?.email || ''}
               />
             </div>
 
@@ -324,6 +355,11 @@ export default function Onboarding() {
                 value={formData.mobile}
                 onChange={e => handleChange('mobile', e.target.value.replace(/\D/g, ''))}
               />
+              {formData.mobile.length > 0 && formData.mobile.length < 10 && (
+                <p style={{ fontSize: '11px', color: '#EF4444', marginTop: '4px' }}>
+                  Enter a 10-digit mobile number ({formData.mobile.length}/10).
+                </p>
+              )}
             </div>
 
             <div style={{ marginBottom: '24px' }}>
@@ -493,8 +529,14 @@ export default function Onboarding() {
           </div>
         )}
 
+        {!canProceed() && getStepRequirementHint() && (
+          <p style={{ fontSize: '12px', color: '#64748B', marginTop: '24px', marginBottom: 0, textAlign: 'center', fontWeight: '500' }}>
+            {getStepRequirementHint()}
+          </p>
+        )}
+
         {/* Navigation Buttons */}
-        <div style={{ display: 'flex', gap: '12px', marginTop: '40px' }}>
+        <div style={{ display: 'flex', gap: '12px', marginTop: !canProceed() && getStepRequirementHint() ? '12px' : '40px' }}>
           {step > 1 && (
             <button
               onClick={() => setStep(step - 1)}

@@ -5,8 +5,9 @@ const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
 const { requireWebOrganizer } = require('../middleware/webSession');
-
+const { isEventOrganizer } = require('../lib/eventAccess');
 const { addNotification } = require('../lib/notifications');
+
 const router = express.Router();
 const documentId = /^[\w-]{1,128}$/;
 const certificateId = /^ORIN-[\da-f-]{36}$/;
@@ -23,23 +24,19 @@ async function getVerifiedCredential(id) {
   };
 }
 
-router.post('/:eventId/:userId/issue', requireWebOrganizer, async (req, res) => {
-  const { actor, db } = req.orin;
-  const { eventId, userId } = req.params;
-  if (![eventId, userId].every(id => documentId.test(id))) return res.sendStatus(400);
-
+async function issueOneCredential(db, actor, eventId, userId) {
   const event = db.collection('events').doc(eventId);
   const registration = event.collection('registrations').doc(userId);
   const profile = db.collection('users').doc(userId);
   const credential = db.collection('certificates').doc(`ORIN-${randomUUID()}`);
-  const result = await db.runTransaction(async tx => {
+  return db.runTransaction(async tx => {
     const [eventDoc, entry, user] = await tx.getAll(event, registration, profile);
-    if (eventDoc.get('organizerId') !== actor.uid || !user.exists) return { error: 404 };
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || !user.exists) return { error: 404 };
     if (eventDoc.get('status') !== 'Completed' || entry.get('status') !== 'Approved' || entry.get('checkedIn') !== true) {
       return { error: 409 };
     }
     const existing = entry.get('certificateId');
-    if (existing) return { certId: existing };
+    if (existing) return { certId: existing, alreadyExisted: true };
     const details = entry.get('formData.registrationData');
     const participantName = [details?.firstName, details?.lastName].filter(Boolean).join(' ') || user.get('displayName');
     const eventTitle = eventDoc.get('title');
@@ -52,13 +49,57 @@ router.post('/:eventId/:userId/issue', requireWebOrganizer, async (req, res) => 
     });
     tx.update(registration, { certificateId: credential.id });
     addNotification(tx, db, userId, {
-      title: 'Certificate issued', message: `Your participation certificate for ${eventTitle} is ready.`,
-      eventId, credentialId: credential.id,
+      title: 'Certificate issued',
+      message: `Your participation certificate for ${eventTitle} is ready.`,
+      eventId,
+      credentialId: credential.id,
+      type: 'certificate-issued',
     });
-    return { certId: credential.id };
+    return { certId: credential.id, alreadyExisted: false };
   });
+}
+
+router.post('/:eventId/bulk-issue', requireWebOrganizer, async (req, res) => {
+  const { actor, db } = req.orin;
+  const { eventId } = req.params;
+  if (!documentId.test(eventId)) return res.sendStatus(400);
+  const filterGroup = typeof req.body?.group === 'string' ? req.body.group : 'checked-in';
+  const eventDoc = await db.collection('events').doc(eventId).get();
+  if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid)) return res.sendStatus(404);
+  if (eventDoc.get('status') !== 'Completed') {
+    return res.status(409).json({ message: 'Complete the event or publish final results before issuing certificates.' });
+  }
+  const regsSnap = await db.collection('events').doc(eventId).collection('registrations')
+    .where('status', '==', 'Approved')
+    .limit(200)
+    .get();
+  let candidateIds = regsSnap.docs.filter(d => d.get('checkedIn') === true).map(d => d.id);
+  if (filterGroup === 'shortlisted') {
+    const subsSnap = await db.collection('events').doc(eventId).collection('submissions')
+      .where('status', '==', 'Shortlisted').get();
+    const shortlistedSet = new Set(subsSnap.docs.map(d => d.id));
+    candidateIds = candidateIds.filter(id => shortlistedSet.has(id));
+  }
+
+  let issued = 0;
+  let existing = 0;
+  let skipped = 0;
+  for (const uid of candidateIds) {
+    const resItem = await issueOneCredential(db, actor, eventId, uid);
+    if (resItem.error) skipped += 1;
+    else if (resItem.alreadyExisted) existing += 1;
+    else issued += 1;
+  }
+  return res.json({ issued, existing, skipped, totalCheckedIn: candidateIds.length });
+});
+
+router.post('/:eventId/:userId/issue', requireWebOrganizer, async (req, res) => {
+  const { actor, db } = req.orin;
+  const { eventId, userId } = req.params;
+  if (![eventId, userId].every(id => documentId.test(id))) return res.sendStatus(400);
+  const result = await issueOneCredential(db, actor, eventId, userId);
   if (result.error) return res.status(result.error).json({ message: 'Credential requires an approved, checked-in participant and a completed event.' });
-  return res.json(result);
+  return res.json({ certId: result.certId });
 });
 
 router.post('/:id/revoke', requireWebOrganizer, async (req, res) => {
@@ -67,7 +108,10 @@ router.post('/:id/revoke', requireWebOrganizer, async (req, res) => {
   const ref = db.collection('certificates').doc(req.params.id);
   const success = await db.runTransaction(async tx => {
     const doc = await tx.get(ref);
-    if (doc.get('organizerId') !== actor.uid || doc.get('issuer') !== 'orin-v1') return false;
+    if (!doc.exists) return false;
+    const eventDoc = doc.get('eventId') ? await tx.get(db.collection('events').doc(doc.get('eventId'))) : null;
+    const hasAccess = doc.get('organizerId') === actor.uid || (eventDoc?.exists && isEventOrganizer(eventDoc.data(), actor.uid));
+    if (!hasAccess || doc.get('issuer') !== 'orin-v1') return false;
     if (!doc.get('revokedAt')) tx.update(ref, { revokedAt: FieldValue.serverTimestamp(), revokedBy: actor.uid, verified: false });
     return true;
   });

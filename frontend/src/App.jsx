@@ -7,14 +7,18 @@ import Explore from './pages/Explore';
 import Profile from './pages/Profile';
 import Onboarding from './pages/Onboarding';
 import Login from './pages/Login';
+import AuthorityLogin from './pages/AuthorityLogin';
 import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
 import MyEvents from './pages/MyEvents';
 import MyRegistrations from './pages/MyRegistrations';
+import MyRounds from './pages/MyRounds';
 import Organizer from './pages/Organizer';
+import OrganizerEventCommandCenter from './pages/OrganizerEventCommandCenter';
 import Evaluator from './pages/Evaluator';
 import Governance from './pages/Governance';
 import OrganizerApplication from './pages/OrganizerApplication';
+import CollegeAdminApplication from './pages/CollegeAdminApplication';
 import CreateEvent from './pages/CreateEvent';
 import EventDetails from './pages/EventDetails';
 import EventTimeline from './pages/EventTimeline';
@@ -47,10 +51,19 @@ export default function App() {
           <BrowserRouter>
             <AppLayout>
             <Routes>
-              {/* ── Public / Guest-only routes ── */}
+              {/* ── Public / Guest-only student auth routes ── */}
               <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
               <Route path="/signup" element={<GuestRoute><Signup /></GuestRoute>} />
               <Route path="/forgot-password" element={<GuestRoute><ForgotPassword /></GuestRoute>} />
+
+              {/* ── Dedicated Authority & Admin Login Portals (separate from Student login) ── */}
+              <Route path="/authority/login" element={<AuthorityLogin defaultTier="organizer" />} />
+              <Route path="/organizer/login" element={<AuthorityLogin defaultTier="organizer" />} />
+              <Route path="/evaluator/login" element={<AuthorityLogin defaultTier="evaluator" />} />
+              <Route path="/college-admin/login" element={<AuthorityLogin defaultTier="institution" />} />
+              <Route path="/institution/login" element={<AuthorityLogin defaultTier="institution" />} />
+              <Route path="/admin/login" element={<AuthorityLogin defaultTier="admin" />} />
+              <Route path="/governance/login" element={<AuthorityLogin defaultTier="admin" />} />
 
 
               {/* ── Onboarding: auth required, skips onboarding guard ── */}
@@ -65,15 +78,20 @@ export default function App() {
               <Route path="/explore/compare" element={<ProtectedRoute><CompareEvents /></ProtectedRoute>} />
               <Route path="/explore" element={<ProtectedRoute><Explore /></ProtectedRoute>} />
               <Route path="/event/:id" element={<ProtectedRoute><EventDetails /></ProtectedRoute>} />
+              <Route path="/events/:id" element={<ProtectedRoute><EventDetails /></ProtectedRoute>} />
               <Route path="/event/:id/timeline" element={<ProtectedRoute><EventTimeline /></ProtectedRoute>} />
               <Route path="/team" element={<ProtectedRoute><TeamWorkspace /></ProtectedRoute>} />
               <Route path="/my-events" element={<ProtectedRoute><MyEvents /></ProtectedRoute>} />
+              <Route path="/my-rounds" element={<ProtectedRoute><MyRounds /></ProtectedRoute>} />
               <Route path="/my-registrations" element={<ProtectedRoute><MyRegistrations /></ProtectedRoute>} />
               <Route path="/organizer" element={<ProtectedRoute requireOrganizer><Organizer /></ProtectedRoute>} />
               <Route path="/organizer/apply" element={<ProtectedRoute><OrganizerApplication /></ProtectedRoute>} />
+              <Route path="/college-admin/apply" element={<ProtectedRoute><CollegeAdminApplication /></ProtectedRoute>} />
               <Route path="/organizer/create" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
+              <Route path="/organizer/events/:id" element={<ProtectedRoute requireOrganizer><OrganizerEventCommandCenter /></ProtectedRoute>} />
+              <Route path="/organizer/events/:id/edit" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
               <Route path="/governance" element={<ProtectedRoute requireGovernance><Governance /></ProtectedRoute>} />
-              <Route path="/evaluator" element={<ProtectedRoute><Evaluator /></ProtectedRoute>} />
+              <Route path="/evaluator" element={<ProtectedRoute loginPath="/evaluator/login"><Evaluator /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
               <Route path="/support" element={<ProtectedRoute><Support /></ProtectedRoute>} />
               <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />

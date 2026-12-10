@@ -386,7 +386,7 @@ export default function Signup() {
                   background: (loading || !isEmailValid || !isConfirmPasswordValid || strengthScore < 50) ? '#D6D1FA' : '#7B61FF', 
                   color: 'white', 
                   border: 'none', 
-                  cursor: 'pointer', 
+                  cursor: (loading || !isEmailValid || !isConfirmPasswordValid || strengthScore < 50) ? 'not-allowed' : 'pointer', 
                   fontWeight: '700',
                   boxShadow: strengthScore >= 50 ? '0 4px 12px rgba(123, 97, 255, 0.2)' : 'none',
                   transition: 'background 0.2s',
@@ -398,6 +398,15 @@ export default function Signup() {
               >
                 Continue <Sparkles size={16} />
               </button>
+              {(!isEmailValid || !isConfirmPasswordValid || strengthScore < 50) && (email || password || confirmPassword) && (
+                <p style={{ margin: 0, fontSize: '12px', color: '#64748B', textAlign: 'center', fontWeight: '500' }}>
+                  {!isEmailValid
+                    ? 'Enter a valid email address to continue.'
+                    : strengthScore < 50
+                      ? 'Password needs at least 50% strength (6+ chars plus uppercase/number/special).'
+                      : 'Confirm your matching password to continue.'}
+                </p>
+              )}
             </form>
 
             <p style={{ textAlign: 'center', marginTop: '24px', fontSize: '14px', color: '#6C757D', fontWeight: '500' }}>

@@ -29,13 +29,29 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
 
   const [registrationError, setRegistrationError] = useState('');
 
+  const handleNextStep = () => {
+    setRegistrationError('');
+    if (step === 1) {
+      if (!firstName.trim()) return setRegistrationError('Please enter your first name.');
+      if (!email.trim()) return setRegistrationError('Account email is required to register.');
+      if (mobile.trim().length < 10) return setRegistrationError('Please enter a valid 10-digit mobile number.');
+      if (!institute.trim()) return setRegistrationError('Please enter your institution or college name.');
+    }
+    setStep(step + 1);
+  };
+
   const handleRegister = async () => {
     setRegistrationError('');
-    if (!agreed) return alert('You must agree to the Terms & Conditions.');
+    if (!agreed) return setRegistrationError('You must agree to the Terms & Conditions.');
     setIsSubmitting(true);
     try {
       await registerForEvent(event.id, {
-        firstName, lastName, email, mobile, gender, institute,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        mobile: mobile.trim(),
+        gender,
+        institute: institute.trim(),
         userType, domain, course, specialization, gradYear, duration,
       });
       onSuccess('Registration Successful');
@@ -47,7 +63,29 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
     }
   };
 
-  if (!profile) return null;
+  if (!currentUser && !profile) {
+    return (
+      <div style={{
+        position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+        background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999,
+        padding: '24px'
+      }}>
+        <div style={{
+          background: 'var(--surface)', borderRadius: '20px', maxWidth: '420px', width: '100%',
+          padding: '28px', border: '1px solid var(--border-light)', textAlign: 'center'
+        }}>
+          <h3 style={{ margin: '0 0 8px', color: 'var(--text-light)' }}>Sign in required</h3>
+          <p style={{ margin: '0 0 20px', fontSize: '14px', color: 'var(--muted-light)' }}>
+            Please sign in or switch to a Demo Mode role before registering for this event.
+          </p>
+          <button onClick={onClose} className="btn-primary" style={{ padding: '10px 24px', borderRadius: '10px' }}>
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
 
 
   return (
@@ -242,22 +280,26 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
           )}
 
         </div>
-        {registrationError && <p role="alert" style={{ padding: "0 32px" }}>{registrationError}</p>}
+        {registrationError && (
+          <p role="alert" style={{ padding: '0 32px 12px', margin: 0, fontSize: '13px', fontWeight: '600', color: '#EF4444' }}>
+            {registrationError}
+          </p>
+        )}
 
         {/* Footer Actions */}
         <div style={{ padding: '24px 32px', borderTop: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', background: 'var(--surface)' }}>
           {step > 1 ? (
-            <button onClick={() => setStep(step - 1)} style={{ padding: '12px 24px', background: 'transparent', border: '1px solid var(--border-light)', color: 'var(--text-light)', borderRadius: '12px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <button onClick={() => { setRegistrationError(''); setStep(step - 1); }} style={{ padding: '12px 24px', background: 'transparent', border: '1px solid var(--border-light)', color: 'var(--text-light)', borderRadius: '12px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
               <ArrowLeft size={16} /> Back
             </button>
           ) : <div />}
           
           {step < 3 ? (
-            <button onClick={() => setStep(step + 1)} className="btn-primary" style={{ padding: '12px 32px', borderRadius: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button onClick={handleNextStep} className="btn-primary" style={{ padding: '12px 32px', borderRadius: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
               Next Step <ChevronRight size={16} />
             </button>
           ) : (
-            <button onClick={handleRegister} disabled={!agreed || isSubmitting} className="btn-primary" style={{ padding: '12px 32px', borderRadius: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px', opacity: (!agreed || isSubmitting) ? 0.5 : 1 }}>
+            <button onClick={handleRegister} disabled={!agreed || isSubmitting} className="btn-primary" style={{ padding: '12px 32px', borderRadius: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px', opacity: (!agreed || isSubmitting) ? 0.5 : 1, cursor: (!agreed || isSubmitting) ? 'not-allowed' : 'pointer' }}>
               {isSubmitting ? 'Submitting...' : 'Confirm Registration'} <Check size={16} />
             </button>
           )}

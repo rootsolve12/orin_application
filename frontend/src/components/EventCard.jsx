@@ -1,88 +1,80 @@
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Bookmark, ChevronRight, Globe, Trophy } from 'lucide-react';
+import { MapPin, Bookmark, ChevronRight, Globe, Trophy, Clock } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toggleSaveEvent } from '../firebase/firestore';
+import StatusBadge from './ui/StatusBadge';
+import { daysLeftNumber, deriveEventDisplayStatus } from '../utils/rounds';
 
-export default function EventCard({ event, featured }) {
+export default function EventCard({ event }) {
   const navigate = useNavigate();
   const { currentUser, userProfile, refreshProfile } = useAuth();
 
   const savedEvents = userProfile?.savedEvents || [];
   const isSaved = savedEvents.includes(event.id);
-  
+
   const mode = event.mode || event.format || 'Online';
   const isOnline = mode.toLowerCase().includes('online');
+  const displayStatus = deriveEventDisplayStatus(event);
+  const daysLeft = daysLeftNumber(event.registrationDeadline || event.date);
 
   return (
-    <div 
+    <div
       onClick={() => navigate(`/event/${event.id}`)}
-      style={{ 
-        background: 'var(--surface)', 
-        border: '1px solid var(--border-light)', 
-        borderRadius: '16px', 
-        overflow: 'hidden', 
+      style={{
+        background: 'var(--surface)',
+        border: '1px solid var(--border-light)',
+        borderRadius: '16px',
+        overflow: 'hidden',
         cursor: 'pointer',
-        minWidth: '300px',
-        maxWidth: '400px',
+        minWidth: '280px',
         flex: '1',
         display: 'flex',
         flexDirection: 'column',
         position: 'relative',
         transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+        boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
       }}
-      onMouseOver={e => {
-        e.currentTarget.style.transform = 'translateY(-4px)';
-        e.currentTarget.style.boxShadow = '0 12px 24px rgba(0,0,0,0.1)';
+      onMouseOver={(e) => {
+        e.currentTarget.style.transform = 'translateY(-3px)';
+        e.currentTarget.style.boxShadow = '0 12px 24px rgba(0,0,0,0.09)';
       }}
-      onMouseOut={e => {
+      onMouseOut={(e) => {
         e.currentTarget.style.transform = 'none';
         e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.04)';
       }}
     >
-      {/* Top Accent Strip */}
       <div style={{ height: '4px', width: '100%', background: 'linear-gradient(90deg, var(--primary), var(--secondary))' }} />
 
-      {/* Top Banner / Image Area */}
-      <div style={{ 
-        height: '140px', 
-        background: 'var(--bg-light)', 
-        borderBottom: '1px solid var(--border-light)',
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden'
-      }}>
-        {/* Abstract pattern overlay for texture */}
-        <div style={{ position: 'absolute', inset: 0, opacity: 0.1, backgroundImage: 'radial-gradient(circle at 2px 2px, var(--primary) 1px, transparent 0)', backgroundSize: '16px 16px' }} />
+      {/* Banner Area */}
+      <div
+        style={{
+          height: '140px',
+          background: 'var(--bg-light)',
+          borderBottom: '1px solid var(--border-light)',
+          position: 'relative',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+        }}
+      >
+        {event.bannerUrl || event.image ? (
+          <img
+            src={event.bannerUrl || event.image}
+            alt={event.title}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        ) : (
+          <>
+            <div style={{ position: 'absolute', inset: 0, opacity: 0.1, backgroundImage: 'radial-gradient(circle at 2px 2px, var(--primary) 1px, transparent 0)', backgroundSize: '16px 16px' }} />
+            <Trophy size={40} color="var(--primary)" strokeWidth={1.5} style={{ opacity: 0.75 }} />
+          </>
+        )}
 
-        {/* Semantic Status Badge */}
-        {(() => {
-          const status = event.status || (featured ? 'active' : 'upcoming');
-          const normalizedStatus = status.toLowerCase();
-          
-          let bgColor = '#3B82F6'; // Blue for Upcoming
-          let label = 'Upcoming';
-          
-          if (normalizedStatus.includes('active') || normalizedStatus.includes('open')) {
-            bgColor = '#10B981'; // Green
-            label = 'Active';
-          } else if (normalizedStatus.includes('closed') || normalizedStatus.includes('offline')) {
-            bgColor = '#EF4444'; // Red
-            label = 'Closed';
-          } else if (normalizedStatus.includes('pending')) {
-            bgColor = '#F59E0B'; // Orange
-            label = 'Pending';
-          }
+        <div style={{ position: 'absolute', top: '10px', left: '10px' }}>
+          <StatusBadge status={displayStatus} />
+        </div>
 
-          return (
-            <div style={{ position: 'absolute', top: '12px', left: '12px', background: bgColor, color: 'white', fontSize: '11px', fontWeight: '800', padding: '6px 12px', borderRadius: '8px', textTransform: 'uppercase', letterSpacing: '0.5px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
-              {label}
-            </div>
-          );
-        })()}
-        
         <button
           onClick={async (e) => {
             e.stopPropagation();
@@ -94,13 +86,14 @@ export default function EventCard({ event, featured }) {
               console.error('Error toggling event bookmark:', err);
             }
           }}
+          aria-label={isSaved ? 'Remove from watchlist' : 'Save to watchlist'}
           className="touch-target"
           style={{
             position: 'absolute',
-            top: '12px',
-            right: '12px',
-            width: '36px',
-            height: '36px',
+            top: '10px',
+            right: '10px',
+            width: '34px',
+            height: '34px',
             borderRadius: '50%',
             background: 'var(--surface)',
             border: '1px solid var(--border-light)',
@@ -108,53 +101,46 @@ export default function EventCard({ event, featured }) {
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            color: isSaved ? '#FFD700' : 'var(--muted-light)',
+            color: isSaved ? '#EAB308' : 'var(--muted-light)',
             padding: 0,
-            boxShadow: '0 2px 8px rgba(0,0,0,0.05)'
           }}
-          onMouseOver={e => e.currentTarget.style.transform = 'scale(1.1)'}
-          onMouseOut={e => e.currentTarget.style.transform = 'none'}
         >
-          <Bookmark size={16} fill={isSaved ? '#FFD700' : 'none'} strokeWidth={isSaved ? 0 : 2} />
+          <Bookmark size={15} fill={isSaved ? '#EAB308' : 'none'} />
         </button>
 
-        {/* Central Icon */}
-        <Trophy size={40} color="var(--primary)" strokeWidth={1.5} style={{ opacity: 0.8 }} />
-        
-        <div style={{ position: 'absolute', bottom: '12px', right: '12px', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', color: 'white', fontSize: '11px', fontWeight: '700', padding: '4px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ position: 'absolute', bottom: '10px', right: '10px', background: 'rgba(15,23,42,0.75)', backdropFilter: 'blur(4px)', color: 'white', fontSize: '11px', fontWeight: '700', padding: '4px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
           {isOnline ? <Globe size={12} /> : <MapPin size={12} />} {mode}
         </div>
       </div>
 
-      {/* Content Area */}
-      <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <span style={{ color: 'var(--primary)', fontSize: '11px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+      {/* Content */}
+      <div style={{ padding: '18px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '10px' }}>
+          <span style={{ background: 'var(--primary-light)', color: 'var(--primary)', fontSize: '11px', fontWeight: '800', padding: '3px 9px', borderRadius: '999px' }}>
             {event.category || 'Event'}
           </span>
-          <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--border-light)' }} />
-          <span style={{ color: 'var(--muted-light)', fontSize: '12px', fontWeight: '600' }}>
-            {event.difficulty || 'Intermediate'}
-          </span>
+          {daysLeft !== null && (
+            <span style={{ fontSize: '11px', fontWeight: '700', color: daysLeft <= 2 && daysLeft >= 0 ? '#DC2626' : 'var(--muted-light)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Clock size={12} />
+              {daysLeft < 0 ? 'Closed' : daysLeft === 0 ? 'Ends today' : `${daysLeft}d left`}
+            </span>
+          )}
         </div>
 
-        <h3 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px', lineHeight: '1.3', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+        <h3 style={{ fontSize: '17px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px', lineHeight: '1.3', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
           {event.title}
         </h3>
-        
-        <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: '1.5' }}>
-          {event.description || 'Join this exciting opportunity to showcase your skills, build awesome projects, and connect with peers.'}
+
+        <p style={{ fontSize: '13px', color: 'var(--muted-light)', marginBottom: '18px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: '1.5' }}>
+          {String(event.description || 'Explore rounds, eligibility, and timeline details.').replace(/[#*`>]/g, '')}
         </p>
-        
-        <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-light)' }}>{event.registeredCount || 0}</span>
-              <span style={{ fontSize: '10px', fontWeight: '600', color: 'var(--muted-light)', textTransform: 'uppercase' }}>Registered</span>
-            </div>
+
+        <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-light)' }}>{event.registeredCount || 0}</span>
+            <span style={{ fontSize: '10px', fontWeight: '600', color: 'var(--muted-light)', textTransform: 'uppercase' }}>Registered</span>
           </div>
-          
+
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontSize: '13px', fontWeight: '700' }}>
             View Details <ChevronRight size={14} />
           </div>

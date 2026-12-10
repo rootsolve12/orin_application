@@ -9,13 +9,16 @@ import { useAuth } from '../contexts/AuthContext';
  * redirect decisions. While Firebase resolves auth state, currentUser is
  * null even for signed-in users — causing a false redirect to /login.
  */
-export function ProtectedRoute({ children, requireOnboarding = true, requireOrganizer = false, requireGovernance = false }) {
+export function ProtectedRoute({ children, requireOnboarding = true, requireOrganizer = false, requireGovernance = false, loginPath = null }) {
   const { currentUser, onboardingComplete, loading, isOrganizer, isGovernance } = useAuth();
 
-  // ⏳ Still resolving Firebase auth — don't redirect yet
+  // Still resolving Firebase auth — don't redirect yet
   if (loading) return null;
 
   if (!currentUser) {
+    if (loginPath) return <Navigate to={loginPath} replace />;
+    if (requireGovernance) return <Navigate to="/authority/login" replace />;
+    if (requireOrganizer) return <Navigate to="/organizer/login" replace />;
     return <Navigate to="/login" replace />;
   }
 
@@ -26,23 +29,26 @@ export function ProtectedRoute({ children, requireOnboarding = true, requireOrga
   if (requireGovernance && !isGovernance) return <Navigate to="/" replace />;
 
   if (requireOrganizer && !isOrganizer) {
-    return <Navigate to="/organizer/apply" replace />;
+    return <Navigate to={isGovernance ? '/governance' : '/organizer/apply'} replace />;
   }
 
   return children;
 }
 
 /**
- * Redirects authenticated users away from auth pages (login/signup).
- * Also waits for loading to finish before making redirect decisions.
+ * Redirects authenticated users away from student auth pages (login/signup).
+ * Authority users are sent straight to their respective consoles.
  */
 export function GuestRoute({ children }) {
-  const { currentUser, onboardingComplete, loading } = useAuth();
+  const { currentUser, onboardingComplete, loading, isOrganizer, isEvaluator, isGovernance } = useAuth();
 
-  // ⏳ Still resolving Firebase auth — don't redirect yet
+  // Still resolving Firebase auth — don't redirect yet
   if (loading) return null;
 
   if (currentUser) {
+    if (isGovernance) return <Navigate to="/governance" replace />;
+    if (isOrganizer) return <Navigate to="/organizer" replace />;
+    if (isEvaluator) return <Navigate to="/evaluator" replace />;
     return <Navigate to={onboardingComplete ? '/' : '/onboarding'} replace />;
   }
 

@@ -4,13 +4,15 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const deadlineMillis = require('../lib/deadline');
 const { requireWebOrganizer, requireWebSession } = require('../middleware/webSession');
+const { isEventOrganizer, resolveRoundName, resolveRoundType } = require('../lib/eventAccess');
+const { addNotification } = require('../lib/notifications');
 
 const router = express.Router();
 const idPattern = /^[\w-]{1,128}$/;
 const criterionKeys = ['innovation', 'technicalDepth', 'problemSolving', 'feasibility', 'impact', 'presentation'];
 
 function parseProject(body, eventId, uid) {
-  const { links, files, isFinalLock } = body ?? {};
+  const { links, files, isFinalLock, roundId } = body ?? {};
   if (!Array.isArray(links) || !Array.isArray(files) || links.length > 12 || files.length > 10 ||
       !(links.length || files.length) || typeof isFinalLock !== 'boolean') return null;
   const safeLinks = [];
@@ -30,7 +32,12 @@ function parseProject(body, eventId, uid) {
         typeof file.name !== 'string' || !file.name.trim() || file.name.length > 220) return null;
     safeFiles.push({ path: file.path, name: file.name.trim() });
   }
-  return { links: safeLinks, files: safeFiles, isFinalLock };
+  return {
+    links: safeLinks,
+    files: safeFiles,
+    isFinalLock,
+    ...(typeof roundId === 'string' && roundId.trim() ? { roundId: roundId.trim().slice(0, 128) } : {}),
+  };
 }
 
 router.post('/:eventId', async (req, res) => {
@@ -53,9 +60,13 @@ router.post('/:eventId', async (req, res) => {
     const [eventDoc, entry, previous] = await tx.getAll(event, registration, submission);
     if (!eventDoc.exists || entry.get('status') !== 'Approved') return { status: 403, message: 'Approved registration required.' };
     const data = eventDoc.data();
-    const phase = data.rounds?.[data.currentRoundIndex ?? 0];
-    const deadline = deadlineMillis(data.submissionDeadline || data.endDate);
-    if (!['Active', 'Published'].includes(data.status) || phase !== 'Submission' ||
+    const currentRound = data.rounds?.[data.currentRoundIndex ?? 0];
+    const phaseName = resolveRoundName(currentRound);
+    const phaseType = resolveRoundType(currentRound);
+    const isSubmissionPhase = phaseName === 'Submission' || phaseType === 'Submission';
+    const roundDeadline = (currentRound && typeof currentRound === 'object' ? (currentRound.endDate || currentRound.deadline) : null);
+    const deadline = deadlineMillis(roundDeadline || data.submissionDeadline || data.endDate);
+    if (!['Active', 'Published', 'In Progress'].includes(data.status) || !isSubmissionPhase ||
         !Number.isFinite(deadline) || deadline <= Date.now()) {
       return { status: 409, message: 'The submission round is closed.' };
     }
@@ -66,6 +77,7 @@ router.post('/:eventId', async (req, res) => {
     if (versions.length >= 30) return { status: 409, message: 'This submission has reached its version limit.' };
     tx.set(submission, {
       ...payload, eventId, userId: user.uid,
+      roundName: phaseName || 'Submission',
       status: payload.isFinalLock ? 'Submitted' : 'Draft',
       submittedAt: payload.isFinalLock ? FieldValue.serverTimestamp() : null,
       updatedAt: FieldValue.serverTimestamp(),
@@ -110,10 +122,18 @@ router.post('/:eventId/:userId/evaluate', requireWebOrganizer, async (req, res) 
   const assignment = assignmentRef(db, eventId, userId);
   const accepted = await db.runTransaction(async tx => {
     const [eventDoc, entry, review] = await tx.getAll(event, submission, assignment);
-    if (eventDoc.get('organizerId') !== actor.uid || actor.uid === userId || !entry.get('isFinalLock') ||
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || actor.uid === userId || !entry.get('isFinalLock') ||
         eventDoc.get('status') === 'Completed') return false;
     writeEvaluation(tx, submission, evaluation);
     if (review.get('status') === 'Assigned') tx.update(assignment, { status: 'Completed' });
+    if (evaluation.isShortlisted) {
+      addNotification(tx, db, userId, {
+        title: 'Submission shortlisted',
+        message: `Your submission for ${eventDoc.get('title') || 'your event'} has been shortlisted!`,
+        eventId,
+        type: 'shortlisted',
+      });
+    }
     return true;
   });
   return accepted ? res.sendStatus(204) : res.status(409).json({ message: 'This project cannot be evaluated.' });
@@ -127,7 +147,8 @@ router.post('/:eventId/:userId/assign', requireWebOrganizer, async (req, res) =>
     return res.status(400).json({ message: 'Enter a valid evaluator email address.' });
   }
   const event = db.collection('events').doc(eventId);
-  if ((await event.get()).get('organizerId') !== actor.uid) return res.sendStatus(404);
+  const eventDocSnap = await event.get();
+  if (!eventDocSnap.exists || !isEventOrganizer(eventDocSnap.data(), actor.uid)) return res.sendStatus(404);
   let evaluator;
   try { evaluator = await getAuth(getApps()[0]).getUserByEmail(email); }
   catch (error) {
@@ -140,10 +161,10 @@ router.post('/:eventId/:userId/assign', requireWebOrganizer, async (req, res) =>
 
   const assigned = await db.runTransaction(async tx => {
     const [eventDoc, submission] = await tx.getAll(event, event.collection('submissions').doc(userId));
-    if (eventDoc.get('organizerId') !== actor.uid || eventDoc.get('status') === 'Completed' ||
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid) || eventDoc.get('status') === 'Completed' ||
         !submission.get('isFinalLock') || submission.get('evaluatedAt')) return false;
     tx.set(assignmentRef(db, eventId, userId), {
-      eventId, submissionUid: userId, evaluatorId: evaluator.uid, organizerId: actor.uid,
+      eventId, submissionUid: userId, evaluatorId: evaluator.uid, organizerId: eventDoc.get('organizerId'),
       status: 'Assigned', assignedAt: FieldValue.serverTimestamp(),
     });
     return true;
@@ -198,26 +219,41 @@ router.post('/:eventId/publish-results', requireWebOrganizer, async (req, res) =
   const event = db.collection('events').doc(eventId);
   const published = await db.runTransaction(async tx => {
     const eventDoc = await tx.get(event);
-    if (eventDoc.get('organizerId') !== actor.uid) return 404;
+    if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid)) return 404;
     if (eventDoc.get('resultsPublishedAt')) return 204;
     const snapshot = await tx.get(event.collection('submissions').where('isFinalLock', '==', true).limit(401));
     if (snapshot.size > 400 || snapshot.docs.some(doc =>
       !Number.isInteger(doc.get('totalScore')) || !doc.get('evaluatedAt') || !doc.get('evaluatorId')
     )) return 409;
-    if (snapshot.empty && eventDoc.get('submissionType') !== 'None' && eventDoc.get('rounds')?.includes('Submission')) return 409;
+    const rounds = eventDoc.get('rounds');
+    const hasSubmissionRound = Array.isArray(rounds) && rounds.some(r => resolveRoundName(r) === 'Submission' || resolveRoundType(r) === 'Submission');
+    if (snapshot.empty && eventDoc.get('submissionType') !== 'None' && hasSubmissionRound) return 409;
 
     const score = doc => doc.get('totalScore');
     const sorted = [...snapshot.docs].sort((first, second) => score(second) - score(first) || first.id.localeCompare(second.id));
     const publishedAt = FieldValue.serverTimestamp();
+    const eventTitle = eventDoc.get('title') || 'your event';
     let rank = 1;
     sorted.forEach((doc, index) => {
       if (index && score(doc) !== score(sorted[index - 1])) rank = index + 1;
       tx.create(event.collection('results').doc(doc.id), { rank, score: score(doc), publishedAt });
+      addNotification(tx, db, doc.id, {
+        title: 'Results published',
+        message: `Final results for ${eventTitle} are live! You ranked #${rank} (${score(doc)}/60).`,
+        eventId,
+        type: 'results-published',
+      });
     });
-    const rounds = eventDoc.get('rounds');
+    const lastResultIdx = Array.isArray(rounds)
+      ? rounds.findLastIndex(round => {
+          const name = resolveRoundName(round);
+          const type = resolveRoundType(round);
+          return name === 'Certification' || name === 'Results' || type === 'Certification' || type === 'Results';
+        })
+      : 0;
     tx.update(event, {
       status: 'Completed',
-      currentRoundIndex: Math.max(0, Array.isArray(rounds) ? rounds.findLastIndex(round => round === 'Certification' || round === 'Results') : 0),
+      currentRoundIndex: Math.max(0, lastResultIdx),
       resultsPublishedAt: publishedAt,
     });
     return 204;

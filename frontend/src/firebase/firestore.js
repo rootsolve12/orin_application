@@ -22,12 +22,14 @@ import {
 import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
 import { getToken } from 'firebase/app-check';
 import { appCheck, auth, db, storage } from './config';
+import { isDemoMode, getDemoAuthUser, demoApi } from '../demo/demoStore';
 
 // ─────────────────────────────────────────────
 // USERS
 // ─────────────────────────────────────────────
 
 export const getUserProfile = async (uid) => {
+  if (isDemoMode()) return demoApi.getUserProfile(uid);
   if (uid === auth.currentUser?.uid) {
     const snap = await getDoc(doc(db, 'users', uid));
     return snap.exists() ? { id: snap.id, ...snap.data() } : null;
@@ -37,16 +39,23 @@ export const getUserProfile = async (uid) => {
 };
 
 export const getAllUsers = async () => {
+  if (isDemoMode()) return demoApi.getAllUsers();
   const response = await postOrinAction('/api/profiles/directory', {});
   return (await response.json()).users;
 };
 
 export const isUsernameUnique = async username => {
+  if (isDemoMode()) return true;
   const response = await postOrinAction('/api/profiles/username-availability', { username });
   return (await response.json()).available;
 };
 
 export const getUserProfileByUsername = async username => {
+  if (isDemoMode()) {
+    const user = demoApi.getAllUsers().find((u) => (u.username || '').toLowerCase() === String(username || '').toLowerCase());
+    if (!user) return null;
+    return { ...user, achievements: demoApi.getUserAchievements(user.id) };
+  }
   const endpoint = import.meta.env.VITE_ORIN_API_URL;
   if (!username || !endpoint) return null;
   const response = await fetch(new URL(`/api/profiles/public/${encodeURIComponent(username)}`, endpoint));
@@ -56,6 +65,10 @@ export const getUserProfileByUsername = async username => {
 };
 
 export const updateUserProfile = async (uid, data) => {
+  if (isDemoMode()) {
+    demoApi.updateUserProfile(uid, data);
+    return;
+  }
   await setDoc(doc(db, 'users', uid), {
     ...data,
     updatedAt: serverTimestamp(),
@@ -68,9 +81,10 @@ export const updateUserProfile = async (uid, data) => {
 
 /** Fetch all published events */
 export const getAllEvents = async () => {
+  if (isDemoMode()) return demoApi.getAllEvents();
   const q = query(
     collection(db, 'events'),
-    where('status', 'in', ['Active', 'Published']),
+    where('status', 'in', ['Active', 'Published', 'Registration Closed', 'In Progress', 'Completed']),
     orderBy('createdAt', 'desc')
   );
   const snap = await getDocs(q);
@@ -79,54 +93,145 @@ export const getAllEvents = async () => {
 
 /** Fetch a single event */
 export const getEvent = async (eventId) => {
+  if (isDemoMode()) return demoApi.getEvent(eventId);
   const snap = await getDoc(doc(db, 'events', eventId));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 };
 
-/** Fetch events created by a specific organizer */
+/** Fetch organizer-defined rounds from subcollection */
+export const getEventRounds = async (eventId) => {
+  if (isDemoMode()) return demoApi.getEventRounds(eventId);
+  try {
+    const q = query(collection(db, 'events', eventId, 'rounds'), orderBy('order', 'asc'));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch {
+    return [];
+  }
+};
+
+/** Save organizer-defined rounds to subcollection and event document */
+export const saveEventRounds = async (eventId, rounds) => {
+  if (isDemoMode()) return demoApi.saveEventRounds(eventId, rounds);
+  const cleanRounds = (Array.isArray(rounds) ? rounds : []).map((r, idx) => ({
+    id: r.id || `round-${idx + 1}`,
+    name: String(r.name || `Round ${idx + 1}`).trim(),
+    type: r.type || 'General',
+    startDate: r.startDate || '',
+    endDate: r.endDate || '',
+    instructions: r.instructions || '',
+    cutoffCount: r.cutoffCount ? Number(r.cutoffCount) : null,
+    quizUrl: r.quizUrl || '',
+    meetingUrl: r.meetingUrl || '',
+    order: idx,
+  }));
+
+  const existingSnap = await getDocs(collection(db, 'events', eventId, 'rounds')).catch(() => null);
+  const keepIds = new Set(cleanRounds.map((r) => r.id));
+  if (existingSnap) {
+    await Promise.all(
+      existingSnap.docs
+        .filter((d) => !keepIds.has(d.id))
+        .map((d) => deleteDoc(d.ref))
+    );
+  }
+  await Promise.all(
+    cleanRounds.map((r) =>
+      setDoc(doc(db, 'events', eventId, 'rounds', r.id), { ...r, updatedAt: serverTimestamp() })
+    )
+  );
+  await updateDoc(doc(db, 'events', eventId), {
+    rounds: cleanRounds,
+    updatedAt: serverTimestamp(),
+  });
+  return cleanRounds;
+};
+
+/** Fetch events created by or co-organized by a specific organizer */
 export const getOrganizerEvents = async (organizerId) => {
-  const q = query(
+  if (isDemoMode()) return demoApi.getOrganizerEvents(organizerId);
+  const primaryQuery = query(
     collection(db, 'events'),
     where('organizerId', '==', organizerId),
     orderBy('createdAt', 'desc')
   );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const coQuery = query(
+    collection(db, 'events'),
+    where('coOrganizerIds', 'array-contains', organizerId)
+  );
+  const [primarySnap, coSnap] = await Promise.all([
+    getDocs(primaryQuery),
+    getDocs(coQuery).catch(() => ({ docs: [] })),
+  ]);
+  const map = new Map();
+  primarySnap.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data(), isPrimaryOrganizer: true }));
+  coSnap.docs.forEach((d) => {
+    if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data(), isCoOrganizer: true });
+  });
+  return [...map.values()];
 };
 
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
+  if (isDemoMode()) return demoApi.createEvent(organizerId, eventData);
   const { claims } = await auth.currentUser.getIdTokenResult();
-  const ref = await addDoc(collection(db, 'events'), {
+  const initialRounds = Array.isArray(eventData.rounds) && eventData.rounds.length > 0
+    ? eventData.rounds.map((r, idx) =>
+        typeof r === 'string'
+          ? { id: `round-${idx + 1}`, name: r, type: 'General', startDate: '', endDate: '', instructions: '', cutoffCount: null, order: idx }
+          : { ...r, id: r.id || `round-${idx + 1}`, order: idx }
+      )
+    : [{ id: 'round-1', name: 'Registration & Screening', type: 'Registration', startDate: eventData.date || '', endDate: eventData.registrationDeadline || eventData.date || '', instructions: '', cutoffCount: null, order: 0 }];
+
+  const eventRef = await addDoc(collection(db, 'events'), {
     ...eventData,
     organizerId,
     institutionScope: claims.verifiedInstitution ?? null,
     currentRoundIndex: 0,
-    rounds: eventData.submissionType === 'None'
-      ? ['Registration', 'Results', 'Certification']
-      : ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification'],
+    rounds: initialRounds,
     registeredCount: 0,
+    viewsCount: 0,
     status: 'Draft',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  return ref.id;
+  await Promise.all(
+    initialRounds.map((r) =>
+      setDoc(doc(db, 'events', eventRef.id, 'rounds', r.id), { ...r, updatedAt: serverTimestamp() })
+    )
+  );
+  return eventRef.id;
 };
 
 /** Update event data */
 export const updateEvent = async (eventId, data) => {
+  if (isDemoMode()) {
+    demoApi.updateEvent(eventId, data);
+    return;
+  }
   await updateDoc(doc(db, 'events', eventId), {
     ...data,
     updatedAt: serverTimestamp(),
   });
 };
 
-/** Advance event to next round */
-export const advanceEventRound = async (eventId) => {
-  await updateDoc(doc(db, 'events', eventId), {
-    currentRoundIndex: increment(1),
-    updatedAt: serverTimestamp(),
-  });
+/** Advance event to next round (server-side with participant notifications, fallback to Firestore) */
+export const advanceEventRound = async (eventId, roundIndex = null) => {
+  if (isDemoMode()) return demoApi.advanceEventRound(eventId, roundIndex);
+  try {
+    const response = await postOrinAction(
+      `/api/event-publication/${encodeURIComponent(eventId)}/advance-round`,
+      roundIndex !== null ? { roundIndex } : {},
+      true
+    );
+    return response.json();
+  } catch {
+    await updateDoc(doc(db, 'events', eventId), {
+      currentRoundIndex: roundIndex !== null ? roundIndex : increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    return null;
+  }
 };
 
 // ─────────────────────────────────────────────
@@ -156,30 +261,55 @@ async function postOrinAction(path, body, attest = false) {
 }
 
 /** Register the signed-in user for an event. */
-export const registerForEvent = (eventId, registrationData) =>
-  postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}`, {
+export const registerForEvent = (eventId, registrationData) => {
+  if (isDemoMode()) {
+    const u = getDemoAuthUser();
+    return Promise.resolve(demoApi.registerForEvent(eventId, u.uid, registrationData));
+  }
+  return postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}`, {
     registrationData,
     consent: true,
   });
+};
 
 export const getEventMetrics = async eventId => {
+  if (isDemoMode()) return demoApi.getEventMetrics(eventId);
   const response = await postOrinAction(`/api/event-metrics/${encodeURIComponent(eventId)}`, {}, true);
   return response.json();
 };
 
 export const checkEventReadiness = async event => {
+  if (isDemoMode()) {
+    const issues = [];
+    if (!event?.title?.trim()) issues.push('Enter an event title.');
+    if (!event?.description?.trim()) issues.push('Describe the event.');
+    if (!event?.date) issues.push('Enter a valid start date.');
+    return issues;
+  }
   const response = await postOrinAction('/api/event-publication/check', event, true);
   return (await response.json()).issues;
 };
 
-export const publishEvent = eventId =>
-  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/publish`, {}, true);
+export const publishEvent = eventId => {
+  if (isDemoMode()) {
+    demoApi.publishEvent(eventId);
+    return Promise.resolve();
+  }
+  return postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/publish`, {}, true);
+};
 
-export const cancelRegistration = eventId =>
-  postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}/cancel`, {});
+export const cancelRegistration = eventId => {
+  if (isDemoMode()) {
+    const u = getDemoAuthUser();
+    demoApi.cancelRegistration(eventId, u.uid);
+    return Promise.resolve();
+  }
+  return postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}/cancel`, {});
+};
 
 /** Get registrations for an event (organizer view) */
 export const getEventRegistrations = async (eventId) => {
+  if (isDemoMode()) return demoApi.getEventRegistrations(eventId);
   const snap = await getDocs(collection(db, 'events', eventId, 'registrations'));
   return snap.docs.map(snapshot => {
     const registration = snapshot.data();
@@ -200,6 +330,7 @@ export const getEventRegistrations = async (eventId) => {
 
 /** Get a user's registered events */
 export const getUserRegistrations = async (userId) => {
+  if (isDemoMode()) return demoApi.getUserRegistrations(userId);
   const userDoc = await getDoc(doc(db, 'users', userId));
   if (!userDoc.exists()) return [];
   const eventIds = userDoc.data().registeredEvents || [];
@@ -210,12 +341,14 @@ export const getUserRegistrations = async (userId) => {
 
 /** Get a single registration for an event */
 export const getEventRegistration = async (eventId, userId) => {
+  if (isDemoMode()) return demoApi.getEventRegistration(eventId, userId);
   const snap = await getDoc(doc(db, 'events', eventId, 'registrations', userId));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 };
 
 /** Get user certificate for an event */
 export const getUserCertificateForEvent = async (eventId, userId) => {
+  if (isDemoMode()) return demoApi.getUserCertificateForEvent(eventId, userId);
   const q = query(
     collection(db, 'certificates'),
     where('eventId', '==', eventId),
@@ -227,6 +360,7 @@ export const getUserCertificateForEvent = async (eventId, userId) => {
 
 /** Get all certificates for a user */
 export const getUserCertificates = async (userId) => {
+  if (isDemoMode()) return demoApi.getUserCertificates(userId);
   const q = query(
     collection(db, 'certificates'),
     where('userId', '==', userId)
@@ -247,20 +381,41 @@ export const addCertificate = async (userId, certData) => {
 };
 
 /** Update registration status (organizer: Approved, Rejected, Waitlisted) */
-export const updateRegistrationStatus = (eventId, userId, status) =>
-  postOrinAction(
+export const updateRegistrationStatus = (eventId, userId, status, note = '') => {
+  if (isDemoMode()) {
+    demoApi.updateRegistrationStatus(eventId, userId, status, note);
+    return Promise.resolve();
+  }
+  return postOrinAction(
     `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,
-    { status },
+    { status, ...(note ? { note } : {}) },
     true,
   );
+};
+
+export const bulkUpdateRegistrationStatus = async (eventId, userIds, status, note = '') => {
+  if (isDemoMode()) return demoApi.bulkUpdateRegistrationStatus(eventId, userIds, status, note);
+  const response = await postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/bulk`,
+    { userIds, status, ...(note ? { note } : {}) },
+    true,
+  );
+  return response.json();
+};
 
 // ─────────────────────────────────────────────
 // SUBMISSIONS
 // ─────────────────────────────────────────────
 
 /** Save a draft or final submission through the trusted API. */
-export const submitProject = (eventId, submissionData) =>
-  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}`, submissionData);
+export const submitProject = (eventId, submissionData) => {
+  if (isDemoMode()) {
+    const u = getDemoAuthUser();
+    demoApi.submitProject(eventId, u.uid, submissionData);
+    return Promise.resolve();
+  }
+  return postOrinAction(`/api/projects/${encodeURIComponent(eventId)}`, submissionData);
+};
 
 /** Upload project content without creating a public download link. */
 export const uploadSubmissionFile = (eventId, userId, file, onProgress) => {
@@ -291,22 +446,34 @@ export const downloadSubmissionFile = async file => {
 
 /** Get all submissions for an event (organizer/judge view) */
 export const getEventSubmissions = async (eventId) => {
+  if (isDemoMode()) return demoApi.getEventSubmissions(eventId);
   const snap = await getDocs(collection(db, 'events', eventId, 'submissions'));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
 
 /** Save a verified organizer's evaluation. */
-export const evaluateSubmission = (eventId, userId, evaluation) =>
-  postOrinAction(
+export const evaluateSubmission = (eventId, userId, evaluation) => {
+  if (isDemoMode()) {
+    demoApi.evaluateSubmission(eventId, userId, evaluation);
+    return Promise.resolve();
+  }
+  return postOrinAction(
     `/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/evaluate`,
     evaluation,
     true,
   );
+};
 
-export const publishEventResults = eventId =>
-  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/publish-results`, {}, true);
+export const publishEventResults = eventId => {
+  if (isDemoMode()) {
+    demoApi.publishEventResults(eventId);
+    return Promise.resolve();
+  }
+  return postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/publish-results`, {}, true);
+};
 
 export const getEventResult = async (eventId, uid) => {
+  if (isDemoMode()) return demoApi.getEventResult(eventId, uid);
   const snapshot = await getDoc(doc(db, 'events', eventId, 'results', uid));
   return snapshot.exists() ? snapshot.data() : null;
 };
@@ -328,6 +495,10 @@ export const joinTeam = async code => {
 };
 
 export const subscribeToTeam = (teamId, callback) => {
+  if (isDemoMode()) {
+    callback(demoApi.getTeam(teamId));
+    return () => {};
+  }
   return onSnapshot(doc(db, 'teams', teamId), (docSnap) => {
     if (docSnap.exists()) {
       callback({ id: docSnap.id, ...docSnap.data() });
@@ -354,6 +525,10 @@ export const updateTeamVault = async (teamId, vaultArray) => {
 
 /** Send a message in a team chat */
 export const sendTeamMessage = async (teamId, userId, displayName, text) => {
+  if (isDemoMode()) {
+    demoApi.sendTeamMessage(teamId, userId, displayName, text);
+    return;
+  }
   await addDoc(collection(db, 'teams', teamId, 'messages'), {
     userId,
     displayName,
@@ -364,6 +539,12 @@ export const sendTeamMessage = async (teamId, userId, displayName, text) => {
 
 /** Subscribe to team messages (real-time) */
 export const subscribeToTeamMessages = (teamId, callback) => {
+  if (isDemoMode()) {
+    callback(demoApi.getTeamMessages(teamId));
+    const onChange = () => callback(demoApi.getTeamMessages(teamId));
+    window.addEventListener('orin-demo-change', onChange);
+    return () => window.removeEventListener('orin-demo-change', onChange);
+  }
   const q = query(
     collection(db, 'teams', teamId, 'messages'),
     orderBy('timestamp', 'asc'),
@@ -380,6 +561,12 @@ export const subscribeToTeamMessages = (teamId, callback) => {
 
 /** Subscribe to a user's notifications (real-time) */
 export const subscribeToNotifications = (userId, callback) => {
+  if (isDemoMode()) {
+    callback(demoApi.getNotifications(userId));
+    const onChange = () => callback(demoApi.getNotifications(userId));
+    window.addEventListener('orin-demo-change', onChange);
+    return () => window.removeEventListener('orin-demo-change', onChange);
+  }
   const q = query(
     collection(db, 'users', userId, 'notifications'),
     orderBy('createdAt', 'desc'),
@@ -392,6 +579,11 @@ export const subscribeToNotifications = (userId, callback) => {
 
 /** Mark a notification as read */
 export const markNotificationRead = async (userId, notificationId) => {
+  if (isDemoMode()) {
+    demoApi.markNotificationRead(userId, notificationId);
+    window.dispatchEvent(new Event('orin-demo-change'));
+    return;
+  }
   await updateDoc(doc(db, 'users', userId, 'notifications', notificationId), {
     read: true,
   });
@@ -399,6 +591,11 @@ export const markNotificationRead = async (userId, notificationId) => {
 
 /** Delete a notification */
 export const deleteNotification = async (userId, notificationId) => {
+  if (isDemoMode()) {
+    demoApi.deleteNotification(userId, notificationId);
+    window.dispatchEvent(new Event('orin-demo-change'));
+    return;
+  }
   await deleteDoc(doc(db, 'users', userId, 'notifications', notificationId));
 };
 
@@ -408,6 +605,10 @@ export const deleteNotification = async (userId, notificationId) => {
 
 /** Post an announcement in an event community */
 export const postAnnouncement = async (eventId, organizerId, message, pinned = false) => {
+  if (isDemoMode()) {
+    demoApi.postAnnouncement(eventId, organizerId, message, pinned);
+    return;
+  }
   await addDoc(collection(db, 'events', eventId, 'announcements'), {
     organizerId,
     message,
@@ -418,6 +619,7 @@ export const postAnnouncement = async (eventId, organizerId, message, pinned = f
 
 /** Get announcements for an event */
 export const getAnnouncements = async (eventId) => {
+  if (isDemoMode()) return demoApi.getAnnouncements(eventId);
   const q = query(
     collection(db, 'events', eventId, 'announcements'),
     orderBy('createdAt', 'desc')
@@ -432,6 +634,7 @@ export const getAnnouncements = async (eventId) => {
 
 /** Issue a verified credential to an eligible participant. */
 export const issueCertificate = async (eventId, userId) => {
+  if (isDemoMode()) return demoApi.issueCertificate(eventId, userId);
   const response = await postOrinAction(
     `/api/credentials/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/issue`,
     {},
@@ -452,6 +655,7 @@ function credentialUrl(certId, suffix = '') {
 export const certificatePdfUrl = certId => credentialUrl(certId, '/pdf').href;
 
 export const verifyCertificate = async (certId) => {
+  if (isDemoMode()) return demoApi.verifyCertificate(certId);
   const response = await fetch(credentialUrl(certId));
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('Unable to read the credential registry.');
@@ -609,12 +813,17 @@ export const getAssessment = async (eventId, userId) => {
 };
 
 /** Check in a participant */
-export const checkInParticipant = (eventId, userId) =>
-  postOrinAction(
+export const checkInParticipant = (eventId, userId) => {
+  if (isDemoMode()) {
+    demoApi.checkInParticipant(eventId, userId);
+    return Promise.resolve();
+  }
+  return postOrinAction(
     `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,
     { action: 'check-in' },
     true,
   );
+};
 
 /** Post an emergency alert for an event */
 export const addEmergencyAlert = async (eventId, message) => {
@@ -626,6 +835,10 @@ export const addEmergencyAlert = async (eventId, message) => {
 
 /** Subscribe to emergencies for an event */
 export const subscribeToEmergencies = (eventId, callback) => {
+  if (isDemoMode()) {
+    callback([]);
+    return () => {};
+  }
   const q = query(
     collection(db, 'events', eventId, 'emergencies'),
     orderBy('createdAt', 'desc'),
@@ -642,6 +855,7 @@ export const subscribeToEmergencies = (eventId, callback) => {
 
 /** Get all achievements for a user */
 export const getUserAchievements = async (userId) => {
+  if (isDemoMode()) return demoApi.getUserAchievements(userId);
   const q = query(
     collection(db, 'achievements'),
     where('userId', '==', userId),
@@ -711,6 +925,10 @@ export const addTeamLink = async (teamId, linkData) => {
 // ─────────────────────────────────────────────
 
 export const toggleSaveEvent = async (userId, eventId) => {
+  if (isDemoMode()) {
+    demoApi.toggleSaveEvent(userId, eventId);
+    return;
+  }
   const userRef = doc(db, 'users', userId);
   const userDoc = await getDoc(userRef);
   if (!userDoc.exists()) return;
@@ -723,6 +941,7 @@ export const toggleSaveEvent = async (userId, eventId) => {
 };
 
 export const getUserSavedEvents = async (userId) => {
+  if (isDemoMode()) return demoApi.getUserSavedEvents(userId);
   const userDoc = await getDoc(doc(db, 'users', userId));
   if (!userDoc.exists()) return [];
   const eventIds = userDoc.data().savedEvents || [];
@@ -733,30 +952,49 @@ export const getUserSavedEvents = async (userId) => {
 
 
 
-export const assignProjectEvaluator = (eventId, userId, email) =>
-  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/assign`, { email }, true);
+export const assignProjectEvaluator = async (eventId, userId, email) => {
+  if (isDemoMode()) return demoApi.assignProjectEvaluator(eventId, userId, email);
+  return postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/assign`, { email }, true);
+};
 
 export const getEvaluationQueue = async () => {
+  if (isDemoMode()) return demoApi.getEvaluationQueue();
   const response = await postOrinAction('/api/projects/evaluator/queue', {}, true);
   return (await response.json()).assignments;
 };
 
-export const submitAssignedEvaluation = (eventId, submissionUid, evaluation) =>
-  postOrinAction(
+export const submitAssignedEvaluation = async (eventId, submissionUid, evaluation) => {
+  if (isDemoMode()) return demoApi.submitAssignedEvaluation(eventId, submissionUid, evaluation);
+  return postOrinAction(
     `/api/projects/evaluator/${encodeURIComponent(eventId)}/${encodeURIComponent(submissionUid)}`,
     evaluation,
     true,
   );
+};
 
 export const getGovernanceOverview = async () => {
+  if (isDemoMode()) return demoApi.getGovernanceOverview();
   const response = await postOrinAction('/api/governance/overview', {}, true);
   return response.json();
 };
 
-export const governanceAction = (path, body) => postOrinAction(`/api/governance${path}`, body, true);
+export const governanceAction = (path, body) => {
+  if (isDemoMode()) {
+    demoApi.governanceAction(path, body);
+    return Promise.resolve();
+  }
+  return postOrinAction(`/api/governance${path}`, body, true);
+};
 
 
 export const getAttendancePass = async eventId => {
+  if (isDemoMode()) {
+    return {
+      code: `orin-pass:demo-${eventId}`,
+      qr: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" fill="#ffffff"/><rect x="16" y="16" width="44" height="44" fill="#111827"/><rect x="24" y="24" width="28" height="28" fill="#ffffff"/><rect x="30" y="30" width="16" height="16" fill="#111827"/><rect x="120" y="16" width="44" height="44" fill="#111827"/><rect x="128" y="24" width="28" height="28" fill="#ffffff"/><rect x="134" y="30" width="16" height="16" fill="#111827"/><rect x="16" y="120" width="44" height="44" fill="#111827"/><rect x="24" y="128" width="28" height="28" fill="#ffffff"/><rect x="30" y="134" width="16" height="16" fill="#111827"/><rect x="76" y="76" width="28" height="28" fill="#6D28D9"/><text x="90" y="166" font-size="11" text-anchor="middle" fill="#111827" font-family="monospace">ORIN DEMO PASS</text></svg>'),
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    };
+  }
   const response = await postOrinAction(`/api/attendance/${encodeURIComponent(eventId)}/pass`, {});
   return response.json();
 };
@@ -772,4 +1010,132 @@ export const downloadAccountData = async () => {
   link.download = 'orin-account-data.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+
+// ─────────────────────────────────────────────
+// RECENTLY VIEWED TRACKING
+// ─────────────────────────────────────────────
+
+const RECENTLY_VIEWED_KEY = 'orin_recently_viewed';
+
+export const getRecentlyViewedEntries = (userProfile) => {
+  const fromProfile = Array.isArray(userProfile?.recentlyViewed) ? userProfile.recentlyViewed : [];
+  if (fromProfile.length > 0) return fromProfile;
+  try {
+    const raw = localStorage.getItem(RECENTLY_VIEWED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+export const trackRecentlyViewed = async (userId, eventId) => {
+  if (!eventId) return;
+  const nowIso = new Date().toISOString();
+  try {
+    const raw = localStorage.getItem(RECENTLY_VIEWED_KEY);
+    const current = raw ? JSON.parse(raw) : [];
+    const filtered = (Array.isArray(current) ? current : []).filter((item) => item?.eventId !== eventId);
+    const next = [{ eventId, viewedAt: nowIso }, ...filtered].slice(0, 10);
+    localStorage.setItem(RECENTLY_VIEWED_KEY, JSON.stringify(next));
+    if (userId && isDemoMode()) {
+      const existing = demoApi.getUserProfile(userId)?.recentlyViewed || [];
+      const merged = [
+        { eventId, viewedAt: nowIso },
+        ...existing.filter((item) => item?.eventId !== eventId),
+      ].slice(0, 10);
+      demoApi.updateUserProfile(userId, { recentlyViewed: merged });
+      return;
+    }
+    if (userId) {
+      const userRef = doc(db, 'users', userId);
+      const snap = await getDoc(userRef);
+      const existing = Array.isArray(snap.data()?.recentlyViewed) ? snap.data().recentlyViewed : [];
+      const merged = [
+        { eventId, viewedAt: nowIso },
+        ...existing.filter((item) => item?.eventId !== eventId),
+      ].slice(0, 10);
+      await updateDoc(userRef, { recentlyViewed: merged, updatedAt: serverTimestamp() });
+    }
+  } catch {
+    // Non-blocking telemetry
+  }
+};
+
+export const recordEventView = async (eventId) => {
+  if (isDemoMode()) return;
+  try {
+    await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, {});
+  } catch {
+    // Non-blocking
+  }
+};
+
+// ─────────────────────────────────────────────
+// COMMAND CENTER & GOVERNANCE HELPERS
+// ─────────────────────────────────────────────
+
+export const updateEventStatus = (eventId, status) => {
+  if (isDemoMode()) {
+    demoApi.updateEventStatus(eventId, status);
+    return Promise.resolve();
+  }
+  return postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/status`, { status }, true);
+};
+
+export const manageCoOrganizer = async (eventId, payload) => {
+  if (isDemoMode()) return null;
+  const response = await postOrinAction(
+    `/api/event-publication/${encodeURIComponent(eventId)}/co-organizers`,
+    payload,
+    true,
+  );
+  return response.status === 204 ? null : response.json();
+};
+
+export const getEventDetailedMetrics = async (eventId) => {
+  if (isDemoMode()) return demoApi.getEventDetailedMetrics(eventId);
+  const response = await postOrinAction(`/api/event-metrics/${encodeURIComponent(eventId)}/details`, {}, true);
+  return response.json();
+};
+
+export const bulkIssueCertificates = async (eventId, group = 'checked-in') => {
+  if (isDemoMode()) return demoApi.bulkIssueCertificates(eventId);
+  const response = await postOrinAction(
+    `/api/credentials/${encodeURIComponent(eventId)}/bulk-issue`,
+    { group },
+    true,
+  );
+  return response.json();
+};
+
+export const toggleAnnouncementPin = async (eventId, announcementId, pinned) => {
+  if (isDemoMode()) {
+    demoApi.toggleAnnouncementPin(eventId, announcementId, pinned);
+    return;
+  }
+  await updateDoc(doc(db, 'events', eventId, 'announcements', announcementId), { pinned: !pinned });
+};
+
+export const applyForCollegeAdmin = async (payload) => {
+  if (isDemoMode()) return { status: 'Pending', collegeName: payload.collegeName };
+  const response = await postOrinAction('/api/governance/college-admin/apply', payload);
+  return response.json();
+};
+
+export const getMyCollegeAdminRequest = async (uid) => {
+  if (!uid || isDemoMode()) return null;
+  try {
+    const snap = await getDoc(doc(db, 'collegeAdminRequests', uid));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  } catch {
+    return null;
+  }
+};
+
+export const flagEventForModeration = async (eventId, reason) => {
+  if (isDemoMode()) return { status: 'Open', reason };
+  const response = await postOrinAction(`/api/governance/events/${encodeURIComponent(eventId)}/flag`, { reason });
+  return response.json();
 };

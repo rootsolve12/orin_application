@@ -53,11 +53,14 @@ export default function Support() {
   // Status States
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successTicketId, setSuccessTicketId] = useState(null);
+  const [formError, setFormError] = useState('');
 
   const handleCreateTicket = async (e) => {
     e.preventDefault();
+    setFormError('');
     if (!subject.trim() || !description.trim()) {
-      return alert("Please fill in the subject and description fields!");
+      setFormError('Please fill in both subject and description fields.');
+      return;
     }
 
     setIsSubmitting(true);
@@ -65,7 +68,7 @@ export default function Support() {
       const ticketData = {
         userId: currentUser?.uid || 'Anonymous',
         userEmail: currentUser?.email || 'Anonymous',
-        userName: userProfile?.name || 'Anonymous User',
+        userName: userProfile?.displayName || currentUser?.displayName || 'ORIN User',
         subject: subject.trim(),
         category,
         description: description.trim()
@@ -79,7 +82,7 @@ export default function Support() {
       setDescription('');
     } catch (err) {
       console.error("Failed to submit support ticket:", err);
-      alert("Error submitting ticket. Please try again later.");
+      setFormError("Error submitting ticket. Please try again later.");
     } finally {
       setIsSubmitting(false);
     }
@@ -91,7 +94,7 @@ export default function Support() {
   );
 
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '24px 24px 48px', color: '#1A1A1A', textAlign: 'left' }}>
+    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '24px 24px 48px', color: 'var(--text-light)', textAlign: 'left' }}>
       
       {/* Page Header */}
       <div style={{ marginBottom: '36px' }}>
@@ -108,13 +111,13 @@ export default function Support() {
           <h2 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '16px' }}>Frequently Asked Questions</h2>
           
           {/* FAQ Search */}
-          <div style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '12px', display: 'flex', alignItems: 'center', padding: '0 12px', marginBottom: '24px' }}>
-            <Search size={18} color="#6C757D" />
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '12px', display: 'flex', alignItems: 'center', padding: '0 12px', marginBottom: '24px' }}>
+            <Search size={18} color="var(--muted-light)" />
             <input 
               placeholder="Search help topics..." 
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              style={{ flex: 1, border: 'none', background: 'transparent', padding: '12px', fontSize: '13px', outline: 'none' }}
+              style={{ flex: 1, border: 'none', background: 'transparent', padding: '12px', fontSize: '13px', outline: 'none', color: 'var(--text-light)' }}
             />
           </div>
 
@@ -123,7 +126,7 @@ export default function Support() {
               <div 
                 key={i} 
                 style={{ 
-                  background: 'white', 
+                  background: 'var(--surface)', 
                   border: '1px solid var(--border-light)', 
                   borderRadius: '12px',
                   overflow: 'hidden',
@@ -132,13 +135,13 @@ export default function Support() {
               >
                 <div 
                   onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', cursor: 'pointer', fontWeight: '700', fontSize: '14px' }}
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', cursor: 'pointer', fontWeight: '700', fontSize: '14px', color: 'var(--text-light)' }}
                 >
                   <span>{faq.q}</span>
-                  {openFaq === i ? <ChevronUp size={16} color="#6C757D" /> : <ChevronDown size={16} color="#6C757D" />}
+                  {openFaq === i ? <ChevronUp size={16} color="var(--muted-light)" /> : <ChevronDown size={16} color="var(--muted-light)" />}
                 </div>
                 {openFaq === i && (
-                  <div style={{ padding: '0 20px 16px', fontSize: '13px', color: 'var(--text-light)', lineHeight: '1.6', background: 'var(--surface)', borderTop: '1px solid var(--border-light)', paddingTop: '16px' }}>
+                  <div style={{ padding: '0 20px 16px', fontSize: '13px', color: 'var(--muted-light)', lineHeight: '1.6', background: 'var(--bg-light)', borderTop: '1px solid var(--border-light)', paddingTop: '16px' }}>
                     {faq.a}
                   </div>
                 )}
@@ -155,25 +158,28 @@ export default function Support() {
           <h2 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '16px' }}>Submit Support Ticket</h2>
           
           {successTicketId ? (
-            <div style={{ background: 'white', border: '1px solid #28A745', borderRadius: '16px', padding: '32px 24px', textAlign: 'center', boxShadow: '0 4px 12px rgba(40,167,69,0.05)' }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid #28A745', borderRadius: '16px', padding: '32px 24px', textAlign: 'center', boxShadow: '0 4px 12px rgba(40,167,69,0.05)' }}>
               <CheckCircle size={44} color="#28A745" style={{ margin: '0 auto 16px' }} />
               <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#28A745', marginBottom: '8px' }}>Ticket Submitted</h3>
               <p style={{ fontSize: '13px', color: 'var(--text-light)', lineHeight: '1.6', marginBottom: '16px' }}>
                 Your ticket has been logged inside our operations database. We will reply to your account email shortly.
               </p>
-              <div style={{ background: 'var(--surface)', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-light)', fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-light)' }}>
+              <div style={{ background: 'var(--bg-light)', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-light)', fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-light)' }}>
                 Ref ID: {successTicketId}
               </div>
               <button 
                 onClick={() => setSuccessTicketId(null)}
                 className="btn-primary" 
-                style={{ background: 'white', color: 'var(--primary)', border: '1px solid var(--primary)', width: '100%', marginTop: '20px', padding: '10px' }}
+                style={{ background: 'var(--bg-light)', color: 'var(--primary)', border: '1px solid var(--primary)', width: '100%', marginTop: '20px', padding: '10px' }}
               >
                 Submit New Ticket
               </button>
             </div>
           ) : (
-            <form onSubmit={handleCreateTicket} style={{ background: 'white', border: '1px solid var(--border-light)', padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.01)' }}>
+            <form onSubmit={handleCreateTicket} style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '16px', boxShadow: '0 4px 12px rgba(0,0,0,0.01)' }}>
+              {formError && (
+                <p role="alert" style={{ margin: 0, fontSize: '12px', fontWeight: 700, color: '#EF4444' }}>{formError}</p>
+              )}
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>Subject</label>
                 <input 

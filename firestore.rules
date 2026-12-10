@@ -18,8 +18,10 @@ service cloud.firestore {
     }
 
     function ownsEvent(eventId) {
+      let eventData = get(/databases/$(database)/documents/events/$(eventId)).data;
       return isOrganizer()
-        && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+        && (eventData.organizerId == request.auth.uid
+          || request.auth.uid in eventData.get('coOrganizerIds', []));
     }
 
     // Users Collection
@@ -48,8 +50,9 @@ service cloud.firestore {
 
     // Events Collection
     match /events/{eventId} {
-      allow read: if signedIn() && (resource.data.status in ['Active', 'Published']
+      allow read: if signedIn() && (resource.data.status in ['Active', 'Published', 'Registration Closed', 'In Progress', 'Completed']
         || resource.data.organizerId == request.auth.uid
+        || request.auth.uid in resource.data.get('coOrganizerIds', [])
         || (exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid))));
       allow create: if isOrganizer()
         && request.resource.data.organizerId == request.auth.uid
@@ -57,13 +60,20 @@ service cloud.firestore {
         && request.resource.data.status == 'Draft'
         && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt'])
         && request.resource.data.get('institutionScope', null) == request.auth.token.get('verifiedInstitution', null);
-      allow update: if isOrganizer() && resource.data.organizerId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt'])
+      allow update: if isOrganizer()
+        && (resource.data.organizerId == request.auth.uid || request.auth.uid in resource.data.get('coOrganizerIds', []))
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'coOrganizerIds'])
         && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'])
         && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed')
         && (resource.data.get('moderationStatus', null) != 'Paused' || request.resource.data.status == 'Paused');
       allow delete: if isOrganizer() && resource.data.organizerId == request.auth.uid;
       
+      // Organizer-defined Rounds Subcollection
+      match /rounds/{roundId} {
+        allow read: if signedIn();
+        allow write: if ownsEvent(eventId);
+      }
+
       // Registrations Subcollection
       match /registrations/{userId} {
         allow read: if isOwner(userId) || ownsEvent(eventId);
@@ -72,7 +82,7 @@ service cloud.firestore {
       // Announcements Subcollection
       match /announcements/{announcementId} {
         allow read: if signedIn();
-        allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+        allow write: if ownsEvent(eventId);
       }
 
       // Assessments Subcollection
@@ -83,7 +93,7 @@ service cloud.firestore {
       // Emergencies Subcollection
       match /emergencies/{emergencyId} {
         allow read: if signedIn();
-        allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+        allow write: if ownsEvent(eventId);
       }
 
       match /submissions/{userId} {
@@ -157,6 +167,16 @@ service cloud.firestore {
       allow read: if isOwner(resource.data.userId);
       allow create: if signedIn() && request.auth.uid == request.resource.data.userId;
       allow update, delete: if signedIn() && request.auth.uid == resource.data.userId;
+    }
+
+    // Verified Colleges (server-owned writes)
+    match /colleges/{collegeId} {
+      allow read: if signedIn();
+    }
+
+    // College Admin Requests (server-owned writes)
+    match /collegeAdminRequests/{userId} {
+      allow read: if isOwner(userId);
     }
   }
 }

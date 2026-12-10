@@ -1,15 +1,28 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { ensureUserProfile, onAuthChange } from '../firebase/auth';
 import { getUserProfile, updateUserProfile } from '../firebase/firestore';
+import {
+  getDemoAuthUser, getDemoRole, setDemoRole as persistDemoRole,
+  exitDemoMode as clearDemoRole, resetDemoState, demoApi
+} from '../demo/demoStore';
 
-// Safe default value prevents "Cannot destructure undefined" errors
-// during HMR (hot module reload) or if a component mounts outside the Provider
 const defaultContextValue = {
   currentUser: null,
   userProfile: null,
+  role: 'participant',
+  verifiedInstitution: null,
+  collegeId: null,
   loading: true,
+  isDemoMode: false,
   refreshProfile: () => Promise.resolve(),
+  startDemo: () => {},
+  switchDemoRole: () => {},
+  exitDemo: () => {},
+  resetDemo: () => {},
   isOrganizer: false,
+  isEvaluator: false,
+  isCollegeAdmin: false,
+  isSuperAdmin: false,
   isGovernance: false,
   isParticipant: true,
   onboardingComplete: false,
@@ -20,7 +33,6 @@ const AuthContext = createContext(defaultContextValue);
 // eslint-disable-next-line react-refresh/only-export-components -- the hook reads the paired provider context
 export const useAuth = () => {
   const ctx = useContext(AuthContext);
-  // Guard: if context is somehow undefined (HMR edge-case), return safe defaults
   return ctx ?? defaultContextValue;
 };
 
@@ -28,13 +40,28 @@ export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [role, setRole] = useState('participant');
+  const [verifiedInstitution, setVerifiedInstitution] = useState(null);
+  const [collegeId, setCollegeId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [demoRole, setDemoRoleState] = useState(() => getDemoRole());
+  const [demoRevision, setDemoRevision] = useState(0);
 
   useEffect(() => {
+    const syncDemo = () => {
+      setDemoRoleState(getDemoRole());
+      setDemoRevision((v) => v + 1);
+    };
+    window.addEventListener('orin-demo-change', syncDemo);
+    return () => window.removeEventListener('orin-demo-change', syncDemo);
+  }, []);
+
+  useEffect(() => {
+    if (demoRole) return undefined;
+
     let version = 0;
     const unsubscribe = onAuthChange(async (user) => {
       const request = ++version;
-      setLoading(true); // Ensure loading state during auth transition
+      setLoading(true);
       if (user) {
         try {
           setCurrentUser(user);
@@ -43,6 +70,8 @@ export const AuthProvider = ({ children }) => {
           setRole(claims.role === 'organizer' && claims.email_verified !== true
             ? 'participant'
             : claims.role ?? 'participant');
+          setVerifiedInstitution(typeof claims.verifiedInstitution === 'string' ? claims.verifiedInstitution : null);
+          setCollegeId(typeof claims.collegeId === 'string' ? claims.collegeId : null);
           await ensureUserProfile(user);
           const profile = await getUserProfile(user.uid);
           if (request !== version) return;
@@ -53,18 +82,18 @@ export const AuthProvider = ({ children }) => {
               const yesterday = new Date();
               yesterday.setDate(yesterday.getDate() - 1);
               const yesterdayStr = yesterday.toLocaleDateString('en-CA');
-              
+
               let newStreak = 1;
               if (profile.lastLoginDate === yesterdayStr) {
                 newStreak = (profile.loginStreak || 0) + 1;
               }
-              
+
               await updateUserProfile(user.uid, {
                 loginStreak: newStreak,
                 lastLoginDate: todayStr
               });
               if (request !== version) return;
-              setUserProfile(prev => prev ? { ...prev, loginStreak: newStreak, lastLoginDate: todayStr } : null);
+              setUserProfile((prev) => (prev ? { ...prev, loginStreak: newStreak, lastLoginDate: todayStr } : null));
             }
           }
         } catch (error) {
@@ -72,6 +101,8 @@ export const AuthProvider = ({ children }) => {
         }
       } else {
         setRole('participant');
+        setVerifiedInstitution(null);
+        setCollegeId(null);
         setUserProfile(null);
         setCurrentUser(null);
       }
@@ -79,10 +110,13 @@ export const AuthProvider = ({ children }) => {
     });
 
     return () => { version++; unsubscribe(); };
-  }, []);
+  }, [demoRole]);
 
-  // Refresh user profile — call this after onboarding or profile updates
   const refreshProfile = async () => {
+    if (demoRole) {
+      setDemoRevision((v) => v + 1);
+      return;
+    }
     if (currentUser) {
       try {
         const profile = await getUserProfile(currentUser.uid);
@@ -93,21 +127,52 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const startDemo = (nextRole = 'participant') => {
+    persistDemoRole(nextRole);
+  };
+
+  const exitDemo = () => {
+    clearDemoRole();
+  };
+
+  const resetDemo = () => {
+    resetDemoState();
+  };
+
+  const demoUser = demoRole ? getDemoAuthUser() : null;
+  const effectiveUser = demoUser ?? currentUser;
+  const effectiveRole = demoUser ? demoUser.role : role;
+  const effectiveProfile = demoUser ? demoApi.getUserProfile(demoUser.uid) : userProfile;
+  const effectiveInstitution = demoUser ? (demoUser.verifiedInstitution ?? null) : verifiedInstitution;
+  const effectiveCollegeId = demoUser ? (demoUser.collegeId ?? null) : collegeId;
+  const effectiveLoading = demoUser ? false : loading;
+
   const value = {
-    currentUser,
-    userProfile,
-    loading,
+    currentUser: effectiveUser,
+    userProfile: effectiveProfile,
+    role: effectiveRole,
+    verifiedInstitution: effectiveInstitution,
+    collegeId: effectiveCollegeId,
+    loading: effectiveLoading,
+    isDemoMode: Boolean(demoUser),
+    demoRevision,
     refreshProfile,
-    isOrganizer: role === 'organizer',
-    isGovernance: ['admin', 'institution'].includes(role),
-    isParticipant: role === 'participant',
-    onboardingComplete: userProfile?.onboardingComplete === true,
+    startDemo,
+    switchDemoRole: startDemo,
+    exitDemo,
+    resetDemo,
+    isOrganizer: effectiveRole === 'organizer',
+    isEvaluator: effectiveRole === 'evaluator',
+    isCollegeAdmin: effectiveRole === 'institution',
+    isSuperAdmin: effectiveRole === 'admin',
+    isGovernance: ['admin', 'institution'].includes(effectiveRole),
+    isParticipant: effectiveRole === 'participant',
+    onboardingComplete: demoUser ? true : userProfile?.onboardingComplete === true,
   };
 
   return (
     <AuthContext.Provider value={value}>
-      {/* Render a blank screen while checking auth state, not null children */}
-      {loading ? (
+      {effectiveLoading ? (
         <div style={{
           minHeight: '100vh', display: 'flex', alignItems: 'center',
           justifyContent: 'center', background: '#F8F9FA',
@@ -117,7 +182,6 @@ export const AuthProvider = ({ children }) => {
               width: 48, height: 48, background: '#7B61FF', borderRadius: 14,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: 'white', fontSize: 24, fontWeight: 'bold', margin: '0 auto 16px',
-              animation: 'pulse 1.5s infinite',
             }}>O</div>
             <p style={{ color: '#6C757D', fontSize: '14px' }}>Loading Orin...</p>
           </div>
