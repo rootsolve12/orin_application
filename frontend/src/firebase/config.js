@@ -17,7 +17,7 @@ const firebaseConfig = {
 };
 
 // Emulator mode is limited to the development server and uses a demo-only project.
-const useEmulators = import.meta.env.DEV && import.meta.env.VITE_ORIN_USE_EMULATORS === 'true';
+export const useEmulators = import.meta.env.DEV && import.meta.env.VITE_ORIN_USE_EMULATORS === 'true';
 const app = initializeApp(useEmulators ? {
   apiKey: 'demo-orin', projectId: 'demo-orin', authDomain: 'demo-orin.firebaseapp.com', storageBucket: 'demo-orin.appspot.com',
   messagingSenderId: '100000000000', appId: '1:100000000000:web:0000000000000000000000',

@@ -90,6 +90,49 @@ router.post('/:eventId/view', requireWebSession, async (req, res) => {
   return views === null ? res.sendStatus(404) : res.json({ views });
 });
 
+router.post('/:eventId/lifecycle', requireWebOrganizer, async (req, res) => {
+  const { actor, db } = req.orin;
+  const { eventId } = req.params;
+  const { action, expectedIndex } = req.body ?? {};
+  if (!/^[\w-]{1,128}$/.test(eventId) || !['close-registration', 'start', 'archive', 'advance-round'].includes(action)) return res.sendStatus(400);
+  const event = db.collection('events').doc(eventId);
+  const outcome = await db.runTransaction(async tx => {
+    const snapshot = await tx.get(event);
+    if (snapshot.get('organizerId') !== actor.uid) return 404;
+    const status = snapshot.get('status');
+    const now = FieldValue.serverTimestamp();
+    if (action === 'archive') {
+      if (status === 'Archived') return 204;
+      if (!['Draft', 'Paused', 'Completed'].includes(status)) return 409;
+      tx.update(event, { status: 'Archived', archivedAt: now });
+      return 204;
+    }
+    if (!['Published', 'Active'].includes(status) || snapshot.get('moderationStatus') === 'Paused') return 409;
+    if (action === 'advance-round') {
+      const current = snapshot.get('currentRoundIndex') ?? 0;
+      const total = snapshot.get('rounds')?.length ?? 0;
+      if (!Number.isInteger(expectedIndex) || expectedIndex !== current || current < 0 || current + 1 >= total) return 409;
+      const positions = (snapshot.get('roundSchemaVersion') === 1)
+        ? await tx.get(event.collection('rounds').where('position', '==', current).limit(1)) : null;
+      const previous = positions?.docs[0];
+      if (previous && !(deadlineMillis(previous.get('endsAt')) <= Date.now())) return 409;
+      tx.update(event, { currentRoundIndex: current + 1, updatedAt: now });
+      return 204;
+    }
+    if (action === 'close-registration') {
+      if (!snapshot.get('registrationsClosedAt')) tx.update(event, { registrationsClosedAt: now });
+      return 204;
+    }
+    if (status === 'Active') return 204;
+    const date = snapshot.get('date');
+    const start = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date) : deadlineMillis(date);
+    if (!(start <= Date.now()) || !(deadlineMillis(snapshot.get('endDate') ?? date) > Date.now())) return 409;
+    tx.update(event, { status: 'Active', startedAt: now, registrationsClosedAt: snapshot.get('registrationsClosedAt') ?? now });
+    return 204;
+  });
+  return outcome === 409 ? res.status(409).json({ message: 'This transition is unavailable in the current event state or schedule.' }) : res.sendStatus(outcome);
+});
+
 router.post('/:eventId/publish', requireWebOrganizer, async (req, res) => {
   const { actor, db } = req.orin;
   const { eventId } = req.params;

@@ -2,6 +2,28 @@
 
 ORIN is an academic event application with a React/Vite frontend, an independent Kotlin/Compose Android client, and a Node API. Firebase Authentication and Firestore are shared by both clients.
 
+## Run the local demo
+
+Use Node 22.12 or newer and Java 21. From the repository root, install the dependencies and start the demo.
+
+```sh
+npm ci --prefix backend
+npm ci --prefix frontend
+npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage "node backend/scripts/localDemo.js"
+```
+
+Open <http://127.0.0.1:5173>. Sign in as any of the following test users with the local password `OrinDemo!2026`.
+
+| Account | Workspace |
+| --- | --- |
+| `student@orin.example` | Registered student with an open submission round |
+| `organizer@orin.example` | Event owner and command center |
+| `evaluator@orin.example` | Assigned project review at `/evaluator` |
+| `college@orin.example` | College Admin |
+| `admin@orin.example` | Super Admin |
+
+The launcher listens on loopback and writes only to the local `demo-orin` Firebase project. Press Ctrl+C to stop the demo.
+
 ## Local development
 
 Use Node 22.12 or newer, Java 21 for Firebase emulators, and Android SDK 36 plus Gradle 8.11.1 for Android.

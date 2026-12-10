@@ -14,7 +14,7 @@ const app = require('../app');
 const useEmulators = process.env.ORIN_FIREBASE_INTEGRATION === 'true';
 
 
-describe('Firebase registration integration', { skip: !useEmulators, timeout: 30000 }, () => {
+describe('Firebase registration integration', { skip: !useEmulators, timeout: 90000 }, () => {
   const projectId = 'demo-orin';
   let db;
   let auth;
@@ -182,6 +182,10 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
         feedback: 'Clear documentation and a working demo.', isShortlisted: false,
       };
       await post(`/api/projects/evaluator/${event.id}/${first.uid}`, first, evaluation).expect(404);
+      await post(`/api/projects/evaluator/${event.id}/${first.uid}`, second, { ...evaluation, action: 'draft' }).expect(204);
+      const assignment = db.collection('evaluationAssignments').doc(`${event.id}~${first.uid}`);
+      assert.equal((await assignment.get()).get('draft.feedback'), evaluation.feedback);
+      assert.equal((await event.collection('submissions').doc(first.uid).get()).get('totalScore'), undefined);
       await post(`/api/projects/evaluator/${event.id}/${first.uid}`, second, evaluation).expect(204);
       await post(`/api/projects/${event.id}/publish-results`, owner, {}).expect(204);
       await Promise.all([deliverResultNotices(db), deliverResultNotices(db)]);
@@ -310,6 +314,14 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
         .set('Authorization', `Bearer ${first.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
       await view().expect(200, { views: 1 });
       await view().expect(200, { views: 1 });
+      const lifecycle = (user, action) => request(app).post(`/api/event-publication/${event.id}/lifecycle`)
+        .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({ action });
+      await lifecycle(owner, 'start').expect(409);
+      await lifecycle(owner, 'close-registration').expect(204);
+      await register(event, second).send(details).expect(409);
+      await event.update({ date: Timestamp.fromMillis(Date.now() - 60000) });
+      await lifecycle(owner, 'start').expect(204);
+      assert.equal((await event.get()).get('status'), 'Active');
     } finally {
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
@@ -367,7 +379,11 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       await rounds.doc('prototype').update({ endsAt: new Date(now - 1000).toISOString() });
       await submit().expect(409);
       await rounds.doc('final').update({ startsAt: new Date(now - 1000).toISOString() });
-      await event.update({ currentRoundIndex: 1 });
+      const advance = () => request(app).post(`/api/event-publication/${event.id}/lifecycle`)
+        .set('Authorization', `Bearer ${owner.token}`).set('X-Firebase-AppCheck', 'test-web-app')
+        .send({ action: 'advance-round', expectedIndex: 0 });
+      await advance().expect(204);
+      await advance().expect(409);
       await submit('prototype').expect(409);
       await submit('final').expect(403);
       const firstProject = event.collection('submissions').doc(`${first.uid}~prototype`);
@@ -478,6 +494,19 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       const colleges = await db.collection('colleges').where('adminUid', '==', student.uid).get();
       assert.equal(colleges.size, 1);
       assert.equal(colleges.docs[0].get('status'), 'Verified');
+      const express = require('express');
+      const governance = express().use(express.json()).use(require('../routes/governance'));
+      const action = path => request(governance).post(path)
+        .set('Authorization', `Bearer ${administrator.token}`).set('X-Firebase-AppCheck', 'test-web-app');
+      const directory = await action('/colleges').send({}).expect(200);
+      assert.equal(directory.body.colleges.find(college => college.name === requestedCollege).events, 0);
+      await action(`/colleges/${colleges.docs[0].id}/suspension`).send({ suspended: true }).expect(204);
+      const suspended = await account({ role: 'organizer', verifiedInstitution: requestedCollege });
+      const fetchMetrics = () => request(app).post('/api/event-metrics/not-found')
+        .set('Authorization', `Bearer ${suspended.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+      await fetchMetrics().expect(403);
+      await action(`/colleges/${colleges.docs[0].id}/suspension`).send({ suspended: false }).expect(204);
+      await fetchMetrics().expect(404);
       const audit = await db.collection('governanceAudit').where('targetId', '==', student.uid).get();
       assert.equal(audit.docs.filter(doc => doc.get('action') === 'college-admin-approved').length, 1);
     } finally {
@@ -508,7 +537,7 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       await act('approve', collegeAdmin).expect(204);
       await act('approve', collegeAdmin).expect(204);
       assert.equal((await auth.getUser(applicant.uid)).customClaims.role, 'organizer');
-      assert.deepEqual((await profile.get()).get('organizerDecision'), { status: 'Approved', note: 'Affiliation checked.' });
+      assert.deepEqual((await profile.get()).get('organizerDecision'), { status: 'Approved', note: 'Affiliation checked.', institution });
       await act('revoke', collegeAdmin).expect(204);
       assert.equal((await auth.getUser(applicant.uid)).customClaims.role, 'participant');
       assert.equal((await profile.get()).get('organizerDecision').status, 'Revoked');

@@ -81,7 +81,7 @@ function EventWorkspace({ id }) {
   const raw = event.registrationDeadline;
   const deadline = typeof raw?.toMillis === 'function' ? raw.toMillis() : Date.parse(raw) +
     (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? 86_400_000 : 0);
-  const available = ['Active', 'Published'].includes(event.status) && deadline > now && event.moderationStatus !== 'Paused';
+  const available = ['Active', 'Published'].includes(event.status) && deadline > now && !event.registrationsClosedAt && event.moderationStatus !== 'Paused';
   const minutes = Math.max(0, Math.ceil((deadline - now) / 60_000));
   const countdown = minutes >= 1440 ? `${Math.floor(minutes / 1440)}d ${Math.floor(minutes / 60) % 24}h` :
     minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
@@ -89,6 +89,7 @@ function EventWorkspace({ id }) {
   const tracks = (Array.isArray(event.tracks) ? event.tracks : []).filter(track => track?.name);
   const contacts = (Array.isArray(event.contacts) ? event.contacts : []).filter(person => person?.name);
   const rewards = (Array.isArray(event.rewards) ? event.rewards : []).filter(reward => reward?.prize);
+  const faqs = (Array.isArray(event.faqs) ? event.faqs : []).filter(faq => faq?.q && faq?.a);
   const details = [event.rules, event.assessmentGuidelines, event.submissionGuidelines].filter(text => typeof text === 'string' && text.trim());
   const tabs = [
     ['Overview', <>{copy(event.description)}{event.location && <p>Venue or location · {event.location}</p>}</>],
@@ -101,7 +102,12 @@ function EventWorkspace({ id }) {
       {safeImage(track.imageUrl) && <img src={safeImage(track.imageUrl)} alt="" loading="lazy" />}
       <h3>{track.name}</h3>{copy(track.description)}
     </article>)}</div></>],
-    ['Details', details.length > 0 && <>{details.map((text, index) => <section key={index}>{copy(text)}</section>)}</>],
+    ['Details', (details.length > 0 || faqs.length > 0) && <>
+      {details.map((text, index) => <section key={index}>{copy(text)}</section>)}
+      {faqs.length > 0 && <section><h3>Frequently asked questions</h3>
+        {faqs.map((faq, index) => <details key={index}><summary>{faq.q}</summary>{copy(faq.a)}</details>)}
+      </section>}
+    </>],
     ['Gallery', media.length > 0 && <div className="event-gallery">{media.map((item, index) => <img key={index} src={safeImage(item?.url ?? item)} alt={item?.alt || `Event gallery image ${index + 1}`} loading="lazy" />)}</div>],
     ['Contacts', contacts.length > 0 && <div className="event-fields">{contacts.map((person, index) => <article key={index}>
       <h3>{person.name}</h3><p>{person.role}</p><p>{person.email}</p><p>{person.phone}</p>

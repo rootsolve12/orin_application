@@ -3,7 +3,7 @@ const deadlineMillis = require('./deadline');
 const { addNotification } = require('./notifications');
 
 function registrationOpen(event) {
-  return ['Active', 'Published'].includes(event.status) &&
+  return ['Active', 'Published'].includes(event.status) && !event.registrationsClosedAt &&
     deadlineMillis(event.registrationDeadline) > Date.now();
 }
 

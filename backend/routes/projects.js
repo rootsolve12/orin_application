@@ -210,6 +210,10 @@ router.post('/evaluator/queue', requireWebSession, async (req, res) => {
     return {
       id: record.id, eventId, submissionUid, status, eventTitle: eventDoc.get('title'), roundName: project.get('roundName') ?? null,
       links: project.get('links') ?? [], files: project.get('files') ?? [],
+      draft: status === 'Assigned' ? record.get('draft') ?? null : null,
+      evaluation: status === 'Completed' && project.get('evaluatorId') === actor.uid
+        ? { rubricScores: project.get('rubricScores'), feedback: project.get('feedback'), totalScore: project.get('totalScore') }
+        : null,
     };
   }));
   return res.json({ assignments: assignments.filter(Boolean) });
@@ -219,6 +223,7 @@ router.post('/evaluator/:eventId/:userId', requireWebSession, async (req, res) =
   const { eventId, userId } = req.params;
   const { actor, db } = req.orin;
   const conflict = req.body?.action === 'conflict';
+  const draft = req.body?.action === 'draft';
   const evaluation = conflict ? null : readEvaluation(req.body, actor.uid);
   if ((!idPattern.test(eventId) || !submissionPattern.test(userId)) || (!conflict && !evaluation)) return res.sendStatus(400);
   const event = db.collection('events').doc(eventId);
@@ -229,10 +234,17 @@ router.post('/evaluator/:eventId/:userId', requireWebSession, async (req, res) =
     if (review.get('evaluatorId') !== actor.uid || actor.uid === (entry.get('userId') ?? userId) ||
         eventDoc.get('organizerId') !== review.get('organizerId')) return 404;
     if (eventDoc.get('status') === 'Completed' || review.get('status') !== 'Assigned' || !entry.get('isFinalLock')) return 409;
+    if (draft) {
+      const { rubricScores, feedback } = evaluation;
+      tx.update(assignment, { draft: { rubricScores, feedback }, draftUpdatedAt: FieldValue.serverTimestamp() });
+      return 204;
+    }
     if (evaluation && !await canUpdateShortlist(tx, event, eventDoc, entry, evaluation)) return 409;
     if (evaluation) writeEvaluation(tx, submission, evaluation);
     tx.update(assignment, {
       status: conflict ? 'Conflict reported' : 'Completed',
+      draft: FieldValue.delete(),
+      draftUpdatedAt: FieldValue.delete(),
       decidedAt: FieldValue.serverTimestamp(),
     });
     return 204;

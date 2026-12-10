@@ -1,6 +1,7 @@
 const { getApps, initializeApp } = require('firebase-admin/app');
 const { FieldPath, FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { addNotification } = require('./notifications');
+const { useLocalFirebase } = require('./localFirebase');
 const { deliverRoundNotices } = require('./roundNotices');
 
 const pageSize = 100;
@@ -29,7 +30,7 @@ async function deliverResultNotices(db) {
 }
 
 function startActivityNotices() {
-  if (process.env.FIRESTORE_EMULATOR_HOST) return () => {};
+  if (process.env.FIRESTORE_EMULATOR_HOST && !useLocalFirebase()) return () => {};
   const app = getApps()[0] ?? initializeApp();
   const db = getFirestore(app);
   let pending;

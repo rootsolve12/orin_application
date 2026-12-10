@@ -3,10 +3,20 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
+    function collegePolicySuspended(name) {
+      let policy = /databases/(default)/documents/collegePolicies/$(name);
+      return firestore.exists(policy) && firestore.get(policy).data.get('suspended', false) == true;
+    }
+
+    function collegeAllowsOrganizer() {
+      let name = request.auth.token.get('verifiedInstitution', '');
+      return !(name is string && name.matches('[^/]{3,160}')) || !collegePolicySuspended(name);
+    }
+
     function organizer() {
       return signedIn()
         && request.auth.token.get('role', 'participant') == 'organizer'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true && collegeAllowsOrganizer();
     }
     function ownedEvent(eventId) {
       let event = firestore.get(/databases/(default)/documents/events/$(eventId)).data;

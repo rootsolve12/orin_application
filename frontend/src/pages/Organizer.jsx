@@ -14,6 +14,7 @@ import {
   evaluateSubmission,
   assignProjectEvaluator,
   publishEventResults,
+  changeEventLifecycle,
   publishEvent,
   downloadSubmissionFile,
   advanceEventRound,
@@ -317,7 +318,7 @@ export default function Organizer() {
       if (action === 'Open Command Center') {
         navigate(`/organizer/events/${eventId}`);
         return;
-      } else if (action === 'Edit Draft') {
+      } else if (action === 'Edit Draft' || action === 'Edit Event') {
         navigate(`/organizer/events/${eventId}/edit`);
         return;
       } else if (action === 'Publish') {
@@ -329,13 +330,19 @@ export default function Organizer() {
       } else if (action === 'Resume Registrations') {
         await publishEvent(eventId);
         alert('Registrations resumed.');
+      } else if (action === 'Close Registration') {
+        if (!window.confirm('Close registration for this event?')) return;
+        await changeEventLifecycle(eventId, 'close-registration');
+      } else if (action === 'Start Event') {
+        if (!window.confirm('Start this event and close registration?')) return;
+        await changeEventLifecycle(eventId, 'start');
       } else if (action === 'Archive') {
         if (window.confirm('Are you sure you want to archive this event?')) {
-          await updateEvent(eventId, { status: 'Archived' });
+          await changeEventLifecycle(eventId, 'archive');
           alert('Event archived.');
         }
       } else if (action === 'Duplicate') {
-        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus', 'registrationActivity', 'viewCount', 'collaboratorIds']);
+        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus', 'registrationActivity', 'viewCount', 'collaboratorIds', 'registrationsClosedAt', 'startedAt', 'archivedAt']);
         const cloneData = Object.fromEntries(Object.entries(targetEvent).filter(([key]) => !privateKeys.has(key)));
         const newId = await createEvent(currentUser.uid, {
           ...cloneData,
@@ -354,7 +361,7 @@ export default function Organizer() {
       setRefreshKey(k => k + 1);
     } catch (err) {
       console.error(err);
-      alert('Operation failed.');
+      alert(err.message || 'Operation failed.');
     }
   };
 
@@ -656,233 +663,16 @@ export default function Organizer() {
         </div>
       )}
 
-      {/* TAB CONTENT: Analytics Insights */}
-      {activeTab === 'analytics' && selectedEventId && <EventImpactReport key={selectedEventId} eventId={selectedEventId} />}
-      {activeTab === 'analytics' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-          
-          {/* Top KPI Ribbon */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-            <div style={{ background: 'white', padding: '20px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-light)', fontWeight: '600' }}>Check-in Rate</span>
-                <span style={{ fontSize: '18px', fontWeight: '800', color: '#28A745' }}>
-                  {registrations.filter(r => r.status === 'Approved').length > 0
-                    ? Math.round((registrations.filter(r => r.checkedIn).length / registrations.filter(r => r.status === 'Approved').length) * 100)
-                    : 0}%
-                </span>
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: '800', marginTop: '12px' }}>
-                {registrations.filter(r => r.checkedIn).length} / {registrations.filter(r => r.status === 'Approved').length}
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '6px' }}>Attendees Checked In</div>
-            </div>
-
-            <div style={{ background: 'white', padding: '20px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-light)', fontWeight: '600' }}>Evaluation Progress</span>
-                <span style={{ fontSize: '18px', fontWeight: '800', color: 'var(--primary)' }}>
-                  {submissions.length > 0
-                    ? Math.round((submissions.filter(s => s.totalScore !== undefined).length / submissions.length) * 100)
-                    : 0}%
-                </span>
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: '800', marginTop: '12px' }}>
-                {submissions.filter(s => s.totalScore !== undefined).length} / {submissions.length}
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '6px' }}>Projects Scored</div>
-            </div>
-
-            <div style={{ background: 'white', padding: '20px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-light)', fontWeight: '600' }}>Shortlist Rate</span>
-                <span style={{ fontSize: '18px', fontWeight: '800', color: '#FFA116' }}>
-                  {submissions.length > 0
-                    ? Math.round((submissions.filter(s => s.status === 'Shortlisted').length / submissions.length) * 100)
-                    : 0}%
-                </span>
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: '800', marginTop: '12px' }}>
-                {submissions.filter(s => s.status === 'Shortlisted').length} Teams
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '6px' }}>Shortlisted Participants</div>
-            </div>
-
-            <div style={{ background: 'white', padding: '20px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '13px', color: 'var(--text-light)', fontWeight: '600' }}>Total Submissions</span>
-                <span style={{ fontSize: '18px', fontWeight: '800', color: '#17A2B8' }}>Active</span>
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: '800', marginTop: '12px' }}>
-                {submissions.length}
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '6px' }}>Total Project Uploads</div>
-            </div>
-          </div>
-
-          {/* Charts Row */}
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit, minmax(320px, 1fr))', gap: '24px' }}>
-            
-            {/* Registration Growth Chart */}
-            <div style={{ background: 'white', padding: '24px', borderRadius: '20px', border: '1px solid var(--border-light)' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '20px' }}>📈 Registration Growth Velocity</h3>
-              
-              <svg viewBox="0 0 500 200" style={{ width: '100%', height: '220px' }}>
-                {/* Background Grid Lines */}
-                <line x1="40" y1="20" x2="480" y2="20" stroke="#F1F3F5" strokeDasharray="4" />
-                <line x1="40" y1="60" x2="480" y2="60" stroke="#F1F3F5" strokeDasharray="4" />
-                <line x1="40" y1="100" x2="480" y2="100" stroke="#F1F3F5" strokeDasharray="4" />
-                <line x1="40" y1="140" x2="480" y2="140" stroke="#F1F3F5" strokeDasharray="4" />
-                <line x1="40" y1="180" x2="480" y2="180" stroke="#E9ECEF" strokeWidth="1.5" />
-                
-                {/* Y Axis Labels */}
-                <text x="15" y="25" fill="#6C757D" fontSize="10" fontWeight="bold">100</text>
-                <text x="15" y="65" fill="#6C757D" fontSize="10" fontWeight="bold">75</text>
-                <text x="15" y="105" fill="#6C757D" fontSize="10" fontWeight="bold">50</text>
-                <text x="15" y="145" fill="#6C757D" fontSize="10" fontWeight="bold">25</text>
-                <text x="15" y="185" fill="#6C757D" fontSize="10" fontWeight="bold">0</text>
-                
-                {/* X Axis Labels */}
-                <text x="40" y="195" fill="#6C757D" fontSize="9" fontWeight="bold" textAnchor="middle">Day 1</text>
-                <text x="128" y="195" fill="#6C757D" fontSize="9" fontWeight="bold" textAnchor="middle">Day 2</text>
-                <text x="216" y="195" fill="#6C757D" fontSize="9" fontWeight="bold" textAnchor="middle">Day 3</text>
-                <text x="304" y="195" fill="#6C757D" fontSize="9" fontWeight="bold" textAnchor="middle">Day 4</text>
-                <text x="392" y="195" fill="#6C757D" fontSize="9" fontWeight="bold" textAnchor="middle">Day 5</text>
-                <text x="480" y="195" fill="#6C757D" fontSize="9" fontWeight="bold" textAnchor="middle">Day 6</text>
-
-                {/* Line Path Gradient Fill */}
-                <defs>
-                  <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.3" />
-                    <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                
-                {/* Area Fill */}
-                <path d="M40,180 L40,150 L128,125 L216,135 L304,90 L392,50 L480,30 L480,180 Z" fill="url(#chartGrad)" />
-                
-                {/* Path Line */}
-                <path d="M40,150 L128,125 L216,135 L304,90 L392,50 L480,30" fill="none" stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                
-                {/* Data Points */}
-                <circle cx="40" cy="150" r="5" fill="var(--primary)" stroke="white" strokeWidth="2" />
-                <circle cx="128" cy="125" r="5" fill="var(--primary)" stroke="white" strokeWidth="2" />
-                <circle cx="216" cy="135" r="5" fill="var(--primary)" stroke="white" strokeWidth="2" />
-                <circle cx="304" cy="90" r="5" fill="var(--primary)" stroke="white" strokeWidth="2" />
-                <circle cx="392" cy="50" r="5" fill="var(--primary)" stroke="white" strokeWidth="2" />
-                <circle cx="480" cy="30" r="5" fill="var(--primary)" stroke="white" strokeWidth="2" />
-              </svg>
-            </div>
-            
-            {/* Category distribution donut chart */}
-            <div style={{ background: 'white', padding: '24px', borderRadius: '20px', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: '800', width: '100%', textAlign: 'left', marginBottom: '20px' }}>🍩 Category Distribution</h3>
-              
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '24px', width: '100%', height: '220px' }}>
-                <svg width="120" height="120" viewBox="0 0 120 120">
-                  <circle cx="60" cy="60" r="50" fill="transparent" stroke="#F1F3F5" strokeWidth="12" />
-                  <circle cx="60" cy="60" r="50" fill="transparent" stroke="#7B61FF" strokeWidth="12"
-                          strokeDasharray="157.08 314.16" strokeDashoffset="0" transform="rotate(-90 60 60)" />
-                  <circle cx="60" cy="60" r="50" fill="transparent" stroke="#10B981" strokeWidth="12"
-                          strokeDasharray="94.25 314.16" strokeDashoffset="-157.08" transform="rotate(-90 60 60)" />
-                  <circle cx="60" cy="60" r="50" fill="transparent" stroke="#F59E0B" strokeWidth="12"
-                          strokeDasharray="62.83 314.16" strokeDashoffset="-251.33" transform="rotate(-90 60 60)" />
-                  <text x="60" y="62" textAnchor="middle" fill="#1A1A1A" fontSize="11" fontWeight="bold">Events</text>
-                  <text x="60" y="74" textAnchor="middle" fill="#6C757D" fontSize="8" fontWeight="600">Spread</text>
-                </svg>
-                
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
-                    <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#7B61FF' }} />
-                    <span style={{ fontWeight: '600' }}>Hackathons (50%)</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
-                    <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#10B981' }} />
-                    <span style={{ fontWeight: '600' }}>Workshops (30%)</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
-                    <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#F59E0B' }} />
-                    <span style={{ fontWeight: '600' }}>Cultural/Other (20%)</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* Stacked Attendance Ratios Chart */}
-          <div style={{ background: 'white', padding: '24px', borderRadius: '20px', border: '1px solid var(--border-light)' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '24px' }}>📊 Checked-In Attendance & Screening Ratios</h3>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              {events.map((e) => {
-                const isSelected = e.id === selectedEventId;
-                const total = registrations.length;
-                const approved = registrations.filter(r => r.status === 'Approved').length;
-                const checkedIn = registrations.filter(r => r.checkedIn).length;
-                
-                const approvedPct = total > 0 ? (approved / total) * 100 : 0;
-                const checkedInPct = total > 0 ? (checkedIn / total) * 100 : 0;
-
-                return (
-                  <div key={e.id} style={{ opacity: isSelected ? 1 : 0.6, transition: 'all 0.2s' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '700', marginBottom: '8px' }}>
-                      <span>{e.title}</span>
-                      <span style={{ color: 'var(--primary)', fontSize: '12px' }}>
-                        Check-ins: {checkedIn} / {approved} ({approved > 0 ? Math.round((checkedIn/approved)*100) : 0}%)
-                      </span>
-                    </div>
-                    
-                    {/* Horizontal Stacked Bar */}
-                    <div style={{ width: '100%', height: '24px', background: '#F1F3F5', borderRadius: '6px', overflow: 'hidden', display: 'flex', position: 'relative' }}>
-                      {/* Checked in (Green) */}
-                      <div style={{ 
-                        width: `${isSelected ? checkedInPct : (e.registeredCount ? 20 : 0)}%`, 
-                        height: '100%', 
-                        background: '#10B981', 
-                        transition: 'width 0.5s ease-out' 
-                      }} title="Checked In" />
-                      
-                      {/* Approved but not checked in (Purple) */}
-                      <div style={{ 
-                        width: `${isSelected ? (approvedPct - checkedInPct) : (e.registeredCount ? 40 : 0)}%`, 
-                        height: '100%', 
-                        background: '#7B61FF', 
-                        transition: 'width 0.5s ease-out' 
-                      }} title="Approved (Pending Check-In)" />
-                      
-                      {/* Other / Pending Screening (Yellow) */}
-                      <div style={{ 
-                        width: `${isSelected ? (100 - approvedPct) : (e.registeredCount ? 40 : 100)}%`, 
-                        height: '100%', 
-                        background: '#F59E0B', 
-                        transition: 'width 0.5s ease-out' 
-                      }} title="Pending Screening / Rest" />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            
-            {/* Chart Legend */}
-            <div style={{ display: 'flex', gap: '20px', marginTop: '20px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '700' }}>
-                <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#10B981' }} />
-                <span>Checked In</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '700' }}>
-                <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#7B61FF' }} />
-                <span>Approved (Not Checked In)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '700' }}>
-                <div style={{ width: '12px', height: '12px', borderRadius: '3px', background: '#F59E0B' }} />
-                <span>Pending Screening / Waitlist</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      )}
+      {activeTab === 'analytics' && <section className="event-panel">
+        <h2>Event analytics</h2>
+        <label>Event <select value={selectedEventId} onChange={event => setSelectedEventId(event.target.value)}>
+          <option value="" disabled>Select an event</option>
+          {events.map(event => <option key={event.id} value={event.id}>{event.title}</option>)}
+        </select></label>
+        {selectedEventId ? <EventImpactReport key={selectedEventId} eventId={selectedEventId} />
+          : <p>Create an event to see its registration and participation data.</p>}
+        {selectedEventId && matchingRecords && <RegistrationBreakdown registrations={registrations} />}
+      </section>}
 
       {/* TAB CONTENT: Events Table */}
       {activeTab === 'events' && <>
@@ -930,7 +720,10 @@ export default function Organizer() {
                     <option disabled>Manage Actions...</option>
                     <option>Open Command Center</option>
                     {event.organizerId === currentUser.uid && event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
+                    {event.organizerId === currentUser.uid && ['Published', 'Active', 'Paused'].includes(event.status) && event.moderationStatus !== 'Paused' && <option>Edit Event</option>}
                     {event.organizerId === currentUser.uid && event.status === 'Draft' && <option value="Publish">Publish</option>}
+                    {event.organizerId === currentUser.uid && ['Published', 'Active'].includes(event.status) && !event.registrationsClosedAt && <option>Close Registration</option>}
+                    {event.organizerId === currentUser.uid && event.status === 'Published' && <option>Start Event</option>}
                     {event.organizerId === currentUser.uid && (event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
                     {event.organizerId === currentUser.uid && event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
                     {event.organizerId === currentUser.uid && <option value="Extend Deadlines">Extend Deadline</option>}
@@ -992,7 +785,10 @@ export default function Organizer() {
                           <option disabled>Manage Actions...</option>
                     <option>Open Command Center</option>
                     {event.organizerId === currentUser.uid && event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
+                    {event.organizerId === currentUser.uid && ['Published', 'Active', 'Paused'].includes(event.status) && event.moderationStatus !== 'Paused' && <option>Edit Event</option>}
                           {event.organizerId === currentUser.uid && event.status === 'Draft' && <option value="Publish">Publish</option>}
+                    {event.organizerId === currentUser.uid && ['Published', 'Active'].includes(event.status) && !event.registrationsClosedAt && <option>Close Registration</option>}
+                    {event.organizerId === currentUser.uid && event.status === 'Published' && <option>Start Event</option>}
                           {event.organizerId === currentUser.uid && (event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
                           {event.organizerId === currentUser.uid && event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
                           {event.organizerId === currentUser.uid && <option value="Extend Deadlines">Extend Deadline</option>}
@@ -1623,5 +1419,30 @@ function EventAnnouncements({ eventId, organizerId }) {
     {!items && !error && <p aria-busy="true">Loading announcements…</p>}
     {items?.length === 0 && <p>No announcements have been posted.</p>}
     {items?.length > 0 && <ul className="event-round-list">{items.map(item => <li key={item.id}>{item.pinned && <strong>Pinned · </strong>}{item.message}</li>)}</ul>}
+  </section>;
+}
+
+function RegistrationBreakdown({ registrations }) {
+  const groups = [
+    ['Academic year', 'academicYear'],
+    ['Degree program', 'degreeProgram'],
+  ].map(([label, key]) => {
+    const totals = new Map();
+    for (const entry of registrations) {
+      const value = entry.autoFilledProfile?.[key];
+      if (typeof value !== 'string' || !value.trim()) continue;
+      const group = value.trim();
+      totals.set(group, (totals.get(group) ?? 0) + 1);
+    }
+    return [label, [...totals].sort((first, second) => second[1] - first[1])];
+  });
+
+  return <section className="event-panel">
+    <h3>Registration breakdown</h3>
+    <div className="event-fields">{groups.map(([label, rows]) => <section key={label}>
+      <h4>{label}</h4>
+      {rows.length > 0 ? <ul className="event-round-list">{rows.map(([name, count]) => <li key={name}>{name} · {count}</li>)}</ul>
+        : <p>No data collected.</p>}
+    </section>)}</div>
   </section>;
 }

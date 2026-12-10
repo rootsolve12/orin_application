@@ -25,6 +25,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
     val state by workspace.state.collectAsStateWithLifecycle()
     val events = state.events
     var selected by remember { mutableStateOf<Event?>(null) }
+    var journeyFocus by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     BackHandler(selected != null) { selected = null }
     Scaffold(bottomBar = { NavigationBar { (if (role == "participant") listOf("Events", "My journey", "Team", "Activity", "Settings") else listOf("Events", "Operations", "Activity", "Settings")).forEach { item -> NavigationBarItem(selected = tab == item, onClick = { tab = item; selected = null }, icon = { Text(item.take(1)) }, label = { Text(item) }) } } }) { padding ->
@@ -38,8 +39,12 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                     AccountDeletionSettings()
                     Button(onClick = logout) { Text("Sign out") }
                 }
-                "Activity" -> ActivityList(db, uid)
-                "My journey" -> Journey(db, uid)
+                "Activity" -> ActivityList(db, uid) { eventId ->
+                    selected = events.find { it.id == eventId }
+                    journeyFocus = eventId
+                    tab = if (selected != null || role != "participant") "Events" else "My journey"
+                }
+                "My journey" -> Journey(db, uid, journeyFocus)
                 "Team" -> TeamScreen(db, uid)
                 "Operations" -> OrganizerOperations(db, uid, events)
                 else -> {
@@ -53,7 +58,7 @@ fun Workspace(db: FirebaseFirestore, uid: String, role: String, theme: String, s
                             if (role == "participant") {
                                 RegistrationStatus(db, uid, event.id)
                                 RegistrationForm(db, uid, event.id)
-                                if (event.phase == "Submission") ProjectScreen(db, uid, event.id)
+                                if (event.authoredRounds || event.phase == "Submission") ProjectScreen(db, uid, event.id)
                             } else {
                                 Text("Approval and evaluation decisions are managed on ORIN Web.")
                             }

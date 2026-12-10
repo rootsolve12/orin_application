@@ -2,8 +2,9 @@ const express = require('express');
 const { createHash } = require('node:crypto');
 const { getApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
-const { FieldValue } = require('firebase-admin/firestore');
+const { AggregateField, FieldValue } = require('firebase-admin/firestore');
 const { requireWebSession } = require('../middleware/webSession');
+const { collegePolicyKey, collegeSuspended } = require('../lib/collegeAccess');
 
 const router = express.Router();
 
@@ -20,7 +21,7 @@ router.post('/college-request/submit', async (req, res) => {
   if (actor.role && actor.role !== 'participant') return res.sendStatus(403);
   const { college, reason } = req.body ?? {};
   if (typeof college !== 'string' || typeof reason !== 'string' ||
-      college.trim().length < 3 || college.trim().length > 160 || reason.trim().length < 10 || reason.trim().length > 1500) {
+      !collegePolicyKey(college.trim()) || reason.trim().length < 10 || reason.trim().length > 1500) {
     return res.status(400).json({ message: 'Enter the official college name and explain your affiliation.' });
   }
   const request = db.collection('collegeAdminRequests').doc(actor.uid);
@@ -35,10 +36,13 @@ router.post('/college-request/submit', async (req, res) => {
   return result === 204 ? res.sendStatus(204) : res.status(409).json({ message: 'You already have a college application.' });
 });
 
-router.use((req, res, next) => {
-  const { actor } = req.orin;
+router.use(async (req, res, next) => {
+  const { actor, db } = req.orin;
   if (actor.role !== 'admin' && !(actor.role === 'institution' && typeof actor.verifiedInstitution === 'string' && actor.verifiedInstitution.trim())) {
     return res.status(403).json({ message: 'Governance access required.' });
+  }
+  if (actor.role === 'institution' && await collegeSuspended(db, actor.verifiedInstitution)) {
+    return res.status(403).json({ message: 'This college’s administration access is suspended.' });
   }
   return next();
 });
@@ -115,6 +119,53 @@ router.post('/overview', async (req, res) => {
       recordedAt: doc.get('recordedAt')?.toDate().toISOString(),
     })) ?? [],
   });
+});
+
+router.post('/colleges', async (req, res) => {
+  const { db, actor } = req.orin;
+  if (actor.role !== 'admin') return res.sendStatus(403);
+  const query = db.collection('colleges').where('status', 'in', ['Verified', 'Suspended']).orderBy('name');
+  const last = typeof req.body?.after === 'string' && /^[a-f0-9]{32}$/.test(req.body.after)
+    ? await db.collection('colleges').doc(req.body.after).get() : null;
+  const snapshot = await (last?.exists ? query.startAfter(last) : query).limit(25).get();
+  const colleges = await Promise.all(snapshot.docs.map(async doc => {
+    const name = doc.get('name');
+    const [events, organizers, admin] = await Promise.all([
+      db.collection('events').where('institutionScope', '==', name)
+        .aggregate({ events: AggregateField.count(), registrations: AggregateField.sum('registeredCount') }).get(),
+      db.collection('users').where('organizerDecision.institution', '==', name)
+        .where('organizerDecision.status', '==', 'Approved').count().get(),
+      getAuth(getApp()).getUsers([{ uid: doc.get('adminUid') }]),
+    ]);
+    return { id: doc.id, name, status: doc.get('status'), administrator: admin.users[0]?.email ?? '',
+      ...events.data(), approvedOrganizers: organizers.data().count };
+  }));
+  return res.json({ colleges, next: snapshot.size === 25 ? snapshot.docs.at(-1).id : null });
+});
+
+router.post('/colleges/:id/suspension', async (req, res) => {
+  const { actor, db } = req.orin;
+  const { id } = req.params;
+  const { suspended } = req.body ?? {};
+  if (actor.role !== 'admin') return res.sendStatus(403);
+  if (!/^[a-f0-9]{32}$/.test(id) || typeof suspended !== 'boolean') return res.sendStatus(400);
+  const college = db.collection('colleges').doc(id);
+  const code = await db.runTransaction(async tx => {
+    const current = await tx.get(college);
+    if (!['Verified', 'Suspended'].includes(current.get('status'))) return 404;
+    const key = collegePolicyKey(current.get('name'));
+    if (!key) return 409;
+    const status = suspended ? 'Suspended' : 'Verified';
+    if (current.get('status') === status) return 204;
+    const now = FieldValue.serverTimestamp();
+    tx.update(college, { status, updatedAt: now });
+    tx.set(db.collection('collegePolicies').doc(key), { suspended, updatedAt: now });
+    tx.create(db.collection('governanceAudit').doc(), {
+      actorId: actor.uid, targetId: id, action: suspended ? 'college-suspended' : 'college-restored', recordedAt: now,
+    });
+    return 204;
+  });
+  return res.sendStatus(code);
 });
 
 router.post('/college-requests/:uid/:decision', async (req, res) => {
@@ -211,7 +262,7 @@ router.post('/organizers/:uid/:decision', async (req, res) => {
     const profileDoc = await tx.get(profile);
     const current = profileDoc.get('organizerDecision');
     if (current?.status !== inProgress) return;
-    tx.update(profile, { organizerDecision: { status: finalStatus, note: current.note } });
+    tx.update(profile, { organizerDecision: { status: finalStatus, note: current.note, institution: actor.verifiedInstitution } });
     tx.create(record, auditFields);
   });
   return res.sendStatus(204);

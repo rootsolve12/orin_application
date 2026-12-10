@@ -14,24 +14,46 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+private data class ActivityNotice(val id: String, val message: String, val eventId: String?, val read: Boolean)
+
 @Composable
-fun ActivityList(db: FirebaseFirestore, uid: String) {
-    var messages by remember { mutableStateOf(emptyList<String>()) }
+fun ActivityList(db: FirebaseFirestore, uid: String, onOpenEvent: (String) -> Unit) {
+    var messages by remember { mutableStateOf<List<ActivityNotice>?>(null) }
     var error by remember { mutableStateOf("") }
-    DisposableEffect(uid) {
-        val listener = db.collection("users").document(uid).collection("notifications").addSnapshotListener { snap, err ->
-            error = err?.localizedMessage ?: ""
-            messages = snap?.documents?.mapNotNull { it.getString("message") ?: it.getString("title") } ?: emptyList()
-        }
+    val notices = remember(db, uid) { db.collection("users").document(uid).collection("notifications") }
+    DisposableEffect(notices) {
+        val listener = notices.orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(50)
+            .addSnapshotListener { snapshot, failure ->
+                error = failure?.localizedMessage.orEmpty()
+                messages = snapshot?.documents?.mapNotNull { doc ->
+                    val text = doc.getString("message") ?: doc.getString("title") ?: return@mapNotNull null
+                    ActivityNotice(doc.id, text, doc.getString("eventId"), doc.getBoolean("read") == true)
+                }
+            }
         onDispose { listener.remove() }
     }
     Text("Notifications", style = MaterialTheme.typography.titleLarge)
-    if (error.isNotEmpty()) Text(error) else if (messages.isEmpty()) Text("No notifications yet.")
-    LazyColumn { items(messages) { Text(it, Modifier.padding(vertical = 12.dp)) } }
+    when {
+        error.isNotEmpty() -> Text(error)
+        messages == null -> CircularProgressIndicator()
+        messages.isNullOrEmpty() -> Text("No notifications yet.")
+    }
+    fun read(notice: ActivityNotice) {
+        if (!notice.read) notices.document(notice.id).update("read", true)
+            .addOnFailureListener { error = "Could not mark the notice as read." }
+    }
+    LazyColumn { items(messages.orEmpty(), key = { it.id }) { notice ->
+        Text(notice.message, Modifier.padding(vertical = 8.dp))
+        if (notice.eventId != null) TextButton(onClick = {
+            read(notice)
+            onOpenEvent(notice.eventId)
+        }) { Text("Open event") }
+        if (!notice.read) TextButton(onClick = { read(notice) }) { Text("Mark as read") }
+    } }
 }
 
 @Composable
-fun Journey(db: FirebaseFirestore, uid: String) {
+fun Journey(db: FirebaseFirestore, uid: String, focusEventId: String? = null) {
     var ids by remember { mutableStateOf(emptyList<String>()) }
     val uriHandler = LocalUriHandler.current
     var certs by remember { mutableStateOf(emptyList<JourneyCredential>()) }
@@ -53,7 +75,7 @@ fun Journey(db: FirebaseFirestore, uid: String) {
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("My registrations", style = MaterialTheme.typography.titleLarge); if (error.isNotBlank()) Text(error); if (ids.isEmpty()) Text("No registrations yet.") }
-        items(ids, key = { it }) { id ->
+        items(ids.sortedBy { it != focusEventId }, key = { it }) { id ->
             var title by remember(id) { mutableStateOf("Loading event…") }
             var result by remember(id) { mutableStateOf("") }
             DisposableEffect(id) {

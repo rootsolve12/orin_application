@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Home, Search, Calendar, User, Award, Bookmark, Shield, Briefcase, HelpCircle, LogOut, Target, Menu, Moon, Sun, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import ActivityInbox from '../components/ActivityInbox';
 import { useAuth } from '../contexts/AuthContext';
 import { logout } from '../firebase/auth';
 import { getAllEvents, getAllUsers } from '../firebase/firestore';
@@ -339,6 +340,7 @@ export default function AppLayout({ children }) {
           )}
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+            {currentUser && <ActivityInbox key={currentUser.uid} uid={currentUser.uid} />}
             {isMobile && <Search size={24} color="var(--text-light)" />}
             
             {/* Theme Toggle */}
@@ -354,7 +356,7 @@ export default function AppLayout({ children }) {
             <Link to="/profile" style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none', cursor: 'pointer' }}>
               <div style={{ textAlign: 'right', display: isMobile ? 'none' : 'block' }}>
                 <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-light)' }}>{userProfile?.displayName || currentUser?.displayName || 'User'}</div>
-                <div style={{ fontSize: '12px', color: 'var(--muted-light)' }}>{isOrganizer ? 'Organizer' : 'Student'}</div>
+                <div style={{ fontSize: '12px', color: 'var(--muted-light)' }}>{isSuperAdmin ? 'Super Admin' : isGovernance ? 'College Admin' : isOrganizer ? 'Organizer' : 'Student'}</div>
               </div>
               <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'linear-gradient(135deg, var(--primary), var(--secondary))', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: '700', fontSize: '16px' }}>
                 {(userProfile?.displayName || currentUser?.displayName || 'U')[0].toUpperCase()}

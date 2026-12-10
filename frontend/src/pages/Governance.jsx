@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import './event-workspace.css';
+import CollegeDirectory from '../components/CollegeDirectory';
 import { governanceAction, getGovernanceOverview } from '../firebase/firestore';
 
 export default function Governance() {
@@ -9,7 +10,7 @@ export default function Governance() {
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useSearchParams();
   const sections = data?.institution ? ['Monitor', 'Organizer requests', 'Organizer directory'] :
-    ['Monitor', 'Organizer requests', 'College requests', 'Accounts & support', 'Moderation', 'Audit log'];
+    ['Monitor', 'Organizer requests', 'College requests', 'Colleges', 'Accounts & support', 'Moderation', 'Audit log'];
   const section = sections.includes(page.get('section')) ? page.get('section') : 'Monitor';
   const [college, setCollege] = useState('');
   const [collegeOptions, setCollegeOptions] = useState([]);
@@ -119,6 +120,10 @@ export default function Governance() {
               ))}
             </ul>
           </section>}
+          {!data.institution && section === 'Colleges' && <CollegeDirectory onMonitor={name => {
+            setCollege(name);
+            setPage({});
+          }} />}
           {!data.institution && section === 'Moderation' && <section className="event-panel">
             <h2>Flagged events</h2>
             {data.eventFlags.length === 0 && <p>No open event flags.</p>}

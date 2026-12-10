@@ -12,14 +12,19 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == userId;
     }
     
-    function isOrganizer() {
-      return signedIn() && request.auth.token.get('role', 'participant') == 'organizer'
-        && request.auth.token.email_verified == true;
+    function collegePolicySuspended(name) {
+      let policy = /databases/$(database)/documents/collegePolicies/$(name);
+      return exists(policy) && get(policy).data.get('suspended', false) == true;
     }
 
-    function ownsEvent(eventId) {
-      return isOrganizer()
-        && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+    function collegeAllowsOrganizer() {
+      let name = request.auth.token.get('verifiedInstitution', '');
+      return !(name is string && name.matches('[^/]{3,160}')) || !collegePolicySuspended(name);
+    }
+
+    function isOrganizer() {
+      return signedIn() && request.auth.token.get('role', 'participant') == 'organizer'
+        && request.auth.token.email_verified == true && collegeAllowsOrganizer();
     }
 
     function operatesEventData(data) {
@@ -73,10 +78,10 @@ service cloud.firestore {
         && request.resource.data.organizerId == request.auth.uid
         && request.resource.data.registeredCount == 0
         && request.resource.data.status == 'Draft'
-        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt', 'collaboratorIds', 'registrationActivity', 'viewCount'])
+        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt', 'collaboratorIds', 'registrationActivity', 'viewCount', 'registrationsClosedAt', 'startedAt', 'archivedAt'])
         && request.resource.data.get('institutionScope', null) == request.auth.token.get('verifiedInstitution', null);
       allow update: if isOrganizer() && resource.data.organizerId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'roundSchemaVersion', 'rounds', 'collaboratorIds', 'registrationActivity', 'viewCount'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'roundSchemaVersion', 'rounds', 'collaboratorIds', 'registrationActivity', 'viewCount', 'registrationsClosedAt', 'startedAt', 'archivedAt', 'currentRoundIndex'])
         && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'])
         && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed')
         && (resource.data.get('moderationStatus', null) != 'Paused' || request.resource.data.status == 'Paused');

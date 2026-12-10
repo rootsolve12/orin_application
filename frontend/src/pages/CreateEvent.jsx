@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff, Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, FileText, Shield, Info, Save, Layout } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { checkEventReadiness, publishEvent, createEvent, uploadEventBanner, getEvent, getEventRounds, saveEventDraft } from '../firebase/firestore';
+import { checkEventReadiness, publishEvent, createEvent, uploadEventBanner, getEvent, getEventRounds, saveEventDraft, updateEvent } from '../firebase/firestore';
 import EventContentEditor from '../components/EventContentEditor';
 import EventRoundEditor from '../components/EventRoundEditor';
 import './event-workspace.css';
@@ -71,7 +71,11 @@ function EditEvent({ id, uid }) {
   useEffect(() => {
     let stopped = false;
     getEvent(id).then(async event => {
-      if (!event || event.organizerId !== uid || event.status !== 'Draft' || event.roundSchemaVersion !== 1) return { error: true };
+      if (!event || event.organizerId !== uid) return { error: true };
+      if (['Published', 'Active', 'Paused'].includes(event.status) && event.moderationStatus !== 'Paused') {
+        return { published: event };
+      }
+      if (event.status !== 'Draft' || event.roundSchemaVersion !== 1) return { error: true };
       const rounds = await getEventRounds(event);
       return { fields: Object.fromEntries(editableFields.filter(key => key in event).map(key => [key, event[key]])), rounds };
     }).then(data => { if (!stopped) setState(data); })
@@ -80,7 +84,49 @@ function EditEvent({ id, uid }) {
   }, [id, uid]);
   if (!state) return <p className="event-workspace" aria-busy="true">Loading event draft…</p>;
   if (state.error) return <p className="event-workspace">This draft could not be opened. <Link to="/organizer">Back to events</Link></p>;
+  if (state.published) return <PublishedContentEditor event={state.published} />;
   return <EventWizard draftId={id} initial={state.fields} originalRounds={state.rounds} />;
+}
+
+const contentFields = [
+  'title', 'description', 'theme', 'rules', 'submissionGuidelines', 'tracks', 'gallery', 'contacts', 'rewards', 'host',
+];
+
+function PublishedContentEditor({ event }) {
+  const navigate = useNavigate();
+  const [fields, setFields] = useState(() => Object.fromEntries(contentFields.filter(key => key in event).map(key => [key, event[key]])));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const change = (key, value) => setFields(previous => ({ ...previous, [key]: value }));
+
+  async function save(submit) {
+    submit.preventDefault();
+    if (!fields.title?.trim() || !fields.description?.trim()) return;
+    setSaving(true);
+    setError('');
+    try {
+      await updateEvent(event.id, { ...fields, title: fields.title.trim() });
+      navigate(`/organizer/events/${event.id}`);
+    } catch (cause) { setError(cause.message); }
+    finally { setSaving(false); }
+  }
+
+  return <main className="event-workspace">
+    <header className="event-hero">
+      <Link to={`/organizer/events/${event.id}`}>Back to command center</Link>
+      <h1>Edit published content</h1>
+      <p>Update the information students see. The saved round schedule and existing registrations are preserved.</p>
+    </header>
+    <form className="event-panel" onSubmit={save}>
+      <div className="round-editor">
+        <label>Title<input required maxLength={160} value={fields.title || ''} onChange={input => change('title', input.target.value)} /></label>
+        <label>Overview (Markdown)<textarea required rows="5" maxLength={12000} value={fields.description || ''} onChange={input => change('description', input.target.value)} /></label>
+      </div>
+      <EventContentEditor event={fields} onChange={change} />
+      {error && <p role="alert">{error}</p>}
+      <button disabled={saving}>{saving ? 'Saving…' : 'Save published content'}</button>
+    </form>
+  </main>;
 }
 
 function EventWizard({ draftId, initial, originalRounds = [] }) {

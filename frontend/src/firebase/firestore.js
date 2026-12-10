@@ -3,7 +3,6 @@
 import {
   collection,
   writeBatch,
-  runTransaction,
   doc,
   getDoc,
   getDocs,
@@ -23,7 +22,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
 import { getToken } from 'firebase/app-check';
-import { appCheck, auth, db, storage } from './config';
+import { appCheck, auth, db, storage, useEmulators } from './config';
 
 // ─────────────────────────────────────────────
 // USERS
@@ -49,7 +48,7 @@ export const isUsernameUnique = async username => {
 };
 
 export const getUserProfileByUsername = async username => {
-  const endpoint = import.meta.env.VITE_ORIN_API_URL;
+  const endpoint = useEmulators ? 'http://127.0.0.1:5000' : import.meta.env.VITE_ORIN_API_URL;
   if (!username || !endpoint) return null;
   const response = await fetch(new URL(`/api/profiles/public/${encodeURIComponent(username)}`, endpoint));
   if (response.status === 404) return null;
@@ -164,35 +163,25 @@ export const updateEvent = async (eventId, data) => {
   });
 };
 
-/** Advance event to next round */
-export const advanceEventRound = async (eventId, expectedIndex) => {
-  const event = doc(db, 'events', eventId);
-  await runTransaction(db, async transaction => {
-    const snapshot = await transaction.get(event);
-    const data = snapshot.data();
-    const current = data?.currentRoundIndex ?? 0;
-    if (current !== expectedIndex) throw new Error('The round has already changed. Refresh the event.');
-    if (!['Active', 'Published'].includes(data?.status) || current >= (data.rounds?.length ?? 0) - 1) {
-      throw new Error('There is no next round for this event.');
-    }
-    transaction.update(event, { currentRoundIndex: current + 1, updatedAt: serverTimestamp() });
-  });
-};
+/** Advance once from the organizer's current view of the round. */
+export const advanceEventRound = (eventId, expectedIndex) =>
+  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/lifecycle`,
+    { action: 'advance-round', expectedIndex }, true);
 
 // ─────────────────────────────────────────────
 // REGISTRATIONS
 // ─────────────────────────────────────────────
 
 async function postOrinAction(path, body, attest = false) {
-  const endpoint = import.meta.env.VITE_ORIN_API_URL;
-  if (!endpoint || !auth.currentUser || (attest && !appCheck)) {
+  const endpoint = useEmulators ? 'http://127.0.0.1:5000' : import.meta.env.VITE_ORIN_API_URL;
+  if (!endpoint || !auth.currentUser || (attest && !appCheck && !useEmulators)) {
     throw new Error('ORIN API is unavailable in this environment.');
   }
   const headers = {
     Authorization: `Bearer ${await auth.currentUser.getIdToken()}`,
     'Content-Type': 'application/json',
   };
-  if (attest) headers['X-Firebase-AppCheck'] = (await getToken(appCheck)).token;
+  if (attest) headers['X-Firebase-AppCheck'] = useEmulators ? 'orin-local-emulator' : (await getToken(appCheck)).token;
   const response = await fetch(new URL(path, endpoint), {
     method: 'POST',
     headers,
@@ -231,6 +220,9 @@ export const checkEventReadiness = async event => {
   const response = await postOrinAction('/api/event-publication/check', event, true);
   return (await response.json()).issues;
 };
+
+export const changeEventLifecycle = (eventId, action) =>
+  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/lifecycle`, { action }, true);
 
 export const publishEvent = eventId =>
   postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/publish`, {}, true);
@@ -458,7 +450,7 @@ export const subscribeToTeamMessages = (teamId, callback) => {
 // ─────────────────────────────────────────────
 
 /** Subscribe to a user's notifications (real-time) */
-export const subscribeToNotifications = (userId, callback) => {
+export const subscribeToNotifications = (userId, callback, onError) => {
   const q = query(
     collection(db, 'users', userId, 'notifications'),
     orderBy('createdAt', 'desc'),
@@ -466,7 +458,7 @@ export const subscribeToNotifications = (userId, callback) => {
   );
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  });
+  }, onError);
 };
 
 /** Mark a notification as read */
@@ -523,7 +515,7 @@ export const revokeCertificate = (certId) =>
   postOrinAction(`/api/credentials/${encodeURIComponent(certId)}/revoke`, {}, true);
 
 function credentialUrl(certId, suffix = '') {
-  const endpoint = import.meta.env.VITE_ORIN_API_URL;
+  const endpoint = useEmulators ? 'http://127.0.0.1:5000' : import.meta.env.VITE_ORIN_API_URL;
   if (!endpoint) throw new Error('The credential registry is unavailable in this environment.');
   return new URL(`/api/credentials/${encodeURIComponent(certId)}${suffix}`, endpoint);
 }

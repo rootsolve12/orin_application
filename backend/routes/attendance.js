@@ -4,6 +4,8 @@ const { getApps, initializeApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const QRCode = require('qrcode');
+const { collegeSuspended } = require('../lib/collegeAccess');
+const { canOperateEvent } = require('../lib/eventAccess');
 
 const router = express.Router();
 const hash = token => createHash('sha256').update(token).digest('hex');
@@ -49,7 +51,7 @@ router.post('/:eventId/pass', async (req, res) => {
 
 router.post('/:eventId/check-in', async (req, res) => {
   const { actor, db } = req.attendance;
-  if (actor.role !== 'organizer') return res.sendStatus(403);
+  if (actor.role !== 'organizer' || await collegeSuspended(db, actor.verifiedInstitution)) return res.sendStatus(403);
   const code = typeof req.body?.code === 'string' && req.body.code.match(/^orin-pass:([\w-]{43})$/);
   if (!code) return res.status(400).json({ message: 'Scan a valid ORIN attendance pass.' });
   const eventId = req.params.eventId;
@@ -57,7 +59,7 @@ router.post('/:eventId/check-in', async (req, res) => {
   const pass = db.collection('attendancePasses').doc(hash(code[1]));
   const result = await db.runTransaction(async tx => {
     const [eventDoc, passDoc] = await tx.getAll(event, pass);
-    if (eventDoc.get('organizerId') !== actor.uid || passDoc.get('eventId') !== eventId) return 404;
+    if (!canOperateEvent(eventDoc, actor) || passDoc.get('eventId') !== eventId) return 404;
     if (!['Published', 'Active'].includes(eventDoc.get('status')) ||
         passDoc.get('expiresAt')?.toMillis() <= Date.now()) return 409;
     const participantId = passDoc.get('participantId');
