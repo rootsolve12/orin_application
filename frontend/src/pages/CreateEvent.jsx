@@ -86,6 +86,7 @@ export default function CreateEvent() {
     hallDetails: '',
     registrationDeadline: '',
     maxCapacity: 100,
+    waitlistEnabled: false,
     registrationFeeType: 'Free',
     registrationFeeAmount: 0,
     isTeamEvent: false,
@@ -413,6 +414,10 @@ export default function CreateEvent() {
                 <label className="form-label">Max Capacity (Pax)</label>
                 <input type="number" name="maxCapacity" value={formData.maxCapacity} onChange={handleChange} className="form-input" />
               </div>
+              <label>
+                <input type="checkbox" name="waitlistEnabled" checked={formData.waitlistEnabled} onChange={handleChange} />
+                {' '}Enable automatic waitlist promotion when a seat opens
+              </label>
             </div>
           </div>
         </div>

@@ -15,6 +15,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun RegistrationStatus(db: FirebaseFirestore, uid: String, eventId: String) {
+    val scope = rememberCoroutineScope()
+    val repository = remember { RegistrationRepository() }
+    var confirmCancellation by remember(eventId) { mutableStateOf(false) }
+    var cancellationBusy by remember(eventId) { mutableStateOf(false) }
+    var cancellationError by remember(eventId) { mutableStateOf("") }
+    var canCancel by remember(eventId) { mutableStateOf(false) }
     var status by remember(eventId) { mutableStateOf("Loading registration…") }
     var mayRequestPass by remember(eventId) { mutableStateOf(false) }
     DisposableEffect(uid, eventId) {
@@ -23,12 +29,42 @@ fun RegistrationStatus(db: FirebaseFirestore, uid: String, eventId: String) {
                 status = if (error != null) "Unable to load registration"
                 else if (snapshot?.exists() == true) snapshot.getString("status") ?: "Registered"
                 else "Not registered"
+                canCancel = error == null && status in listOf("Pending", "Approved", "Waitlisted") &&
+                    snapshot?.getBoolean("checkedIn") != true
                 mayRequestPass = error == null && status == "Approved" && snapshot?.getBoolean("checkedIn") != true
             }
         onDispose { listener.remove() }
     }
     Text(status)
     if (mayRequestPass) AttendancePass(eventId)
+    if (canCancel) TextButton(enabled = !cancellationBusy, onClick = { confirmCancellation = true }) {
+        Text("Cancel registration")
+    }
+    if (cancellationError.isNotEmpty()) Text(cancellationError)
+    if (confirmCancellation) AlertDialog(
+        onDismissRequest = { confirmCancellation = false },
+        title = { Text("Cancel registration?") },
+        text = { Text("Your seat may be offered to the next person on the waitlist.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmCancellation = false
+                cancellationBusy = true
+                cancellationError = ""
+                scope.launch {
+                    try {
+                        repository.cancel(eventId)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        cancellationError = error.message ?: "Could not cancel the registration."
+                    } finally {
+                        cancellationBusy = false
+                    }
+                }
+            }) { Text("Cancel registration") }
+        },
+        dismissButton = { TextButton(onClick = { confirmCancellation = false }) { Text("Keep registration") } },
+    )
 }
 @Composable
 fun RegistrationForm(db: FirebaseFirestore, uid: String, eventId: String) {

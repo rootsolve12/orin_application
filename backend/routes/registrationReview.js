@@ -2,6 +2,7 @@ const express = require('express');
 const { FieldValue } = require('firebase-admin/firestore');
 const { requireWebOrganizer } = require('../middleware/webSession');
 
+const { changeSeat } = require('../lib/registrationCapacity');
 const router = express.Router();
 const transitions = {
   Pending: ['Approved', 'Rejected', 'Waitlisted'],
@@ -38,8 +39,11 @@ router.post('/:eventId/:userId', requireWebOrganizer, async (req, res) => {
     }
     if (previousStatus === status) return 204;
     if (!Object.hasOwn(transitions, previousStatus) || !transitions[previousStatus].includes(status)) return 409;
+    if (!await changeSeat(tx, event, eventDoc.data(), registrationDoc, status)) return 409;
     const updatedAt = FieldValue.serverTimestamp();
-    tx.update(registration, { status, updatedAt });
+    tx.update(registration, { status, updatedAt, seatReserved: status === 'Approved',
+      ...(status === 'Waitlisted' ? { waitlistedAt: updatedAt } : {}),
+    });
     tx.create(registration.collection('decisions').doc(), {
       actorId: actor.uid, previousStatus, status, decidedAt: updatedAt,
     });

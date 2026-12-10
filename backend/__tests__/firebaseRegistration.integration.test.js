@@ -99,6 +99,28 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.equal(event.get('registeredCount'), 1);
   });
 
+  it('promotes the oldest waitlisted student once when a registration is cancelled', async () => {
+    const event = await db.collection('events').add({
+      title: 'Capacity workshop', status: 'Published', organizerId: owner.uid,
+      maxCapacity: 1, registeredCount: 0, waitlistEnabled: true,
+      registrationDeadline: Timestamp.fromMillis(Date.now() + 120_000),
+    });
+    const signup = (student, status) => request(app).post(`/api/firebase-registrations/${event.id}`)
+      .set('Authorization', `Bearer ${student.token}`).send(details).expect(201, { status });
+    await signup(first, 'Pending');
+    await signup(second, 'Waitlisted');
+    await signup(owner, 'Waitlisted');
+    const cancel = () => request(app).post(`/api/firebase-registrations/${event.id}/cancel`)
+      .set('Authorization', `Bearer ${first.token}`).expect(204);
+    await Promise.all([cancel(), cancel()]);
+    const registrations = event.collection('registrations');
+    assert.equal((await registrations.doc(first.uid).get()).get('status'), 'Cancelled');
+    assert.equal((await registrations.doc(second.uid).get()).get('status'), 'Pending');
+    assert.equal((await registrations.doc(owner.uid).get()).get('status'), 'Waitlisted');
+    assert.equal((await event.get()).get('registeredCount'), 1);
+    assert.equal((await registrations.doc(second.uid).collection('decisions').get()).size, 1);
+  });
+
   it('versions drafts and rejects changes after a final submission', async () => {
     const event = await db.collection('events').add({
       title: 'Project showcase', status: 'Published', organizerId: owner.uid,

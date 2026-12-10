@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Check, AlertCircle, Award, Lock, QrCode, Zap, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
+import { cancelRegistration, getEvent, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
 import SubmissionManager from '../components/SubmissionManager';
 
 export default function EventTimeline() {
@@ -19,6 +19,8 @@ export default function EventTimeline() {
   const [certificate, setCertificate] = useState(null);
   const [result, setResult] = useState(null);
   const [pass, setPass] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancellationError, setCancellationError] = useState('');
   const [passMessage, setPassMessage] = useState('');
   
   const [loading, setLoading] = useState(true);
@@ -55,6 +57,21 @@ export default function EventTimeline() {
     };
     fetchData();
   }, [eventId, currentUser, refreshKey]);
+
+  async function cancel() {
+    if (!window.confirm('Cancel your registration for this event?')) return;
+    setCancelling(true);
+    setCancellationError('');
+    try {
+      await cancelRegistration(eventId);
+      setRegistration(previous => ({ ...previous, status: 'Cancelled' }));
+      setPass(null);
+    } catch (error) {
+      setCancellationError(error.message);
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function requestPass() {
     setPassMessage('Creating attendance pass…');
@@ -248,6 +265,11 @@ export default function EventTimeline() {
                   }}>{registration.status}</span>
                 </div>
                 
+                {!registration.checkedIn && ['Pending', 'Approved', 'Waitlisted'].includes(registration.status) && (
+                  <button type="button" disabled={cancelling} onClick={cancel}>Cancel registration</button>
+                )}
+                {cancellationError && <p role="alert">{cancellationError}</p>}
+                {registration.status === 'Waitlisted' && <p>You’ll be notified if a seat becomes available.</p>}
                 {registration.status === 'Pending' && (
                   <div style={{ display: 'flex', gap: '8px', color: '#856404', background: '#FFF3CD', padding: '12px', borderRadius: '8px', fontSize: '13px' }}>
                     <AlertCircle size={18} style={{ flexShrink: 0 }} />

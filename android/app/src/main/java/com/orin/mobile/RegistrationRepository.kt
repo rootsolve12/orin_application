@@ -10,4 +10,8 @@ class RegistrationRepository(private val api: OrinApiClient = OrinApiClient()) {
             JSONObject().put("consent", true).put("registrationData", JSONObject(details)),
         )
     }
+    suspend fun cancel(eventId: String) {
+        require(eventId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
+        api.post("/api/firebase-registrations/$eventId/cancel", JSONObject())
+    }
 }

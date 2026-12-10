@@ -122,11 +122,21 @@ jobs:
           if-no-files-found: error
       - run: npm ci && npx appium driver list --installed
         working-directory: appium-testing
+      - name: Configure emulator acceleration
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
       - name: Run Appium on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
+          emulator-boot-timeout: 900
           script: |
             gradle -p android :app:connectedDebugAndroidTest -PorinUseEmulators=true
             npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd appium-testing && bash run-emulator-tests.sh'

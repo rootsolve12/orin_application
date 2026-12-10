@@ -162,6 +162,9 @@ export const registerForEvent = (eventId, registrationData) =>
     consent: true,
   });
 
+export const cancelRegistration = eventId =>
+  postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}/cancel`, {});
+
 /** Get registrations for an event (organizer view) */
 export const getEventRegistrations = async (eventId) => {
   const snap = await getDocs(collection(db, 'events', eventId, 'registrations'));
