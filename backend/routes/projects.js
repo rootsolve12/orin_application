@@ -225,6 +225,7 @@ router.post('/:eventId/publish-results', requireWebOrganizer, async (req, res) =
       if (index && score(doc) !== score(sorted[index - 1])) rank = index + 1;
       tx.create(event.collection('results').doc(doc.id), { rank, score: score(doc), publishedAt });
     });
+    if (sorted.length) tx.create(db.collection('resultNoticeJobs').doc(eventId), { createdAt: publishedAt });
     const rounds = eventDoc.get('rounds');
     tx.update(event, {
       status: 'Completed',

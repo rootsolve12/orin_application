@@ -22,7 +22,7 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Skill passport | Partial | Verified PDFs and revocation. Structured competencies and evidence remain open. |
 | Portfolio | Partial | Opt-in web portfolio and public projection. Android editor and complete showcase remain open. |
 | Career bridge | Open | No verified careers integration or skill recommendations. |
-| Inbox | Partial | Persistent activity, read status on web, and Android push integration. Deep links and live FCM verification remain open. |
+| Inbox | Partial | Persistent activity with registration, published-result and credential notices, web read status, and Android push integration. Scheduled round reminders, deep links and live FCM verification remain open. |
 | Settings | Partial | Appearance, profile and privacy controls, export, deletion request. Automated erasure and full mobile parity remain open. |
 
 ## Organizer

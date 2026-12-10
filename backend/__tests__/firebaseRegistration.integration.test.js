@@ -6,6 +6,7 @@ const { getApp, initializeApp } = require('firebase-admin/app');
 const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { deliverResultNotices } = require('../lib/resultNotices');
 const { deliverPushBatch } = require('../lib/pushWorker');
 const app = require('../app');
 
@@ -182,6 +183,13 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       await post(`/api/projects/evaluator/${event.id}/${first.uid}`, first, evaluation).expect(404);
       await post(`/api/projects/evaluator/${event.id}/${first.uid}`, second, evaluation).expect(204);
       await post(`/api/projects/${event.id}/publish-results`, owner, {}).expect(204);
+      await Promise.all([deliverResultNotices(db), deliverResultNotices(db)]);
+      const readNotices = user => db.collection('users').doc(user.uid).collection('notifications')
+        .where('eventId', '==', event.id).get();
+      const recipientNotices = await readNotices(first);
+      const otherNotices = await readNotices(second);
+      assert.equal(recipientNotices.docs.filter(doc => doc.get('title') === 'Results published').length, 1);
+      assert.equal(otherNotices.docs.filter(doc => doc.get('title') === 'Results published').length, 0);
       const result = await event.collection('results').doc(first.uid).get();
       assert.equal(result.get('rank'), 1);
       assert.equal(result.get('score'), 45);
