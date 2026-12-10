@@ -14,6 +14,7 @@ import MyRegistrations from './pages/MyRegistrations';
 import Organizer from './pages/Organizer';
 import Evaluator from './pages/Evaluator';
 import Governance from './pages/Governance';
+import CollegeApplication from './pages/CollegeApplication';
 import OrganizerApplication from './pages/OrganizerApplication';
 import CreateEvent from './pages/CreateEvent';
 import EventDetails from './pages/EventDetails';
@@ -70,7 +71,9 @@ export default function App() {
               <Route path="/my-events" element={<ProtectedRoute><MyEvents /></ProtectedRoute>} />
               <Route path="/my-registrations" element={<ProtectedRoute><MyRegistrations /></ProtectedRoute>} />
               <Route path="/organizer" element={<ProtectedRoute requireOrganizer><Organizer /></ProtectedRoute>} />
+              <Route path="/organizer/events/:id" element={<ProtectedRoute requireOrganizer><Organizer key="event-command" /></ProtectedRoute>} />
               <Route path="/organizer/apply" element={<ProtectedRoute><OrganizerApplication /></ProtectedRoute>} />
+              <Route path="/college/apply" element={<ProtectedRoute><CollegeApplication /></ProtectedRoute>} />
               <Route path="/organizer/create" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
               <Route path="/organizer/events/:id/edit" element={<ProtectedRoute requireOrganizer><CreateEvent /></ProtectedRoute>} />
               <Route path="/governance" element={<ProtectedRoute requireGovernance><Governance /></ProtectedRoute>} />

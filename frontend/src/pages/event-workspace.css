@@ -25,3 +25,10 @@
 .round-editor label { display:grid; gap:5px; margin-bottom:10px; font-weight:600; }
 .round-editor input,.round-editor textarea,.round-editor select { width:100%; padding:8px; border-radius:8px; background:var(--bg-light); border:1px solid var(--border-light); color:var(--text-light); }
 @media(max-width:760px) { .event-layout { grid-template-columns:1fr; } .event-registration { position:sticky; bottom:0; grid-row:2; z-index:2; } }
+.governance { border-top:4px solid var(--console-accent); margin-top:16px; }
+.governance .event-hero > p { color:var(--console-accent); font-weight:750; }
+.governance .event-hero h1 { font-size:clamp(2rem,5vw,3.5rem); }
+.college-console { --console-accent:#138478; }
+.platform-console { --console-accent:#7858d9; }
+.platform-console .event-round-list { gap:7px; }
+.platform-console .event-round-list li { padding:10px 13px; }

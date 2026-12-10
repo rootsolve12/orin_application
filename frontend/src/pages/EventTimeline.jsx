@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Check, AlertCircle, Award, QrCode, Zap, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { cancelRegistration, getEvent, getEventRounds, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
+import { cancelRegistration, getEvent, getEventRounds, getAnnouncements, getEventRegistration, getUserCertificateForEvent, getEventResult, getAttendancePass } from '../firebase/firestore';
 import Markdown from 'react-markdown';
 import SubmissionManager from '../components/SubmissionManager';
 
@@ -17,6 +17,7 @@ export default function EventTimeline() {
 
   const [event, setEvent] = useState(null);
   const [rounds, setRounds] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
   const [registration, setRegistration] = useState(null);
   const [certificate, setCertificate] = useState(null);
   const [result, setResult] = useState(null);
@@ -48,7 +49,11 @@ export default function EventTimeline() {
       try {
         const eventData = await getEvent(eventId);
         setEvent(eventData);
-        setRounds(eventData ? await getEventRounds(eventData) : []);
+        if (eventData) {
+          const [definitions, updates] = await Promise.all([getEventRounds(eventData), getAnnouncements(eventId)]);
+          setRounds(definitions);
+          setAnnouncements(updates);
+        }
 
         const regData = await getEventRegistration(eventId, currentUser.uid);
         setRegistration(regData);
@@ -175,6 +180,11 @@ export default function EventTimeline() {
         </p>
       </div>
 
+      {announcements.length > 0 && <section className="event-panel" style={{ marginBottom: 20 }}>
+        <h2>Announcements</h2>
+        <ul className="event-round-list">{[...announcements].sort((first, second) => Number(Boolean(second.pinned)) - Number(Boolean(first.pinned)))
+          .map(item => <li key={item.id}>{item.pinned && <strong>Pinned · </strong>}{item.message}</li>)}</ul>
+      </section>}
       {/* Grid: Timeline Left, Context Right */}
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr', gap: isMobile ? '24px' : '32px' }}>
         

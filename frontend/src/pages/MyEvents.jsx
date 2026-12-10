@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Calendar as CalendarIcon, LayoutGrid, ChevronLeft, ChevronRight, AlertTriangle, Clock, MapPin, ExternalLink, CalendarRange, X, Compass, CalendarDays, Search } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getUserRegistrations, getEventRegistration } from '../firebase/firestore';
+import { getUserRegistrations, getEventRegistration, getEventRounds } from '../firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 
 export default function MyEvents() {
@@ -23,6 +23,7 @@ export default function MyEvents() {
   // Helper to parse any date format into local YYYY-MM-DD string safely
   const parseToLocalDateString = (dateInput) => {
     if (!dateInput) return '';
+    if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) return dateInput;
     let d;
     if (typeof dateInput.toDate === 'function') {
       d = dateInput.toDate();
@@ -46,15 +47,6 @@ export default function MyEvents() {
     return `${y}-${m}-${d}`;
   };
 
-  // Add days helper
-  const addDays = (dateStr, days) => {
-    if (!dateStr) return '';
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return '';
-    d.setDate(d.getDate() + days);
-    return getLocalDateString(d);
-  };
-
   useEffect(() => {
     const fetchRegs = async () => {
       if (currentUser) {
@@ -66,7 +58,8 @@ export default function MyEvents() {
                 const regDoc = await getEventRegistration(event.id, currentUser.uid);
                 return {
                   ...event,
-                  registrationStatus: regDoc?.status || 'Registered'
+                  registrationStatus: regDoc?.status || 'Registered',
+                  roundDefinitions: regDoc?.status === 'Approved' ? await getEventRounds(event) : []
                 };
               } catch (e) {
                 console.warn("Failed to fetch reg status for event:", event.id, e);
@@ -87,134 +80,41 @@ export default function MyEvents() {
     fetchRegs();
   }, [currentUser]);
 
-  const activeEvents = registrations;
-
-  // Dynamic Academic Activities Generator (color-coded)
-  const getActivities = (events) => {
-    const list = [];
-    events.forEach(e => {
-      const eventStartStr = parseToLocalDateString(e.date || e.createdAt);
-      const eventEndStr = parseToLocalDateString(e.endDate) || eventStartStr;
-      const regDeadlineStr = parseToLocalDateString(e.registrationDeadline) || addDays(eventStartStr, -4);
-
-      // 1. Registered Event (Purple: var(--primary))
-      list.push({
-        id: `${e.id}_event`,
-        eventId: e.id,
-        eventTitle: e.title,
-        title: e.title,
-        type: 'event',
-        date: eventStartStr,
-        time: `${e.startTime || '09:00'} - ${e.endTime || '17:00'}`,
-        color: 'var(--primary)',
-        colorName: 'purple',
-        location: e.location || 'Online',
-        stage: e.rounds?.[e.currentRoundIndex || 0] || 'Registration',
-        progress: e.currentRoundIndex || 0,
-        totalRounds: e.rounds?.length || 9,
-        nextAction: 'Participate in main event activities',
-        originalEvent: e
+  const allActivities = registrations.filter(event => !['Rejected', 'Cancelled'].includes(event.registrationStatus)).flatMap(event => {
+    const rounds = event.roundDefinitions ?? [];
+    const base = {
+      eventId: event.id, eventTitle: event.title, originalEvent: event,
+      location: event.location || event.mode || '', progress: event.currentRoundIndex ?? 0,
+      totalRounds: Math.max(1, event.rounds?.length ?? rounds.length),
+    };
+    const eventDate = parseToLocalDateString(event.date);
+    const registrationDeadline = parseToLocalDateString(event.registrationDeadline);
+    const resultDate = parseToLocalDateString(event.resultsPublishedAt);
+    const activity = [
+      { id: `${event.id}_event`, title: event.title, type: 'event', date: eventDate, color: 'var(--primary)', colorName: 'purple',
+        time: [event.startTime, event.endTime].filter(Boolean).join(' – '), stage: event.rounds?.[base.progress] || 'Event',
+        nextAction: 'Open event workspace' },
+      { id: `${event.id}_registration`, title: `${event.title} · Registration deadline`, date: registrationDeadline,
+        type: 'critical', color: '#EF4444', colorName: 'red', time: '', stage: 'Registration', nextAction: 'Review your registration' },
+      { id: `${event.id}_result`, title: `${event.title} · Results published`, date: resultDate, type: 'result',
+        color: '#10B981', colorName: 'green', time: '', stage: 'Results', nextAction: 'View published result' },
+    ];
+    for (const round of rounds) {
+      const date = parseToLocalDateString(round.endsAt);
+      const submission = round.type === 'Submission';
+      const assessment = round.type === 'Quiz';
+      activity.push({
+        id: `${event.id}_${round.id}`, title: `${event.title} · ${round.name}`, date,
+        type: submission ? 'submission' : assessment ? 'assessment' : 'critical',
+        color: submission ? '#F59E0B' : assessment ? '#3B82F6' : '#EF4444',
+        colorName: submission ? 'orange' : assessment ? 'blue' : 'red',
+        time: date ? new Date(round.endsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '',
+        stage: round.name, nextAction: 'Open round in your competition journey',
       });
+    }
+    return activity.filter(item => item.date).map(item => ({ ...base, ...item }));
+  });
 
-      // 2. Assessment (Blue: #3B82F6)
-      list.push({
-        id: `${e.id}_assessment`,
-        eventId: e.id,
-        eventTitle: e.title,
-        title: `${e.title} - Online Coding Assessment`,
-        type: 'assessment',
-        date: addDays(regDeadlineStr, 1) || addDays(eventStartStr, -2),
-        time: '14:00 - 15:00',
-        color: '#3B82F6',
-        colorName: 'blue',
-        location: 'Orin Code Sandbox Portal',
-        stage: 'Assessment',
-        progress: 2,
-        totalRounds: 9,
-        nextAction: 'Take Timed MCQ Screening',
-        originalEvent: e
-      });
-
-      // 3. Submission Deadline (Orange: #F59E0B)
-      list.push({
-        id: `${e.id}_submission`,
-        eventId: e.id,
-        eventTitle: e.title,
-        title: `${e.title} - Project Workspace Submission`,
-        type: 'submission',
-        date: addDays(eventStartStr, -1),
-        time: 'Before 23:59',
-        color: '#F59E0B',
-        colorName: 'orange',
-        location: 'Orin Submission Vault',
-        stage: 'Submission',
-        progress: 3,
-        totalRounds: 9,
-        nextAction: 'Submit Project Repository URL',
-        originalEvent: e
-      });
-
-      // 4. Interviews & Presentation Rounds (Red: #EF4444)
-      list.push({
-        id: `${e.id}_critical`,
-        eventId: e.id,
-        eventTitle: e.title,
-        title: `${e.title} - Final Live Pitch Presentation`,
-        type: 'critical',
-        date: eventStartStr,
-        time: '11:00 - 12:30',
-        color: '#EF4444',
-        colorName: 'red',
-        location: 'Orin Panel Room Zoom',
-        stage: 'Final',
-        progress: 6,
-        totalRounds: 9,
-        nextAction: 'Join Live Panel Pitch Room',
-        originalEvent: e
-      });
-
-      // 5. Result Announcement (Green: #10B981)
-      list.push({
-        id: `${e.id}_result`,
-        eventId: e.id,
-        eventTitle: e.title,
-        title: `${e.title} - Winners & Results Announcement`,
-        type: 'result',
-        date: eventEndStr,
-        time: '18:00',
-        color: '#10B981',
-        colorName: 'green',
-        location: 'Orin Winners Circle Feed',
-        stage: 'Results',
-        progress: 7,
-        totalRounds: 9,
-        nextAction: 'Check Winner Standings',
-        originalEvent: e
-      });
-
-      // 6. Certificate Release (Gold: #EAB308)
-      list.push({
-        id: `${e.id}_certificate`,
-        eventId: e.id,
-        eventTitle: e.title,
-        title: `${e.title} - Credential Minting & Release`,
-        type: 'certificate',
-        date: addDays(eventEndStr, 2),
-        time: '09:00 onwards',
-        color: '#EAB308',
-        colorName: 'gold',
-        location: 'Orin Certificates Tab',
-        stage: 'Certification',
-        progress: 8,
-        totalRounds: 9,
-        nextAction: 'Mint & Claim Digital Certificate',
-        originalEvent: e
-      });
-    });
-    return list;
-  };
-
-  const allActivities = getActivities(activeEvents);
 
   // Filter activities based on calendar grid navigation and searches
   const getAgendaActivities = () => {

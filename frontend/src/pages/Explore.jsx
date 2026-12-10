@@ -40,7 +40,7 @@ export default function Explore() {
     if (activeTab === 'Trending') {
       list.sort((a, b) => (b.registeredCount || 0) - (a.registeredCount || 0));
     } else if (activeTab === 'New') {
-      list.sort((a, b) => new Date(b.date || Date.now()) - new Date(a.date || Date.now()));
+      list.sort((a, b) => (b.createdAt?.toMillis?.() ?? Date.parse(b.createdAt)) - (a.createdAt?.toMillis?.() ?? Date.parse(a.createdAt)));
     } else if (activeTab === 'Closing Soon') {
       list = list.filter(e => new Date(e.date || Date.now()) > new Date())
                  .sort((a, b) => new Date(a.date || Date.now()) - new Date(b.date || Date.now()));
@@ -57,11 +57,11 @@ export default function Explore() {
     return tabList.filter(event => {
       const matchesSearch = searchQuery === '' 
         || event.title?.toLowerCase().includes(searchQuery.toLowerCase()) 
-        || event.description?.toLowerCase().includes(searchQuery.toLowerCase());
+        || (Array.isArray(event.tags) ? event.tags.join(' ') : String(event.tags ?? '')).toLowerCase().includes(searchQuery.toLowerCase());
       
-      if (prefCategory !== 'All' && event.category && event.category.toLowerCase() !== prefCategory.toLowerCase()) return false;
-      if (prefMode !== 'All' && event.mode && !event.mode.toLowerCase().includes(prefMode.toLowerCase())) return false;
-      if (prefDifficulty !== 'All' && event.difficulty && !event.difficulty.toLowerCase().includes(prefDifficulty.toLowerCase())) return false;
+      if (prefCategory !== 'All' && event.category?.toLowerCase() !== prefCategory.toLowerCase()) return false;
+      if (prefMode !== 'All' && event.mode?.toLowerCase() !== prefMode.toLowerCase()) return false;
+      if (prefDifficulty !== 'All' && event.difficulty?.toLowerCase() !== prefDifficulty.toLowerCase()) return false;
 
       return matchesSearch;
     });

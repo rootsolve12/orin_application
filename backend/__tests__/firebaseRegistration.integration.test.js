@@ -338,6 +338,34 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     }
   });
 
+  it('keeps draft rounds private and prevents published rounds from being rewritten', async () => {
+    const eventId = `draft-rules-${randomUUID()}`;
+    const eventPath = `projects/${projectId}/databases/(default)/documents/events/${eventId}`;
+    const root = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/`;
+    const roundPath = `${eventPath}/rounds/demo`;
+    const write = (path, fields) => ({ update: { name: path, fields } });
+    const requestAs = (user, path, options = {}) => fetch(root + path, {
+      ...options, headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' },
+    });
+    const writing = {
+      method: 'POST',
+      body: JSON.stringify({ writes: [
+        write(eventPath, { status: { stringValue: 'Draft' }, organizerId: { stringValue: owner.uid },
+          roundSchemaVersion: { integerValue: 1 }, registeredCount: { integerValue: 0 } }),
+        write(roundPath, { name: { stringValue: 'Demo' }, position: { integerValue: 0 } }),
+      ] }),
+    };
+    const commit = `projects/${projectId}/databases/(default)/documents:commit`;
+    const saved = await requestAs(owner, commit, writing);
+    assert.equal(saved.status, 200, await saved.text());
+    assert.equal((await requestAs(first, roundPath)).status, 403);
+    await db.collection('events').doc(eventId).update({ status: 'Published' });
+    assert.equal((await requestAs(first, roundPath)).status, 200);
+    assert.equal((await requestAs(owner, commit, {
+      method: 'POST', body: JSON.stringify({ writes: [write(roundPath, { name: { stringValue: 'Changed' } })] }),
+    })).status, 403);
+  });
+
   it('allows only the owning account to revoke a notification registration', async () => {
     const token = `fixture:${randomUUID()}`;
     const send = (account, action) => request(app).post(`/api/push-devices/${action}`)
@@ -371,6 +399,40 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     assert.deepEqual(matches[0].tokens, ['fixture-target']);
     assert.equal((await job.get()).exists, false);
     await Promise.all([target.delete(), unrelated.delete()]);
+  });
+
+  it('requires a Super Admin to approve a pending college application', async () => {
+    const administrator = await account('admin');
+    const student = await account();
+    const other = await account({ role: 'institution', verifiedInstitution: 'Other College' });
+    const requestedCollege = `College ${randomUUID()}`;
+    const originalAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const post = (path, user, body = {}) => request(app).post(`/api/governance${path}`)
+      .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send(body);
+    try {
+      await post('/college-request/submit', student, { college: requestedCollege, reason: 'I coordinate events for the university.' }).expect(204);
+      const status = await post('/college-request', student).expect(200);
+      assert.equal(status.body.status, 'Pending');
+      const path = `/college-requests/${student.uid}/approve`;
+      await post(path, student).expect(403);
+      await post(path, other).expect(403);
+      await post(path, administrator).expect(204);
+      await post(path, administrator).expect(204);
+      const approved = await auth.getUser(student.uid);
+      assert.equal(approved.customClaims.role, 'institution');
+      assert.equal(approved.customClaims.verifiedInstitution, requestedCollege);
+      const colleges = await db.collection('colleges').where('adminUid', '==', student.uid).get();
+      assert.equal(colleges.size, 1);
+      assert.equal(colleges.docs[0].get('status'), 'Verified');
+      const audit = await db.collection('governanceAudit').where('targetId', '==', student.uid).get();
+      assert.equal(audit.docs.filter(doc => doc.get('action') === 'college-admin-approved').length, 1);
+    } finally {
+      attestation.mock.restore();
+      if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = originalAppId;
+    }
   });
 
   it('limits institution oversight and prevents unauthorized governance actions', async () => {

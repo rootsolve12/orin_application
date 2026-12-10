@@ -7,14 +7,14 @@ const router = express.Router();
 
 const roundTypes = new Set(['Submission', 'Quiz', 'Interview', 'Workshop', 'Presentation', 'Other']);
 
-function roundIssues(rounds, registrationDeadline, eventEnd) {
+function roundIssues(rounds, firstStart, eventEnd) {
   if (!Array.isArray(rounds) || rounds.length < 1 || rounds.length > 20) {
     return ['Add between 1 and 20 competition rounds.'];
   }
   return rounds.flatMap((round, index) => {
     const start = deadlineMillis(round?.startsAt);
     const end = deadlineMillis(round?.endsAt);
-    const previousEnd = index ? deadlineMillis(rounds[index - 1]?.endsAt) : registrationDeadline;
+    const previousEnd = index ? deadlineMillis(rounds[index - 1]?.endsAt) : firstStart;
     const cutoff = String(round?.cutoffCount ?? '');
     const url = round?.actionUrl;
     let validUrl = !url;
@@ -62,7 +62,7 @@ function publicationIssues(event, now) {
       issues.push('Team sizes must be between 1 and 20, with the minimum below or equal to the maximum.');
     }
   }
-  if (Object.hasOwn(event, 'roundDefinitions')) issues.push(...roundIssues(event.roundDefinitions, registrationDeadline, end));
+  if (Object.hasOwn(event, 'roundDefinitions')) issues.push(...roundIssues(event.roundDefinitions, Math.max(start, registrationDeadline), end));
   return issues;
 }
 

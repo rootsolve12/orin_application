@@ -791,8 +791,8 @@ export const submitAssignedEvaluation = (eventId, submissionUid, evaluation) =>
     true,
   );
 
-export const getGovernanceOverview = async () => {
-  const response = await postOrinAction('/api/governance/overview', {}, true);
+export const getGovernanceOverview = async (college = '') => {
+  const response = await postOrinAction('/api/governance/overview', { college }, true);
   return response.json();
 };
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Compass, CalendarDays } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getAllEvents, getEvent, getEventRegistration, getEventRounds, getUserRegistrations } from '../firebase/firestore';
+import { governanceAction, getAllEvents, getEvent, getEventRegistration, getEventRounds, getUserRegistrations } from '../firebase/firestore';
 import EventCard from '../components/EventCard';
 import './event-workspace.css';
 
@@ -27,6 +27,7 @@ export default function Home() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [showCollegeApplication, setShowCollegeApplication] = useState(false);
   const uid = currentUser?.uid;
 
   useEffect(() => {
@@ -54,6 +55,16 @@ export default function Home() {
     return () => { stopped = true; };
   }, [uid, revision]);
 
+  const student = !['organizer', 'admin', 'institution'].includes(userProfile?.role);
+  useEffect(() => {
+    if (!uid || !student) return;
+    let current = true;
+    governanceAction('/college-request', {}).then(response => response.json()).then(application => {
+      if (current) setShowCollegeApplication(application.status === null);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [uid, student]);
+
   const registered = data?.activity ?? [];
   const events = data?.events ?? [];
   const watched = (userProfile?.savedEvents ?? []).map(id => events.find(event => event.id === id)).filter(Boolean);
@@ -69,7 +80,8 @@ export default function Home() {
       <h1>Student home</h1>
       <div className="event-actions">
         <Link to="/explore">Explore opportunities</Link>
-        {!['organizer', 'admin', 'institution'].includes(userProfile?.role) && <Link to="/organizer/apply">Become an organizer</Link>}
+        {student && !userProfile?.organizerInterest && <Link to="/organizer/apply">Become an organizer</Link>}
+        {student && showCollegeApplication && <Link to="/college/apply">Represent your college</Link>}
       </div>
     </header>
     {error && <section className="event-panel"><p role="alert">Could not load your activity.</p><button onClick={() => { setError(false); setRevision(value => value + 1); }}>Try again</button></section>}

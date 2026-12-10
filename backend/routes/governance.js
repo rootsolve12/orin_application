@@ -1,4 +1,5 @@
 const express = require('express');
+const { createHash } = require('node:crypto');
 const { getApp } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { FieldValue } = require('firebase-admin/firestore');
@@ -6,9 +7,37 @@ const { requireWebSession } = require('../middleware/webSession');
 
 const router = express.Router();
 
-router.use(requireWebSession, (req, res, next) => {
+router.use(requireWebSession);
+
+router.post('/college-request', async (req, res) => {
+  const { db, actor } = req.orin;
+  const snapshot = await db.collection('collegeAdminRequests').doc(actor.uid).get();
+  return res.json({ status: snapshot.get('status') ?? null, college: snapshot.get('college') ?? null });
+});
+
+router.post('/college-request/submit', async (req, res) => {
+  const { db, actor } = req.orin;
+  if (actor.role && actor.role !== 'participant') return res.sendStatus(403);
+  const { college, reason } = req.body ?? {};
+  if (typeof college !== 'string' || typeof reason !== 'string' ||
+      college.trim().length < 3 || college.trim().length > 160 || reason.trim().length < 10 || reason.trim().length > 1500) {
+    return res.status(400).json({ message: 'Enter the official college name and explain your affiliation.' });
+  }
+  const request = db.collection('collegeAdminRequests').doc(actor.uid);
+  const result = await db.runTransaction(async tx => {
+    if ((await tx.get(request)).exists) return 409;
+    tx.create(request, {
+      college: college.trim().replace(/\s+/g, ' '), reason: reason.trim(), email: actor.email ?? null,
+      status: 'Pending', submittedAt: FieldValue.serverTimestamp(),
+    });
+    return 204;
+  });
+  return result === 204 ? res.sendStatus(204) : res.status(409).json({ message: 'You already have a college application.' });
+});
+
+router.use((req, res, next) => {
   const { actor } = req.orin;
-  if (actor.role !== 'admin' && !(actor.role === 'institution' && typeof actor.verifiedInstitution === 'string')) {
+  if (actor.role !== 'admin' && !(actor.role === 'institution' && typeof actor.verifiedInstitution === 'string' && actor.verifiedInstitution.trim())) {
     return res.status(403).json({ message: 'Governance access required.' });
   }
   return next();
@@ -22,8 +51,9 @@ router.post('/overview', async (req, res) => {
   const { db, actor } = req.orin;
   const administrator = actor.role === 'admin';
   const auth = getAuth(getApp());
-  const eventSource = administrator ? db.collection('events')
-    : db.collection('events').where('institutionScope', '==', actor.verifiedInstitution);
+  const collegeScope = administrator && typeof req.body?.college === 'string' && req.body.college.length <= 160
+    ? req.body.college : administrator ? '' : actor.verifiedInstitution;
+  const eventSource = collegeScope ? db.collection('events').where('institutionScope', '==', collegeScope) : db.collection('events');
   const [applications, events, tickets, accounts, decisions, privacy] = await Promise.all([
     db.collection('users').where('organizerInterest', '==', true).limit(100).get(),
     eventSource.limit(100).get(),
@@ -34,13 +64,34 @@ router.post('/overview', async (req, res) => {
   ]);
   const candidates = applications.empty ? { users: [] }
     : await auth.getUsers(applications.docs.map(doc => ({ uid: doc.id })));
+  const [collegeRows, collegeRequests] = administrator ? await Promise.all([
+    db.collection('colleges').limit(100).get(),
+    db.collection('collegeAdminRequests').where('status', 'in', ['Pending', 'Approving']).limit(100).get(),
+  ]) : [null, null];
+  const collegeOptions = new Set(collegeRows?.docs.map(doc => doc.get('name')) ?? []);
+  if (administrator) {
+    for (const event of events.docs) {
+      if (event.get('institutionScope')) collegeOptions.add(event.get('institutionScope'));
+    }
+  }
+  const eventRows = events.docs.map(doc => ({
+    id: doc.id, title: doc.get('title'), status: doc.get('status'), institution: doc.get('institutionScope') ?? '',
+    registered: doc.get('registeredCount') ?? 0,
+    round: doc.get('rounds')?.[doc.get('currentRoundIndex') ?? 0] ?? null,
+    issue: doc.get('moderationStatus') ?? null,
+  }));
   return res.json({
+    scope: collegeScope,
+    collegeRequests: collegeRequests?.docs.map(doc => ({
+      id: doc.id, college: doc.get('college'), reason: doc.get('reason'), email: doc.get('email'), status: doc.get('status'),
+    })) ?? [],
+    colleges: [...collegeOptions].sort((first, second) => first.localeCompare(second)),
     institution: administrator ? null : actor.verifiedInstitution,
     applicants: candidates.users.filter(user =>
       user.emailVerified && !user.disabled && !['admin', 'institution', 'organizer'].includes(user.customClaims?.role)
         && (administrator || user.customClaims?.verifiedInstitution === actor.verifiedInstitution)
     ).map(user => ({ id: user.uid, name: user.displayName ?? '', email: user.email })),
-    events: events.docs.map(doc => ({ id: doc.id, title: doc.get('title'), status: doc.get('status') })),
+    events: eventRows,
     tickets: tickets?.docs.map(doc => ({ id: doc.id, subject: doc.get('subject'), description: doc.get('description'), status: doc.get('status') })) ?? [],
     accounts: accounts?.users.map(user => ({
       id: user.uid, email: user.email, role: user.customClaims?.role ?? 'participant',
@@ -48,10 +99,62 @@ router.post('/overview', async (req, res) => {
     })) ?? [],
     privacyRequests: privacy?.docs.map(doc => ({ id: doc.id, email: doc.get('email'), status: doc.get('status') })) ?? [],
     audit: decisions?.docs.map(doc => ({
-      id: doc.id, action: doc.get('action'), targetId: doc.get('targetId'),
+      id: doc.id, action: doc.get('action'), targetId: doc.get('targetId'), actorId: doc.get('actorId'),
       recordedAt: doc.get('recordedAt')?.toDate().toISOString(),
     })) ?? [],
   });
+});
+
+router.post('/college-requests/:uid/:decision', async (req, res) => {
+  const { db, actor } = req.orin;
+  const { uid, decision } = req.params;
+  if (actor.role !== 'admin') return res.sendStatus(403);
+  if (!/^[\w-]{1,128}$/.test(uid) || !['approve', 'reject'].includes(decision) || uid === actor.uid) return res.sendStatus(400);
+  const request = db.collection('collegeAdminRequests').doc(uid);
+  const auth = getAuth(getApp());
+  const { users: [applicant] } = await auth.getUsers([{ uid }]);
+  if (!applicant || !applicant.emailVerified || applicant.disabled) return res.sendStatus(404);
+
+  const outcome = await db.runTransaction(async tx => {
+    const entry = await tx.get(request);
+    if (!entry.exists) return { status: 404 };
+    const status = entry.get('status');
+    if (decision === 'reject') {
+      if (status === 'Rejected') return { status: 204 };
+      if (status !== 'Pending') return { status: 409 };
+      tx.update(request, { status: 'Rejected', reviewedAt: FieldValue.serverTimestamp() });
+      tx.create(db.collection('governanceAudit').doc(), {
+        actorId: actor.uid, targetId: uid, action: 'college-admin-rejected', recordedAt: FieldValue.serverTimestamp(),
+      });
+      return { status: 204 };
+    }
+    if (status === 'Approved') return { status: 204 };
+    if (!['Pending', 'Approving'].includes(status)) return { status: 409 };
+    const name = entry.get('college');
+    const collegeId = createHash('sha256').update(name.normalize('NFKC').toLowerCase()).digest('hex').slice(0, 32);
+    const college = db.collection('colleges').doc(collegeId);
+    const existing = await tx.get(college);
+    const role = applicant.customClaims?.role ?? 'participant';
+    if (role !== 'participant' && !(status === 'Approving' && role === 'institution' &&
+      applicant.customClaims?.verifiedInstitution === name)) return { status: 409 };
+    if (existing.exists && existing.get('adminUid') !== uid) return { status: 409 };
+    if (!existing.exists) tx.create(college, { name, adminUid: uid, status: 'Pending', createdAt: FieldValue.serverTimestamp() });
+    if (status === 'Pending') tx.update(request, { status: 'Approving' });
+    return { status: 202, college, name };
+  });
+  if (outcome.status !== 202) return res.sendStatus(outcome.status);
+
+  // Keep the request recoverable if the external claims write is interrupted.
+  await auth.setCustomUserClaims(uid, { ...applicant.customClaims, role: 'institution', verifiedInstitution: outcome.name });
+  await db.runTransaction(async tx => {
+    if ((await tx.get(request)).get('status') !== 'Approving') return;
+    tx.update(request, { status: 'Approved', reviewedAt: FieldValue.serverTimestamp() });
+    tx.update(outcome.college, { status: 'Verified' });
+    tx.create(db.collection('governanceAudit').doc(), {
+      actorId: actor.uid, targetId: uid, action: 'college-admin-approved', recordedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return res.sendStatus(204);
 });
 
 router.post('/organizers/:uid/approve', async (req, res) => {

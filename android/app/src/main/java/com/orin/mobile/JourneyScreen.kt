@@ -9,6 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun ActivityList(db: FirebaseFirestore, uid: String) {
@@ -66,6 +70,7 @@ fun Journey(db: FirebaseFirestore, uid: String) {
                 Column(Modifier.padding(16.dp)) {
                     Text(title)
                     RegistrationStatus(db, uid, id)
+                    EventRounds(db, id)
                     if (result.isNotBlank()) Text(result)
                 }
             }
@@ -94,3 +99,51 @@ fun Journey(db: FirebaseFirestore, uid: String) {
 }
 
 private data class JourneyCredential(val id: String, val title: String, val verified: Boolean, val revoked: Boolean)
+
+private data class JourneyRound(val name: String, val type: String, val endsAt: String?)
+
+@Composable
+private fun EventRounds(db: FirebaseFirestore, eventId: String) {
+    var authored by remember(eventId) { mutableStateOf(false) }
+    var active by remember(eventId) { mutableIntStateOf(0) }
+    var legacy by remember(eventId) { mutableStateOf(emptyList<String>()) }
+    var rounds by remember(eventId) { mutableStateOf<List<JourneyRound>?>(null) }
+    var failure by remember(eventId) { mutableStateOf(false) }
+    val format = remember {
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withZone(ZoneId.systemDefault())
+    }
+    DisposableEffect(db, eventId) {
+        val event = db.collection("events").document(eventId)
+        val current = event.addSnapshotListener { snapshot, _ ->
+            authored = snapshot?.getLong("roundSchemaVersion") == 1L
+            active = snapshot?.getLong("currentRoundIndex")?.toInt() ?: 0
+            legacy = (snapshot?.get("rounds") as? List<*>)?.filterIsInstance<String>().orEmpty()
+        }
+        onDispose { current.remove() }
+    }
+    if (authored) {
+        DisposableEffect(db, eventId) {
+            val schedule = db.collection("events").document(eventId).collection("rounds").orderBy("position")
+                .addSnapshotListener { snapshot, error ->
+                    failure = error != null
+                    rounds = snapshot?.documents?.mapNotNull { doc ->
+                        val name = doc.getString("name") ?: return@mapNotNull null
+                        JourneyRound(name, doc.getString("type").orEmpty(), doc.getString("endsAt"))
+                    }
+                }
+            onDispose { schedule.remove() }
+        }
+        when {
+            failure -> Text("Unable to load the round schedule.")
+            rounds == null -> Text("Loading round schedule…")
+            rounds.orEmpty().isEmpty() -> Text("No rounds are scheduled.")
+            else -> rounds.orEmpty().forEachIndexed { index, round ->
+                Text(if (index == active) "${round.name} · Current round" else round.name)
+                val deadline = runCatching { round.endsAt?.let { format.format(Instant.parse(it)) } }.getOrNull()
+                if (deadline != null) Text("${round.type} · Due $deadline", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    } else if (legacy.isNotEmpty()) {
+        legacy.getOrNull(active)?.let { Text("Current round · $it") }
+    }
+}

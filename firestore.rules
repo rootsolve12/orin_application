@@ -48,9 +48,16 @@ service cloud.firestore {
 
     // Events Collection
     match /events/{eventId} {
-      allow read: if signedIn() && (resource.data.status in ['Active', 'Published']
-        || resource.data.organizerId == request.auth.uid
-        || (exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid))));
+      function isEventReader(data) {
+        return signedIn() && (data.status in ['Active', 'Published'] || data.organizerId == request.auth.uid
+          || exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid)));
+      }
+
+      function eventDocument() {
+        return get(/databases/$(database)/documents/events/$(eventId));
+      }
+
+      allow read: if isEventReader(resource.data);
       allow create: if isOrganizer()
         && request.resource.data.organizerId == request.auth.uid
         && request.resource.data.registeredCount == 0
@@ -85,8 +92,13 @@ service cloud.firestore {
       
       // Announcements Subcollection
       match /announcements/{announcementId} {
-        allow read: if signedIn();
-        allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+        allow read: if isEventReader(eventDocument().data);
+        allow create: if ownsEvent(eventId)
+          && request.resource.data.keys().hasOnly(['organizerId', 'message', 'pinned', 'createdAt'])
+          && request.resource.data.organizerId == request.auth.uid
+          && request.resource.data.message is string
+          && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 1500
+          && request.resource.data.pinned is bool && request.resource.data.createdAt == request.time;
       }
 
       // Assessments Subcollection

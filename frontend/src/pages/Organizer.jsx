@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
+import './event-workspace.css';
 import EventImpactReport from '../components/EventImpactReport';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Activity, Users, FileText, CheckCircle, Award, ChevronRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
@@ -20,6 +21,8 @@ import {
   issueCertificate,
   revokeCertificate,
   checkInParticipant,
+  getAnnouncements,
+  postAnnouncement,
   addEmergencyAlert
 } from '../firebase/firestore';
 
@@ -31,6 +34,7 @@ function csvCell(value) {
 
 export default function Organizer() {
   const navigate = useNavigate();
+  const { id: scopedEventId } = useParams();
   const { currentUser } = useAuth();
   
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -43,7 +47,11 @@ export default function Organizer() {
   }, []);
   
   // Tab State: 'overview' | 'events' | 'participants' | 'submissions' | 'rankings'
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(scopedEventId ? 'participants' : 'overview');
+  const [eventsLoaded, setEventsLoaded] = useState(false);
+  const [eventError, setEventError] = useState('');
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
   
   // Data States
   const [events, setEvents] = useState([]);
@@ -170,30 +178,29 @@ export default function Organizer() {
     const fetchEvents = async () => {
       try {
         const data = await getOrganizerEvents(currentUser.uid);
-        setEvents(data);
-        setSelectedEventId(previous => data.some(event => event.id === previous) ? previous : data[0]?.id ?? '');
+        const visible = scopedEventId ? data.filter(event => event.id === scopedEventId) : data;
+        setEvents(visible);
+        setSelectedEventId(previous => visible.some(event => event.id === previous) ? previous : visible[0]?.id ?? '');
       } catch (err) {
-        console.error("Error loading organizer events:", err);
+        setEventError(err.message);
+      } finally {
+        setEventsLoaded(true);
       }
     };
     fetchEvents();
-  }, [currentUser, refreshKey]);
+  }, [currentUser, refreshKey, scopedEventId]);
 
   // Load registrations & submissions when selectedEventId changes
   useEffect(() => {
     if (!selectedEventId) return;
-    const loadEventDetails = async () => {
-      try {
-        const regs = await getEventRegistrations(selectedEventId);
+    let current = true;
+    Promise.all([getEventRegistrations(selectedEventId), getEventSubmissions(selectedEventId)])
+      .then(([regs, projects]) => {
+        if (!current) return;
         setRegistrations(regs);
-        
-        const subs = await getEventSubmissions(selectedEventId);
-        setSubmissions(subs);
-      } catch (err) {
-        console.error("Error loading event registrations/submissions:", err);
-      }
-    };
-    loadEventDetails();
+        setSubmissions(projects);
+      }).catch(error => { if (current) setEventError(error.message); });
+    return () => { current = false; };
   }, [selectedEventId, refreshKey]);
 
   // Derived KPI Stats
@@ -291,7 +298,10 @@ export default function Organizer() {
     if (!targetEvent) return;
 
     try {
-      if (action === 'Edit Draft') {
+      if (action === 'Open Command Center') {
+        navigate(`/organizer/events/${eventId}`);
+        return;
+      } else if (action === 'Edit Draft') {
         navigate(`/organizer/events/${eventId}/edit`);
         return;
       } else if (action === 'Publish') {
@@ -385,6 +395,17 @@ export default function Organizer() {
     }
   };
 
+  const scopedEvent = scopedEventId ? events.find(event => event.id === scopedEventId) : null;
+  const filteredRegistrations = registrations.filter(reg => {
+    const profile = reg.autoFilledProfile ?? {};
+    return (statusFilter === 'All' || reg.status === statusFilter) &&
+      [profile.name, profile.email, profile.institution, reg.userId].join(' ').toLowerCase().includes(query.trim().toLowerCase());
+  });
+  if (scopedEventId && !scopedEvent) return <main className="event-workspace">
+    <p role="status">{eventError || (eventsLoaded ? 'Event not found in your workspace.' : 'Loading command center…')}</p>
+    <Link to="/organizer">Back to organizer events</Link>
+  </main>;
+
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: isMobile ? '16px 12px' : '24px', color: '#1A1A1A' }}>
       
@@ -392,7 +413,7 @@ export default function Organizer() {
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? '16px' : '24px', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'center', marginBottom: '32px' }}>
         <div>
           <h1 className="heading-1" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: isMobile ? '24px' : '32px' }}>
-            Organizer Operations Center
+            {scopedEvent ? scopedEvent.title : 'Organizer Operations Center'}
           </h1>
           <p className="text-muted" style={{ marginTop: 4, fontSize: isMobile ? '13px' : '14px' }}>Manage registrations, evaluate submissions, and track competitive rounds.</p>
         </div>
@@ -401,6 +422,8 @@ export default function Organizer() {
         </button>
       </div>
 
+      {scopedEvent && <Link to="/organizer">All organizer events</Link>}
+      {eventError && <p role="alert">{eventError}</p>}
       {/* KPI Ribbon */}
       <div 
         className={isMobile ? "swipe-container" : ""} 
@@ -453,9 +476,10 @@ export default function Organizer() {
           { id: 'overview', label: '📊 Dashboard Overview' },
           { id: 'analytics', label: '📈 Analytics Insights' },
           { id: 'events', label: '📅 Manage Events' },
-          { id: 'participants', label: '👥 Participants List' },
-          { id: 'submissions', label: '📝 Evaluations & Scoring' },
-          { id: 'rankings', label: '🏆 Leaderboards & Certificates' }
+          { id: 'participants', label: 'Registrations' },
+          { id: 'submissions', label: 'Rounds & Scoring' },
+          { id: 'rankings', label: 'Certificates & Results' },
+          { id: 'announcements', label: 'Announcements' }
         ].map(tab => (
           <button
             key={tab.id}
@@ -859,6 +883,7 @@ export default function Organizer() {
                     style={{ flex: 1, padding: '8px', borderRadius: '8px', border: '1px solid var(--border-light)', background: 'var(--surface)', fontSize: '12px', fontWeight: '600', cursor: 'pointer', height: '36px' }}
                   >
                     <option disabled>Manage Actions...</option>
+                    <option>Open Command Center</option>
                     {event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
                     {event.status === 'Draft' && <option value="Publish">Publish</option>}
                     {(event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
@@ -920,6 +945,7 @@ export default function Organizer() {
                           style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--border-light)', background: 'var(--surface)', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
                         >
                           <option disabled>Manage Actions...</option>
+                    <option>Open Command Center</option>
                     {event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
                           {event.status === 'Draft' && <option value="Publish">Publish</option>}
                           {(event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
@@ -945,6 +971,8 @@ export default function Organizer() {
         )
       )}
 
+      {activeTab === 'announcements' && selectedEventId && <EventAnnouncements key={selectedEventId}
+        eventId={selectedEventId} organizerId={currentUser.uid} />}
       {/* TAB CONTENT: Participants */}
       {activeTab === 'participants' && (
         <div>
@@ -982,9 +1010,16 @@ export default function Organizer() {
             </div>
           </div>
 
-          isMobile ? (
+          <div className="event-actions" style={{ marginBottom: 16 }}>
+            <label>Search registrations <input value={query} onChange={event => setQuery(event.target.value)} /></label>
+            <label>Status <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+              {['All', 'Pending', 'Approved', 'Rejected', 'Waitlisted', 'Cancelled'].map(status => <option key={status}>{status}</option>)}
+            </select></label>
+          </div>
+          {filteredRegistrations.length === 0 && <p>No registrations match these filters.</p>}
+          {isMobile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {registrations.map(reg => {
+              {filteredRegistrations.map(reg => {
                 const profile = reg.autoFilledProfile || {};
                 return (
                   <div key={reg.id} style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1058,7 +1093,7 @@ export default function Organizer() {
                   </div>
                 );
               })}
-              {registrations.length === 0 && (
+              {filteredRegistrations.length === 0 && (
                 <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No registrations found for this event.</p>
               )}
             </div>
@@ -1076,7 +1111,7 @@ export default function Organizer() {
                   </tr>
                 </thead>
                 <tbody>
-                  {registrations.map(reg => {
+                  {filteredRegistrations.map(reg => {
                     const profile = reg.autoFilledProfile || {};
                     return (
                       <tr key={reg.id} style={{ borderBottom: '1px solid var(--border-light)' }}>
@@ -1143,7 +1178,7 @@ export default function Organizer() {
                       </tr>
                     );
                   })}
-                  {registrations.length === 0 && (
+                  {filteredRegistrations.length === 0 && (
                     <tr>
                       <td colSpan="6" style={{ padding: '32px', textAlign: 'center', color: 'var(--text-light)' }}>
                         No registrations found for this event.
@@ -1153,7 +1188,7 @@ export default function Organizer() {
                 </tbody>
               </table>
             </div>
-          )
+          )}
         </div>
       )}
 
@@ -1481,4 +1516,46 @@ export default function Organizer() {
 
     </div>
   );
+}
+
+function EventAnnouncements({ eventId, organizerId }) {
+  const [items, setItems] = useState(null);
+  const [message, setMessage] = useState('');
+  const [pin, setPin] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    getAnnouncements(eventId).then(value => { if (current) setItems(value); })
+      .catch(cause => { if (current) setError(cause.message); });
+    return () => { current = false; };
+  }, [eventId]);
+
+  async function publish(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await postAnnouncement(eventId, organizerId, message.trim(), pin);
+      setMessage('');
+      setPin(false);
+      setItems(await getAnnouncements(eventId));
+    } catch (cause) { setError(cause.message); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="event-panel">
+    <h2>Announcements</h2>
+    <form onSubmit={publish} className="round-editor">
+      <label>Update<textarea rows="4" value={message} maxLength={1500} onChange={event => setMessage(event.target.value)} required /></label>
+      <div className="event-actions">
+        <label><input type="checkbox" checked={pin} onChange={event => setPin(event.target.checked)} /> Pin this update</label>
+        <button disabled={busy || !message.trim()}>Post announcement</button>
+      </div>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {!items && !error && <p aria-busy="true">Loading announcements…</p>}
+    {items?.length === 0 && <p>No announcements have been posted.</p>}
+    {items?.length > 0 && <ul className="event-round-list">{items.map(item => <li key={item.id}>{item.pinned && <strong>Pinned · </strong>}{item.message}</li>)}</ul>}
+  </section>;
 }
