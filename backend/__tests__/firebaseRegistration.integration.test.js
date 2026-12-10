@@ -7,6 +7,7 @@ const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
 const { deliverPushBatch } = require('../lib/pushWorker');
+const { backfillEvents } = require('../scripts/backfillEventFoundation');
 const app = require('../app');
 
 const useEmulators = process.env.ORIN_FIREBASE_INTEGRATION === 'true';
@@ -303,6 +304,46 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 60
     assert.equal(shared.body.displayName, 'Alex Example');
     assert.equal(shared.body.email, undefined);
     assert.equal(shared.body.phone, undefined);
+  });
+
+  it('backfills legacy event records in a transaction and preserves existing round IDs', async () => {
+    const event = await db.collection('events').add({
+      status: 'Active',
+      description: 'Existing overview',
+      themeIntro: 'Legacy intro',
+      tracks: [{ name: 'Climate' }],
+      viewsCount: 13,
+      rounds: ['Registration', { id: 'pitch', title: 'Pitch', deadline: '2028-06-01', cutoffCount: 8 }],
+    });
+    const run = (apply = false) => backfillEvents(db, { apply, eventId: event.id });
+    assert.equal((await run()).pending, 1);
+    assert.equal((await event.collection('rounds').get()).empty, true);
+    assert.equal((await run(true)).updated, 1);
+    const saved = (await event.get()).data();
+    assert.equal(saved.lifecycleStatus, 'published');
+    assert.equal(saved.status, 'Active');
+    assert.equal(saved.aboutText, 'Existing overview');
+    assert.deepEqual(saved.themeAndTracks, { intro: 'Legacy intro', tracks: [{ name: 'Climate' }] });
+    assert.equal(saved.viewCount, 13);
+    const round = (await event.collection('rounds').doc('pitch').get()).data();
+    assert.equal(round.endDate, '2028-06-01');
+    assert.equal(round.cutoffCount, 8);
+    assert.deepEqual(saved.rounds.map(item => item.id), ['round-1', 'pitch']);
+    assert.equal((await run(true)).ready, 1);
+  });
+
+  it('preserves existing rounds and reports ambiguous legacy records for review', async () => {
+    const event = await db.collection('events').add({ status: 'Draft', rounds: ['Old name'] });
+    const ref = event.collection('rounds').doc('real-round');
+    await ref.set({ name: 'Current name', type: 'Quiz', order: 0 });
+    const report = await backfillEvents(db, { apply: true, eventId: event.id });
+    assert.equal(report.updated, 1);
+    assert.equal((await ref.get()).get('name'), 'Current name');
+    assert.equal((await event.collection('rounds').get()).size, 1);
+    const ambiguous = await db.collection('events').add({ status: 'Draft' });
+    const blocked = await backfillEvents(db, { apply: true, eventId: ambiguous.id });
+    assert.deepEqual(blocked.reviewIds, [ambiguous.id]);
+    assert.equal((await ambiguous.get()).get('lifecycleStatus'), undefined);
   });
 
   it('increments event views once per viewer session, including concurrent requests', async () => {
