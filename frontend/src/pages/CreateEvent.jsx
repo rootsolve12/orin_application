@@ -89,8 +89,6 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
   
   const [currentPhase, setCurrentPhase] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isGeneratingFaqs, setIsGeneratingFaqs] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [showLivePreview, setShowLivePreview] = useState(window.innerWidth > 1024);
   const [hasAppliedTemplate, setHasAppliedTemplate] = useState(false);
@@ -135,8 +133,8 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
     isTeamEvent: false,
     minTeamSize: 2,
     maxTeamSize: 4,
-    faqs: [{ q: 'Do I need a team to participate?', a: 'You can register individually or with a team.' }],
-    resources: [{ title: 'Official Guide', url: 'https://docs.google.com/' }],
+    faqs: [],
+    resources: [],
     assessmentType: 'Quiz',
     assessmentGuidelines: '',
     submissionType: 'GitHub Repo & Demo Video',
@@ -224,32 +222,10 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
     }
   };
 
-  const handleAIGenerate = () => {
-    if (!formData.title) return alert("Please enter a title first!");
-    setIsGenerating(true);
-    setTimeout(() => {
-      setFormData(prev => ({
-        ...prev,
-        description: `Welcome to **${formData.title}**! This premier ${formData.category.toLowerCase()} event brings together top minds to solve complex challenges. Expect intensive collaboration, mentorship from industry leaders, and amazing prizes. \n\n### Key Themes:\n- Artificial Intelligence & Machine Learning\n- Next-Gen User Experience\n- Sustainable & Impact Tech\n\nJoin us to build, learn, and showcase your potential!`
-      }));
-      setIsGenerating(false);
-    }, 1200);
-  };
-
-  const handleAiFaqGenerate = () => {
-    if (!formData.title) return alert("Please enter an event title in Step 1 first!");
-    setIsGeneratingFaqs(true);
-    setTimeout(() => {
-      const generated = [
-        { q: `Who is eligible for ${formData.title}?`, a: `This is a ${formData.category.toLowerCase()} event. Eligibility: ${formData.eligibility}.${formData.degreeFilter ? ` Restricted to ${formData.degreeFilter} students.` : ''}` },
-        { q: `What is the format of this event?`, a: `The event will be held in ${formData.mode} format. Location details: ${formData.location || 'To be shared upon onboarding'}.` },
-        { q: `Is there a registration fee?`, a: formData.registrationFeeType === 'Free' ? `No, registration for ${formData.title} is completely free of charge.` : `Yes, the registration fee is ₹${formData.registrationFeeAmount}.` },
-        { q: `How do team formations work?`, a: formData.isTeamEvent ? `Teams can have between ${formData.minTeamSize} and ${formData.maxTeamSize} members.` : `This is an individual event. Team participation is not enabled.` }
-      ];
-      setFormData(prev => ({ ...prev, faqs: generated }));
-      setIsGeneratingFaqs(false);
-    }, 1500);
-  };
+  const insertDescriptionOutline = () => setFormData(previous => ({
+    ...previous,
+    description: previous.description || '## About the event\n\n## What participants will do\n\n## What to bring',
+  }));
 
   // Arrays Manager
   const handleFaqChange = (index, field, value) => {
@@ -397,8 +373,8 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
           <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h4 style={{ fontSize: '14px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}><Info size={16} /> Event Description</h4>
-              <button onClick={handleAIGenerate} disabled={isGenerating} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
-                <Sparkles size={12} /> {isGenerating ? 'Generating...' : 'Auto-Generate with AI'}
+              <button onClick={insertDescriptionOutline} disabled={Boolean(formData.description)} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
+                <Sparkles size={12} /> Insert markdown outline
               </button>
             </div>
             <textarea name="description" value={formData.description} onChange={handleChange} className="form-input" rows="8" placeholder="Describe the objectives, schedule highlights, and prizes..." style={{ resize: 'vertical' }} />
@@ -597,9 +573,6 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
           <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h4 style={{ fontSize: '14px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}><HelpCircle size={16} /> Frequently Asked Questions</h4>
-              <button onClick={handleAiFaqGenerate} disabled={isGeneratingFaqs} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
-                <Sparkles size={12} /> {isGeneratingFaqs ? 'Drafting...' : 'Auto-Draft FAQs'}
-              </button>
             </div>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -718,7 +691,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
                   registeredCount: 0,
                   maxCapacity: formData.maxCapacity,
                   description: formData.description || 'Event description will appear here.',
-                  image: formData.bannerUrl || 'https://via.placeholder.com/600x300/7B61FF/FFFFFF?text=Banner+Placeholder',
+                  image: formData.bannerUrl,
                   isTeamEvent: formData.isTeamEvent
                 }} />
               </div>

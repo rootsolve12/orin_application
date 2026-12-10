@@ -7,7 +7,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { 
   getOrganizerEvents, 
   getEventRegistrations, 
-  updateRegistrationStatus, 
+  updateRegistrationStatus,
+  updateRegistrationStatuses,
   getEventSubmissions, 
   evaluateSubmission,
   assignProjectEvaluator,
@@ -52,6 +53,7 @@ export default function Organizer() {
   const [eventError, setEventError] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [eventStatus, setEventStatus] = useState('All');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('Approved');
   const [bulkMessage, setBulkMessage] = useState('');
@@ -412,20 +414,22 @@ export default function Organizer() {
     if (!window.confirm(`Set ${bulkCandidates.length} matching registrations to ${bulkStatus.toLowerCase()}?`)) return;
     setBulkBusy(true);
     setBulkMessage('');
-    let updated = 0;
-    const failures = [];
-    for (const registration of bulkCandidates) {
-      try {
-        await updateRegistrationStatus(selectedEventId, registration.userId ?? registration.id, bulkStatus);
-        updated += 1;
-      } catch (error) {
-        failures.push(error.message);
-      }
+    try {
+      const results = await updateRegistrationStatuses(selectedEventId, bulkCandidates.map(row => row.userId ?? row.id), bulkStatus);
+      const updated = results.filter(row => row.code === 204).length;
+      const skipped = results.length - updated;
+      setBulkMessage(`${updated} updated.${skipped ? ` ${skipped} could not be changed. Check the current status and capacity before retrying.` : ''}`);
+    } catch (error) {
+      setBulkMessage(error.message);
+    } finally {
+      setBulkBusy(false);
+      setRefreshKey(key => key + 1);
     }
-    setBulkBusy(false);
-    setBulkMessage(`${updated} updated.${failures.length ? ` ${failures.length} could not be changed. ${failures[0]}` : ''}`);
-    setRefreshKey(key => key + 1);
   }
+  const listedEvents = events.filter(event => {
+    if (eventStatus === 'All') return true;
+    return eventStatus === 'In Progress' ? ['Active', 'In Progress'].includes(event.status) : event.status === eventStatus;
+  });
   if (scopedEventId && !scopedEvent) return <main className="event-workspace">
     <p role="status">{eventError || (eventsLoaded ? 'Event not found in your workspace.' : 'Loading command center…')}</p>
     <Link to="/organizer">Back to organizer events</Link>
@@ -869,10 +873,14 @@ export default function Organizer() {
       )}
 
       {/* TAB CONTENT: Events Table */}
-      {activeTab === 'events' && (
-        isMobile ? (
+      {activeTab === 'events' && <>
+        <div className="event-tabs" aria-label="Event status">
+          {['All', 'Published', 'In Progress', 'Draft', 'Completed'].map(status =>
+            <button key={status} aria-pressed={eventStatus === status} onClick={() => setEventStatus(status)}>{status}</button>)}
+        </div>
+        {isMobile ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {events.map(event => (
+            {listedEvents.map(event => (
               <div key={event.id} style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '16px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <h4 style={{ fontWeight: '700', fontSize: '15px', margin: 0, color: 'var(--text)' }}>{event.title}</h4>
@@ -920,7 +928,7 @@ export default function Organizer() {
                 </div>
               </div>
             ))}
-            {events.length === 0 && (
+            {listedEvents.length === 0 && (
               <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No events created. Click "Create New Event" to start.</p>
             )}
           </div>
@@ -937,7 +945,7 @@ export default function Organizer() {
                 </tr>
               </thead>
               <tbody>
-                {events.map(event => (
+                {listedEvents.map(event => (
                   <tr key={event.id} style={{ borderBottom: '1px solid var(--border-light)' }}>
                     <td style={{ padding: '16px', fontWeight: '600' }}>{event.title}</td>
                     <td style={{ padding: '16px', fontSize: '14px' }}>
@@ -983,7 +991,7 @@ export default function Organizer() {
                     </td>
                   </tr>
                 ))}
-                {events.length === 0 && (
+                {listedEvents.length === 0 && (
                   <tr>
                     <td colSpan="5" style={{ padding: '32px', textAlign: 'center', color: 'var(--text-light)' }}>
                       No events created. Click "Create New Event" to start.
@@ -993,8 +1001,8 @@ export default function Organizer() {
               </tbody>
             </table>
           </div>
-        )
-      )}
+        )}
+      </>}
 
       {activeTab === 'announcements' && selectedEventId && <EventAnnouncements key={selectedEventId}
         eventId={selectedEventId} organizerId={currentUser.uid} />}
@@ -1425,10 +1433,10 @@ export default function Organizer() {
             </div>
           </div>
 
-          isMobile ? (
+          {isMobile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {submissions
-                .sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))
+                .toSorted((a, b) => (b.totalScore || 0) - (a.totalScore || 0))
                 .map((sub, idx) => (
                   <div key={sub.id} style={{ 
                     background: idx === 0 ? 'rgba(255, 215, 0, 0.05)' : idx === 1 ? 'rgba(192, 192, 192, 0.05)' : 'white', 
@@ -1487,7 +1495,7 @@ export default function Organizer() {
                 </thead>
                 <tbody>
                   {submissions
-                    .sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0))
+                    .toSorted((a, b) => (b.totalScore || 0) - (a.totalScore || 0))
                     .map((sub, idx) => (
                       <tr key={sub.id} style={{ borderBottom: '1px solid var(--border-light)', background: idx === 0 ? 'rgba(255, 215, 0, 0.05)' : idx === 1 ? 'rgba(192, 192, 192, 0.05)' : 'none' }}>
                         <td style={{ padding: '16px', fontWeight: 'bold' }}>
@@ -1528,7 +1536,7 @@ export default function Organizer() {
                 </tbody>
               </table>
             </div>
-          )
+          )}
         </div>
       )}
 

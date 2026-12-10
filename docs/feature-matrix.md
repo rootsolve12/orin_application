@@ -6,13 +6,13 @@ The attached product reference lists 62 target screens. This matrix maps those r
 
 | Screen | Status | Coverage or gap |
 |---|---|---|
-| Today | Partial | Web activity and event views. Full personalized dashboard on both platforms remains open. |
+| Today | Partial | Web shows distinct registration, watchlist, recent events, and round panels plus the three upcoming deadlines. Native dashboard parity remains open. |
 | Opportunity radar | Partial | Published-event search and discovery. Web recommendations explain which profile skills and interests matched. Android recommendations and filter parity remain open. |
 | Compare | Partial | Side-by-side comparison using current published records on web. Native parity remains open. |
-| Calendar | Partial | Web calendar and calendar links. Native parity and scheduled reminders remain open. |
-| Event details | Partial | Web details and native discovery. Native organizer, eligibility, and round detail parity remain open. |
+| Calendar | Partial | Web month and week calendar uses saved event dates, round deadlines, and result timestamps. Native calendar and scheduled reminders remain open. |
+| Event details | Partial | Web offers conditional detail tabs, Markdown and saved rounds. Native discovery is available. Native event-detail parity remains open. |
 | Registration | Available | Shared eligibility, capacity, consent, cancellation, waitlist and status rules. Custom registration fields remain open. |
-| My journey | Available | Event registration status, results and credentials. Task and timeline parity remains open. |
+| My journey | Available | Web and Android show the authored round schedule with registration status, results and credentials. Web supports active round links and project submissions. Full task and team integration remains open. |
 | Team finder | Partial | Invitation-based creation and join. Skills matching and finder remain open. |
 | Team workspace | Partial | Team membership and real-time chat. Web task and file features exceed Android coverage. |
 | Campus circles | Partial | Existing web community features. Moderation and Android coverage remain open. |
@@ -30,10 +30,10 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Screen | Status | Coverage or gap |
 |---|---|---|
 | Command centre | Partial | Owned events and operational counts. Native parity and alert scoring remain open. |
-| Event architect | Partial | Web draft builder and publication. Native editor, configurable rounds and rubric authoring remain open. |
+| Event architect | Partial | Web draft editor, duplication, ordered round builder, optional content, preview and publication. Native editor and configurable rubric authoring remain open. |
 | Event management | Partial | Draft, publish, pause, archive and deadline changes. Full event cancellation remains open. |
-| Readiness inspector | Partial | Server validates dates, venue, description, capacity and team sizes. Rubric readiness remains open. |
-| Registration desk | Available | Web-only decisions and export. Bulk decision tooling remains open. |
+| Readiness inspector | Partial | Server validates dates, venue, description, capacity, team sizes, and consecutive, time-bounded round definitions. Rubric readiness remains open. |
+| Registration desk | Available | Web search, status filters, bulk decisions for up to 25 matching entries and CSV export. Decisions retain server-side seat and audit rules. |
 | Teams | Partial | Shared membership. Full organizer roster and integrity controls remain open. |
 | Live operations | Partial | Native QR scan and idempotent check-in. Native round management remains open. |
 | Submissions | Available | Submission viewing and evaluations. Native organizer viewing parity remains open. |
@@ -41,8 +41,8 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Evaluation studio | Partial | Server-validated fixed rubric, feedback and shortlist. Weighted rubric configuration remains open. |
 | Results | Available | Ranked publication and participant access on both clients. |
 | Certificates | Partial | Issuance, PDF verification and revocation. Template editing remains open. |
-| Communications | Partial | Announcements, emergency records and some Android push notifications. Templates and delivery status remain open. |
-| Analytics | Partial | Real operational counts. Conversion cohorts, feedback analysis and exports remain open. |
+| Communications | Partial | Web command center supports pinned updates shown in the student journey. Emergency records and some Android push paths exist. Templates and delivery status remain open. |
+| Analytics | Partial | Per-event operational counts, seven-day registration history, recorded submissions and shortlist counts by round. Full multi-round conversion and feedback analysis remain open. |
 | Sponsor studio | Open | No sponsor workflow. |
 | Staff | Open | No delegated organizer staff workflow. |
 | Impact report | Partial | Server-calculated per-event counts and CSV export. Longitudinal and feedback outcomes remain open. |
@@ -67,8 +67,8 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Screen | Status | Coverage or gap |
 |---|---|---|
 | Dashboard | Partial | Institution-scoped event overview. Participation outcome analytics remain open. |
-| Institution profile | Partial | Trusted institution scope. Profile and representative editing remain open. |
-| Approvals | Partial | Scoped organizer review. Campus event approval remains open. |
+| Institution profile | Partial | Trusted institution scope and reviewed College Admin enrollment. College profile and representative editing remain open. |
+| Approvals | Partial | College-scoped organizer approval, rejection, and revocation. Campus event approval remains open. |
 | Campus network | Open | No organization network workflow. |
 | Student outcomes | Open | No consolidated outcomes view. |
 | Reports | Open | No institution aggregate reports or export. |
@@ -80,9 +80,9 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Screen | Status | Coverage or gap |
 |---|---|---|
 | Command centre | Partial | Account, event, support and privacy queues. Full platform health metrics remain open. |
-| Approvals | Partial | Organizer review. Institution assignments use a trusted operator command. |
+| Approvals | Partial | Super Admin reviews College Admin requests and issues scoped roles. College Admin reviews organizer requests. |
 | Users and roles | Partial | Role-backed access, account suspension and restore. More granular role management remains open. |
-| Event moderation | Partial | Audited pause. Appeals and case workflow remain open. |
+| Event moderation | Partial | Audited event flags, flag dismissal, and unpublishing. Appeals and general case workflows remain open. |
 | Trust centre | Partial | Audit history. Dedicated abuse reports and monitoring remain open. |
 | Support | Partial | Ticket list and closure. Ownership and escalation remain open. |
 | Platform analytics | Open | No comprehensive aggregate analytics. |

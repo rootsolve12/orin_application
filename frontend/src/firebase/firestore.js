@@ -295,6 +295,14 @@ export const addCertificate = async (userId, certData) => {
 };
 
 /** Update registration status (organizer: Approved, Rejected, Waitlisted) */
+export const updateRegistrationStatuses = async (eventId, userIds, status) => {
+  const response = await postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/bulk-decisions`,
+    { userIds, status }, true,
+  );
+  return (await response.json()).results;
+};
+
 export const updateRegistrationStatus = (eventId, userId, status) =>
   postOrinAction(
     `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,

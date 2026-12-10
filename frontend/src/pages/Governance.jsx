@@ -9,7 +9,7 @@ export default function Governance() {
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useSearchParams();
   const sections = data?.institution ? ['Monitor', 'Organizer requests', 'Organizer directory'] :
-    ['Monitor', 'Organizer requests', 'College requests', 'Accounts & support', 'Audit log'];
+    ['Monitor', 'Organizer requests', 'College requests', 'Accounts & support', 'Moderation', 'Audit log'];
   const section = sections.includes(page.get('section')) ? page.get('section') : 'Monitor';
   const [college, setCollege] = useState('');
   const [collegeOptions, setCollegeOptions] = useState([]);
@@ -106,6 +106,10 @@ export default function Governance() {
                   <strong>{event.title}</strong> · {event.status} · {event.registered} registrations
                   {event.round && <p>Current round · {event.round}</p>}
                   {event.issue && <p>Moderation · {event.issue}</p>}
+                  {!data.institution && <button disabled={busy} onClick={() => {
+                    const reason = window.prompt('Why should this event be reviewed?')?.trim();
+                    if (reason) run(`/events/${event.id}/moderation/flag`, `Flag ${event.title} for review?`, { reason });
+                  }}>Flag event</button>}
                   {!data.institution && ['Published', 'Active'].includes(event.status) && (
                     <> <button disabled={busy} onClick={() => run(
                       `/events/${encodeURIComponent(event.id)}/pause`, `Pause registration for ${event.title}?`,
@@ -114,6 +118,17 @@ export default function Governance() {
                 </li>
               ))}
             </ul>
+          </section>}
+          {!data.institution && section === 'Moderation' && <section className="event-panel">
+            <h2>Flagged events</h2>
+            {data.eventFlags.length === 0 && <p>No open event flags.</p>}
+            <ul className="event-round-list">{data.eventFlags.map(flag => <li key={flag.eventId}>
+              <h3>{flag.title}</h3><p>{flag.reason}</p>
+              <div className="event-actions">
+                <button disabled={busy} onClick={() => run(`/events/${flag.eventId}/moderation/dismiss`, `Dismiss the flag on ${flag.title}?`)}>Dismiss flag</button>
+                <button disabled={busy} onClick={() => run(`/events/${flag.eventId}/moderation/unpublish`, `Unpublish ${flag.title}?`)}>Unpublish event</button>
+              </div>
+            </li>)}</ul>
           </section>}
           {!data.institution && section === 'College requests' && <section className="event-panel">
             <h2>College Admin applications</h2>

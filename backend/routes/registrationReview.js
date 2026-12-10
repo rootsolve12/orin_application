@@ -10,19 +10,13 @@ const transitions = {
   Waitlisted: ['Approved', 'Rejected'],
 };
 
-router.post('/:eventId/:userId', requireWebOrganizer, async (req, res) => {
-  const { actor, db } = req.orin;
-  const { eventId, userId } = req.params;
-  const status = req.body?.status;
-  const checkIn = req.body?.action === 'check-in';
-  if (![eventId, userId].every(id => /^[\w-]{1,128}$/.test(id)) ||
-      (!checkIn && !['Approved', 'Rejected', 'Waitlisted'].includes(status))) {
-    return res.status(400).json({ message: 'Invalid registration decision.' });
-  }
+const isId = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
+const isDecision = status => ['Approved', 'Rejected', 'Waitlisted'].includes(status);
 
+async function decide({ actor, db }, eventId, userId, status, checkIn = false) {
   const event = db.collection('events').doc(eventId);
   const registration = event.collection('registrations').doc(userId);
-  const result = await db.runTransaction(async tx => {
+  return db.runTransaction(async tx => {
     const [eventDoc, registrationDoc] = await tx.getAll(event, registration);
     if (eventDoc.get('organizerId') !== actor.uid) return 404;
     if (!registrationDoc.exists) return 404;
@@ -56,6 +50,37 @@ router.post('/:eventId/:userId', requireWebOrganizer, async (req, res) => {
     return 204;
   });
 
+}
+
+router.post('/:eventId/bulk-decisions', requireWebOrganizer, async (req, res) => {
+  const { eventId } = req.params;
+  const { userIds, status } = req.body ?? {};
+  if (!isId(eventId) || !Array.isArray(userIds) || userIds.length < 1 || userIds.length > 25 ||
+      !userIds.every(isId) || new Set(userIds).size !== userIds.length || !isDecision(status)) {
+    return res.status(400).json({ message: 'Select up to 25 unique registrations and a valid decision.' });
+  }
+  const { actor, db } = req.orin;
+  const event = await db.collection('events').doc(eventId).get();
+  if (event.get('organizerId') !== actor.uid) return res.sendStatus(404);
+  const results = [];
+  for (const userId of userIds) {
+    try {
+      results.push({ userId, code: await decide(req.orin, eventId, userId, status) });
+    } catch {
+      results.push({ userId, code: 500 });
+    }
+  }
+  return res.json({ results });
+});
+
+router.post('/:eventId/:userId', requireWebOrganizer, async (req, res) => {
+  const { eventId, userId } = req.params;
+  const status = req.body?.status;
+  const checkIn = req.body?.action === 'check-in';
+  if (!isId(eventId) || !isId(userId) || (!checkIn && !isDecision(status))) {
+    return res.status(400).json({ message: 'Invalid registration decision.' });
+  }
+  const result = await decide(req.orin, eventId, userId, status, checkIn);
   if (result === 404) return res.status(404).json({ message: 'Registration unavailable.' });
   if (result === 409) return res.status(409).json({ message: 'This registration cannot be changed from its current status.' });
   return res.sendStatus(204);

@@ -161,7 +161,11 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', appId).send(body);
     try {
       await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { status: 'Approved' }, 'android-app').expect(403);
-      await post(`/api/registration-review/${event.id}/${first.uid}`, owner, { status: 'Approved' }).expect(204);
+      const batchPath = `/api/registration-review/${event.id}/bulk-decisions`;
+      const batch = { status: 'Approved', userIds: [first.uid, second.uid] };
+      await post(batchPath, first, batch).expect(403);
+      const decisions = await post(batchPath, owner, batch).expect(200);
+      assert.deepEqual(decisions.body.results, [{ userId: first.uid, code: 204 }, { userId: second.uid, code: 404 }]);
       const pass = await post(`/api/attendance/${event.id}/pass`, first, {}).expect(200);
       assert.match(pass.body.qr, /^data:image\/png;base64,/);
       await post(`/api/attendance/${event.id}/check-in`, second, { code: pass.body.code }).expect(403);
@@ -493,6 +497,13 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       await post(`/events/${event.id}/pause`, scoped).expect(403);
       await post(`/events/${event.id}/pause`, administrator).expect(204);
       assert.equal((await event.get()).get('moderationStatus'), 'Paused');
+      const flag = `/events/${event.id}/moderation`;
+      await post(`${flag}/flag`, scoped, { reason: 'Review registration claims.' }).expect(403);
+      await post(`${flag}/flag`, administrator, { reason: 'Review registration claims.' }).expect(204);
+      const platform = await post('/overview', administrator).expect(200);
+      assert.equal(platform.body.eventFlags.find(item => item.eventId === event.id).reason, 'Review registration claims.');
+      await post(`${flag}/unpublish`, administrator).expect(204);
+      assert.equal((await db.collection('eventModeration').doc(event.id).get()).get('status'), 'Unpublished');
     } finally {
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;

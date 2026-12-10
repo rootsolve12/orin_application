@@ -64,10 +64,11 @@ router.post('/overview', async (req, res) => {
   ]);
   const candidates = applications.empty ? { users: [] }
     : await auth.getUsers(applications.docs.map(doc => ({ uid: doc.id })));
-  const [collegeRows, collegeRequests] = administrator ? await Promise.all([
+  const [collegeRows, collegeRequests, eventFlags] = administrator ? await Promise.all([
     db.collection('colleges').limit(100).get(),
     db.collection('collegeAdminRequests').where('status', 'in', ['Pending', 'Approving']).limit(100).get(),
-  ]) : [null, null];
+    db.collection('eventModeration').where('status', '==', 'Open').limit(100).get(),
+  ]) : [null, null, null];
   const collegeOptions = new Set(collegeRows?.docs.map(doc => doc.get('name')) ?? []);
   if (administrator) {
     for (const event of events.docs) {
@@ -88,6 +89,9 @@ router.post('/overview', async (req, res) => {
   });
   return res.json({
     scope: collegeScope,
+    eventFlags: eventFlags?.docs.map(doc => ({
+      eventId: doc.id, title: doc.get('title'), reason: doc.get('reason'),
+    })) ?? [],
     collegeRequests: collegeRequests?.docs.map(doc => ({
       id: doc.id, college: doc.get('college'), reason: doc.get('reason'), email: doc.get('email'), status: doc.get('status'),
     })) ?? [],
@@ -227,6 +231,41 @@ router.post('/accounts/:uid/suspension', async (req, res) => {
   if (disabled) await auth.revokeRefreshTokens(uid);
   await audit(db, actor.uid, { action: disabled ? 'account-suspended' : 'account-restored', targetId: uid });
   return res.sendStatus(204);
+});
+
+router.post('/events/:id/moderation/:action', async (req, res) => {
+  const { db, actor } = req.orin;
+  const { id, action } = req.params;
+  if (actor.role !== 'admin') return res.sendStatus(403);
+  if (!/^[\w-]{1,128}$/.test(id) || !['flag', 'dismiss', 'unpublish'].includes(action)) return res.sendStatus(400);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (action === 'flag' && (!reason || reason.length > 1200)) {
+    return res.status(400).json({ message: 'Enter a flag reason of up to 1,200 characters.' });
+  }
+  const event = db.collection('events').doc(id);
+  const flag = db.collection('eventModeration').doc(id);
+  const updated = await db.runTransaction(async tx => {
+    const [snapshot, flagDoc] = await tx.getAll(event, flag);
+    if (!snapshot.exists) return 404;
+    const status = flagDoc.get('status');
+    const decision = { flag: 'Open', dismiss: 'Dismissed', unpublish: 'Unpublished' }[action];
+    if (status === decision) return 204;
+    if (action !== 'flag' && status !== 'Open') return 409;
+    if (action === 'unpublish') {
+      if (!['Active', 'Published', 'Paused'].includes(snapshot.get('status'))) return 409;
+      tx.update(event, { status: 'Paused', moderationStatus: 'Paused' });
+    }
+    const now = FieldValue.serverTimestamp();
+    tx.set(flag, { status: decision, title: snapshot.get('title') ?? '', updatedAt: now,
+      ...(action === 'flag' ? { reason, flaggedBy: actor.uid } : { reviewedBy: actor.uid }),
+    }, { merge: true });
+    const actions = { flag: 'event-flagged', dismiss: 'event-flag-dismissed', unpublish: 'event-unpublished' };
+    tx.create(db.collection('governanceAudit').doc(), {
+      actorId: actor.uid, targetId: id, action: actions[action], recordedAt: now,
+    });
+    return 204;
+  });
+  return res.sendStatus(updated);
 });
 
 router.post('/events/:id/pause', async (req, res) => {
