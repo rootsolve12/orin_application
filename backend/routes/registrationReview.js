@@ -4,6 +4,7 @@ const { requireWebOrganizer } = require('../middleware/webSession');
 
 const { changeSeat } = require('../lib/registrationCapacity');
 const { addNotification } = require('../lib/notifications');
+const { canOperateEvent } = require('../lib/eventAccess');
 const router = express.Router();
 const transitions = {
   Pending: ['Approved', 'Rejected', 'Waitlisted'],
@@ -18,7 +19,7 @@ async function decide({ actor, db }, eventId, userId, status, checkIn = false) {
   const registration = event.collection('registrations').doc(userId);
   return db.runTransaction(async tx => {
     const [eventDoc, registrationDoc] = await tx.getAll(event, registration);
-    if (eventDoc.get('organizerId') !== actor.uid) return 404;
+    if (!canOperateEvent(eventDoc, actor)) return 404;
     if (!registrationDoc.exists) return 404;
     const previousStatus = registrationDoc.get('status');
     if (checkIn) {
@@ -61,7 +62,7 @@ router.post('/:eventId/bulk-decisions', requireWebOrganizer, async (req, res) =>
   }
   const { actor, db } = req.orin;
   const event = await db.collection('events').doc(eventId).get();
-  if (event.get('organizerId') !== actor.uid) return res.sendStatus(404);
+  if (!canOperateEvent(event, actor)) return res.sendStatus(404);
   const results = [];
   for (const userId of userIds) {
     try {

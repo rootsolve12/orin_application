@@ -74,7 +74,13 @@ router.post('/:eventId', async (req, res) => {
       ...(seatReserved ? {} : { waitlistedAt: registeredAt }),
       formData: { registrationData },
     });
-    if (seatReserved) tx.update(event, { registeredCount: count + 1 });
+    const now = Date.now();
+    const minimumDay = new Date(now - 6 * 86_400_000).toISOString().slice(0, 10);
+    const day = new Date(now).toISOString().slice(0, 10);
+    const registrationActivity = Object.fromEntries(Object.entries(data.registrationActivity ?? {})
+      .filter(([date, total]) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= minimumDay && date <= day && Number.isSafeInteger(total)));
+    registrationActivity[day] = (registrationActivity[day] ?? 0) + 1;
+    tx.update(event, { registrationActivity, ...(seatReserved && { registeredCount: count + 1 }) });
     tx.update(profile, { registeredEvents: FieldValue.arrayUnion(eventId) });
     return [201, status];
   });

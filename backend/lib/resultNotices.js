@@ -1,6 +1,7 @@
 const { getApps, initializeApp } = require('firebase-admin/app');
 const { FieldPath, FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { addNotification } = require('./notifications');
+const { deliverRoundNotices } = require('./roundNotices');
 
 const pageSize = 100;
 
@@ -27,15 +28,19 @@ async function deliverResultNotices(db) {
   }
 }
 
-function startResultNotices() {
+function startActivityNotices() {
   if (process.env.FIRESTORE_EMULATOR_HOST) return () => {};
   const app = getApps()[0] ?? initializeApp();
   const db = getFirestore(app);
   let pending;
   const interval = setInterval(() => {
     if (!pending) {
-      pending = deliverResultNotices(db)
-        .catch(error => console.error('ORIN result notification delivery failed', { code: error.code ?? 'unknown' }))
+      pending = Promise.allSettled([deliverResultNotices(db), deliverRoundNotices(db)])
+        .then(results => {
+          for (const result of results) {
+            if (result.status === 'rejected') console.error('ORIN notification delivery failed', { code: result.reason?.code ?? 'unknown' });
+          }
+        })
         .finally(() => { pending = null; });
     }
   }, 30_000);
@@ -43,4 +48,4 @@ function startResultNotices() {
   return async () => { clearInterval(interval); await pending; };
 }
 
-module.exports = { deliverResultNotices, startResultNotices };
+module.exports = { deliverResultNotices, startActivityNotices };

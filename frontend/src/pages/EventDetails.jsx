@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Heart, Share2 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import RegistrationModal from '../components/RegistrationModal';
-import { getEvent, getEventRounds, getEventRegistration, toggleSaveEvent } from '../firebase/firestore';
+import { getEvent, getEventRounds, getEventRegistration, recordEventView, toggleSaveEvent } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import './event-workspace.css';
 
@@ -50,7 +50,16 @@ function EventWorkspace({ id }) {
         } catch { /* Viewing the event still works when device storage is unavailable. */ }
       }
       return { event, rounds, registration };
-    }).then(value => { if (!stopped) setState(value); })
+    }).then(value => {
+      if (stopped) return;
+      setState(value);
+      if (currentUser && ['Active', 'Published'].includes(value.event?.status)) {
+        recordEventView(id).then(viewCount => {
+          if (!stopped) setState(previous => previous.event?.id === id
+            ? { ...previous, event: { ...previous.event, viewCount } } : previous);
+        }).catch(() => {});
+      }
+    })
       .catch(() => { if (!stopped) setState({ error: true }); });
     return () => { stopped = true; };
   }, [id, currentUser, revision]);

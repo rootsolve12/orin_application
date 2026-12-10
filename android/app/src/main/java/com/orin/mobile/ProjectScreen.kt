@@ -23,6 +23,49 @@ private data class ProjectFile(val path: String, val name: String)
 
 @Composable
 fun ProjectScreen(db: FirebaseFirestore, uid: String, eventId: String) {
+    var version by remember(eventId) { mutableStateOf<Long?>(null) }
+    var position by remember(eventId) { mutableStateOf(0L) }
+    var loadError by remember(eventId) { mutableStateOf(false) }
+    DisposableEffect(db, eventId) {
+        val listener = db.collection("events").document(eventId).addSnapshotListener { snapshot, error ->
+            loadError = error != null
+            if (snapshot?.exists() == true) {
+                version = snapshot.getLong("roundSchemaVersion") ?: 0L
+                position = snapshot.getLong("currentRoundIndex") ?: 0L
+            }
+        }
+        onDispose { listener.remove() }
+    }
+    if (loadError) {
+        Text("Could not load the current competition round.")
+        return
+    }
+    if (version == null) return
+    if (version != 1L) {
+        ProjectRoundForm(db, uid, eventId, null)
+        return
+    }
+    key(eventId, position) {
+        var roundId by remember { mutableStateOf<String?>(null) }
+        var roundError by remember { mutableStateOf(false) }
+        LaunchedEffect(db) {
+            try {
+                val rounds = db.collection("events").document(eventId).collection("rounds")
+                    .whereEqualTo("position", position).limit(1).get().await()
+                roundId = rounds.documents.firstOrNull()?.takeIf { it.getString("type") == "Submission" }?.id
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                roundError = true
+            }
+        }
+        if (roundError) Text("Could not load the submission round.")
+        roundId?.let { ProjectRoundForm(db, uid, eventId, it) }
+    }
+}
+
+@Composable
+private fun ProjectRoundForm(db: FirebaseFirestore, uid: String, eventId: String, roundId: String?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val api = remember { OrinApiClient() }
@@ -51,7 +94,11 @@ fun ProjectScreen(db: FirebaseFirestore, uid: String, eventId: String) {
     LaunchedEffect(eventId, uid, approved) {
         if (!approved) return@LaunchedEffect
         try {
-            val saved = db.collection("events").document(eventId).collection("submissions").document(uid).get().await()
+            val submissions = db.collection("events").document(eventId).collection("submissions")
+            val legacy = submissions.document(uid).get().await()
+            val saved = if (roundId != null && legacy.getString("roundId") != roundId) {
+                submissions.document("$uid~$roundId").get().await()
+            } else legacy
             locked = saved.getBoolean("isFinalLock") == true
             url = (saved.get("links") as? List<*>)?.firstOrNull()?.let { (it as? Map<*, *>)?.get("url") as? String }.orEmpty()
             files = (saved.get("files") as? List<*>)?.mapNotNull { entry ->
@@ -90,7 +137,9 @@ fun ProjectScreen(db: FirebaseFirestore, uid: String, eventId: String) {
                     ?.use { result -> if (result.moveToFirst()) result.getString(0) else null }
                     ?.take(220) ?: "Project file"
                 val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(150)
-                val path = "submissions/$eventId/$uid/${UUID.randomUUID()}_$safeName"
+                val base = "submissions/$eventId/$uid"
+                val roundPath = if (roundId == null) base else "$base/rounds/$roundId"
+                val path = "$roundPath/${UUID.randomUUID()}_$safeName"
                 storage.reference.child(path).putFile(uri).await()
                 files = files + ProjectFile(path, name)
                 status = "File uploaded. Save your draft to keep it with the project."
@@ -106,7 +155,9 @@ fun ProjectScreen(db: FirebaseFirestore, uid: String, eventId: String) {
             files.forEach { file ->
                 attachments.put(JSONObject().put("path", file.path).put("name", file.name))
             }
-            api.post("/api/projects/$eventId", JSONObject().put("links", links).put("files", attachments).put("isFinalLock", final))
+            val request = JSONObject().put("links", links).put("files", attachments).put("isFinalLock", final)
+            if (roundId != null) request.put("roundId", roundId)
+            api.post("/api/projects/$eventId", request)
             locked = final
             status = if (final) "Final submission received." else "Draft saved."
         }

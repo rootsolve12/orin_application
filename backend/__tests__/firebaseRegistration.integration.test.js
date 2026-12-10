@@ -6,6 +6,7 @@ const { getApp, initializeApp } = require('firebase-admin/app');
 const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, Timestamp } = require('firebase-admin/firestore');
+const { deliverRoundNotices } = require('../lib/roundNotices');
 const { deliverResultNotices } = require('../lib/resultNotices');
 const { deliverPushBatch } = require('../lib/pushWorker');
 const app = require('../app');
@@ -305,6 +306,10 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       await event.collection('registrations').doc(first.uid).set({ status: 'Approved', checkedIn: true });
       await metrics(owner).expect(200, { requests: 1, approved: 1, attended: 1, projects: 0, evaluated: 0, ranked: 0 });
       assert.equal((await event.get()).get('status'), 'Published');
+      const view = () => request(app).post(`/api/event-publication/${event.id}/view`)
+        .set('Authorization', `Bearer ${first.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+      await view().expect(200, { views: 1 });
+      await view().expect(200, { views: 1 });
     } finally {
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
@@ -325,31 +330,59 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
     const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
     const publish = () => request(app).post(`/api/event-publication/${event.id}/publish`)
       .set('Authorization', `Bearer ${owner.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
-    const submit = () => request(app).post(`/api/projects/${event.id}`).set('Authorization', `Bearer ${first.token}`)
-      .send({ links: [{ type: 'Repository', url: 'https://example.test/project' }], files: [], isFinalLock: false });
+    const submit = (roundId = 'prototype', isFinalLock = false) => request(app).post(`/api/projects/${event.id}`).set('Authorization', `Bearer ${first.token}`)
+      .send({ links: [{ type: 'Repository', url: 'https://example.test/project' }], files: [],
+        isFinalLock, roundId });
     try {
       await publish().expect(422);
       const rounds = event.collection('rounds');
       const candidate = { instructions: '**Ship your project**', type: 'Submission', name: 'Prototype delivery',
-        startsAt: new Date(now + 120000).toISOString(), endsAt: new Date(now + 240000).toISOString(), position: 1 };
+        startsAt: new Date(now + 120000).toISOString(), endsAt: new Date(now + 240000).toISOString(), cutoffCount: 1, position: 1 };
       await rounds.doc('prototype').set(candidate);
       await publish().expect(422);
       await rounds.doc('prototype').update({ position: 0 });
+      await rounds.doc('final').set({ ...candidate, name: 'Final project', cutoffCount: '', position: 1,
+        startsAt: new Date(now + 240000).toISOString(), endsAt: new Date(now + 300000).toISOString() });
       await publish().expect(204);
-      assert.deepEqual((await event.get()).get('rounds'), ['Prototype delivery']);
+      assert.deepEqual((await event.get()).get('rounds'), ['Prototype delivery', 'Final project']);
       await event.collection('registrations').doc(first.uid).set({ status: 'Approved' });
+      await Promise.all([deliverRoundNotices(db, now + 125000), deliverRoundNotices(db, now + 125000)]);
+      const roundNotices = await db.collection('users').doc(first.uid).collection('notifications').where('eventId', '==', event.id).get();
+      const otherNotices = await db.collection('users').doc(second.uid).collection('notifications').where('eventId', '==', event.id).get();
+      assert.equal(roundNotices.docs.filter(doc => doc.get('title') === 'Competition round opened').length, 1);
+      assert.equal(roundNotices.docs.filter(doc => doc.get('title') === 'Competition deadline approaching').length, 2);
+      assert.equal(otherNotices.size, 0);
       await submit().expect(409);
       await rounds.doc('prototype').update({ startsAt: new Date(now - 60000).toISOString() });
       await submit().expect(200);
-      assert.equal((await event.collection('submissions').doc(first.uid).get()).get('roundId'), 'prototype');
+      assert.equal((await event.collection('submissions').doc(`${first.uid}~prototype`).get()).get('roundId'), 'prototype');
       const getTrends = user => request(app).post(`/api/event-metrics/${event.id}/trends`)
         .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
       await getTrends(first).expect(403);
       const trends = await getTrends(owner).expect(200);
       assert.equal(trends.body.series.length, 7);
-      assert.deepEqual(trends.body.byRound, [{ id: 'prototype', name: 'Prototype delivery', submitted: 0, shortlisted: 0 }]);
+      assert.deepEqual(trends.body.byRound, [{ id: 'prototype', name: 'Prototype delivery', submitted: 0, shortlisted: 0 },
+        { id: 'final', name: 'Final project', submitted: 0, shortlisted: 0 }]);
+      await submit('prototype', true).expect(200);
       await rounds.doc('prototype').update({ endsAt: new Date(now - 1000).toISOString() });
       await submit().expect(409);
+      await rounds.doc('final').update({ startsAt: new Date(now - 1000).toISOString() });
+      await event.update({ currentRoundIndex: 1 });
+      await submit('prototype').expect(409);
+      await submit('final').expect(403);
+      const firstProject = event.collection('submissions').doc(`${first.uid}~prototype`);
+      await firstProject.update({ status: 'Shortlisted', totalScore: 36, evaluatorId: owner.uid, evaluatedAt: Timestamp.now() });
+      await submit('final', true).expect(200);
+      const finalProject = event.collection('submissions').doc(`${first.uid}~final`);
+      assert.equal((await firstProject.get()).get('versions').length, 2);
+      assert.equal((await finalProject.get()).get('versions').length, 1);
+      const post = (path, body = {}) => request(app).post(path).set('Authorization', `Bearer ${owner.token}`)
+        .set('X-Firebase-AppCheck', 'test-web-app').send(body);
+      const rubricScores = { innovation: 8, technicalDepth: 8, problemSolving: 8, feasibility: 8, impact: 8, presentation: 8 };
+      await post(`/api/projects/${event.id}/${finalProject.id}/evaluate`, { rubricScores, feedback: 'Final review', isShortlisted: false }).expect(204);
+      await post(`/api/projects/${event.id}/publish-results`).expect(204);
+      const results = await event.collection('results').get();
+      assert.deepEqual(results.docs.map(doc => [doc.id, doc.get('score')]), [[first.uid, 48]]);
     } finally {
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
@@ -485,6 +518,44 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       attestation.mock.restore();
       if (originalAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
       else process.env.ORIN_WEB_FIREBASE_APP_ID = originalAppId;
+    }
+  });
+
+  it('grants and revokes operational access for an accepted same-college collaborator', async () => {
+    const scope = `College ${randomUUID()}`;
+    const [eventOwner, guest, outsider] = await Promise.all([
+      account({ role: 'organizer', verifiedInstitution: scope }),
+      account({ role: 'organizer', verifiedInstitution: scope }),
+      account({ role: 'organizer', verifiedInstitution: 'Elsewhere' }),
+    ]);
+    const event = await db.collection('events').add({ title: 'Campus forum', organizerId: eventOwner.uid,
+      institutionScope: scope, status: 'Draft', createdAt: Timestamp.now(), registeredCount: 0 });
+    const oldAppId = process.env.ORIN_WEB_FIREBASE_APP_ID;
+    process.env.ORIN_WEB_FIREBASE_APP_ID = 'test-web-app';
+    const attestation = mock.method(getAppCheck(getApp()), 'verifyToken', async token => ({ appId: token }));
+    const post = (path, user, body = {}) => request(app).post(path)
+      .set('Authorization', `Bearer ${user.token}`).set('X-Firebase-AppCheck', 'test-web-app').send(body);
+    const invite = `/api/event-collaborators/${event.id}`;
+    const metrics = `/api/event-metrics/${event.id}`;
+    const readEvent = actor => fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${projectId}/databases/(default)/documents/events/${event.id}`,
+      { headers: { Authorization: `Bearer ${actor.token}` } });
+    try {
+      await post(`${invite}/invite`, eventOwner, { email: outsider.email }).expect(403);
+      await post(`${invite}/invite`, eventOwner, { email: guest.email }).expect(204);
+      await post(metrics, guest).expect(404);
+      assert.equal((await readEvent(guest)).status, 403);
+      await post(`${invite}/respond`, outsider, { accept: true }).expect(404);
+      await post(`${invite}/respond`, guest, { accept: true }).expect(204);
+      await post(metrics, guest).expect(200);
+      assert.equal((await readEvent(guest)).status, 200);
+      await post(`/api/event-publication/${event.id}/publish`, guest).expect(404);
+      await post(`${invite}/revoke`, eventOwner, { uid: guest.uid }).expect(204);
+      await post(metrics, guest).expect(404);
+      assert.equal((await readEvent(guest)).status, 403);
+    } finally {
+      attestation.mock.restore();
+      if (oldAppId === undefined) delete process.env.ORIN_WEB_FIREBASE_APP_ID;
+      else process.env.ORIN_WEB_FIREBASE_APP_ID = oldAppId;
     }
   });
 

@@ -22,6 +22,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
     }
 
+    function operatesEventData(data) {
+      return isOrganizer() && (data.organizerId == request.auth.uid
+        || (request.auth.token.get('verifiedInstitution', '') != ''
+          && data.get('institutionScope', '') == request.auth.token.get('verifiedInstitution', '')
+          && request.auth.uid in data.get('collaboratorIds', [])));
+    }
+
+    function operatesEvent(eventId) {
+      return operatesEventData(get(/databases/$(database)/documents/events/$(eventId)).data);
+    }
+
     // Users Collection
     match /users/{userId} {
       allow read: if isOwner(userId);
@@ -49,7 +60,7 @@ service cloud.firestore {
     // Events Collection
     match /events/{eventId} {
       function isEventReader(data) {
-        return signedIn() && (data.status in ['Active', 'Published'] || data.organizerId == request.auth.uid
+        return signedIn() && (data.status in ['Active', 'Published'] || data.organizerId == request.auth.uid || operatesEventData(data)
           || exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid)));
       }
 
@@ -62,10 +73,10 @@ service cloud.firestore {
         && request.resource.data.organizerId == request.auth.uid
         && request.resource.data.registeredCount == 0
         && request.resource.data.status == 'Draft'
-        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt'])
+        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt', 'collaboratorIds', 'registrationActivity', 'viewCount'])
         && request.resource.data.get('institutionScope', null) == request.auth.token.get('verifiedInstitution', null);
       allow update: if isOrganizer() && resource.data.organizerId == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'roundSchemaVersion', 'rounds'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'roundSchemaVersion', 'rounds', 'collaboratorIds', 'registrationActivity', 'viewCount'])
         && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'])
         && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed')
         && (resource.data.get('moderationStatus', null) != 'Paused' || request.resource.data.status == 'Paused');
@@ -78,22 +89,20 @@ service cloud.firestore {
         function parentAfter() {
           return getAfter(/databases/$(database)/documents/events/$(eventId)).data;
         }
-        allow read: if signedIn() && (parent().status in ['Active', 'Published']
-          || parent().organizerId == request.auth.uid
-          || exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid)));
+        allow read: if isEventReader(parent());
         allow write: if isOrganizer() && parentAfter().organizerId == request.auth.uid
           && parentAfter().status == 'Draft' && parentAfter().roundSchemaVersion == 1;
       }
 
       // Registrations Subcollection
       match /registrations/{userId} {
-        allow read: if isOwner(userId) || ownsEvent(eventId);
+        allow read: if isOwner(userId) || operatesEvent(eventId);
       }
       
       // Announcements Subcollection
       match /announcements/{announcementId} {
         allow read: if isEventReader(eventDocument().data);
-        allow create: if ownsEvent(eventId)
+        allow create: if operatesEvent(eventId)
           && request.resource.data.keys().hasOnly(['organizerId', 'message', 'pinned', 'createdAt'])
           && request.resource.data.organizerId == request.auth.uid
           && request.resource.data.message is string
@@ -112,16 +121,17 @@ service cloud.firestore {
         allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
       }
 
-      match /submissions/{userId} {
-        allow read: if isOwner(userId) || ownsEvent(eventId);
+      match /submissions/{submissionId} {
+        allow get: if isOwner(submissionId.split('~')[0]) || operatesEvent(eventId);
+        allow list: if operatesEvent(eventId) || isOwner(resource.data.userId);
 
         match /evaluations/{evaluationId} {
-          allow read: if ownsEvent(eventId);
+          allow read: if operatesEvent(eventId);
         }
       }
 
       match /results/{userId} {
-        allow read: if isOwner(userId) || ownsEvent(eventId);
+        allow read: if isOwner(userId) || operatesEvent(eventId);
       }
     }
 

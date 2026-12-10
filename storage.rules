@@ -9,8 +9,11 @@ service firebase.storage {
         && request.auth.token.email_verified == true;
     }
     function ownedEvent(eventId) {
-      return organizer()
-        && firestore.get(/databases/(default)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+      let event = firestore.get(/databases/(default)/documents/events/$(eventId)).data;
+      return organizer() && (event.organizerId == request.auth.uid
+        || (request.auth.token.get('verifiedInstitution', '') != ''
+          && event.get('institutionScope', '') == request.auth.token.get('verifiedInstitution', '')
+          && request.auth.uid in event.get('collaboratorIds', [])));
     }
     function assignedEvaluator(eventId, uid) {
       let key = eventId + '~' + uid;
@@ -28,6 +31,21 @@ service firebase.storage {
       allow read: if (signedIn() && request.auth.uid == uid) || ownedEvent(eventId) || assignedEvaluator(eventId, uid);
       allow create: if signedIn() && request.auth.uid == uid
         && firestore.get(/databases/(default)/documents/events/$(eventId)/registrations/$(uid)).data.status == 'Approved'
+        && request.resource.size <= 50 * 1024 * 1024
+        && request.resource.contentType.matches('application/(pdf|zip|x-zip-compressed|octet-stream)|text/plain|image/(png|jpeg|webp)');
+    }
+
+    match /submissions/{eventId}/{uid}/rounds/{roundId}/{fileName} {
+      function previousSubmission() {
+        return /databases/(default)/documents/events/$(eventId)/submissions/$(uid);
+      }
+      allow read: if (signedIn() && request.auth.uid == uid) || ownedEvent(eventId)
+        || assignedEvaluator(eventId, uid + '~' + roundId)
+        || (assignedEvaluator(eventId, uid) && firestore.exists(previousSubmission())
+          && firestore.get(previousSubmission()).data.get('roundId', '') == roundId);
+      allow create: if signedIn() && request.auth.uid == uid
+        && firestore.get(/databases/(default)/documents/events/$(eventId)/registrations/$(uid)).data.status == 'Approved'
+        && firestore.exists(/databases/(default)/documents/events/$(eventId)/rounds/$(roundId))
         && request.resource.size <= 50 * 1024 * 1024
         && request.resource.contentType.matches('application/(pdf|zip|x-zip-compressed|octet-stream)|text/plain|image/(png|jpeg|webp)');
     }

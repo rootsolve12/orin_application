@@ -1,7 +1,8 @@
 const express = require('express');
 const { FieldValue } = require('firebase-admin/firestore');
 const deadlineMillis = require('../lib/deadline');
-const { requireWebOrganizer } = require('../middleware/webSession');
+const { scheduleRoundNotices } = require('../lib/roundNotices');
+const { requireWebOrganizer, requireWebSession } = require('../middleware/webSession');
 
 const router = express.Router();
 
@@ -71,6 +72,24 @@ router.post('/check', requireWebOrganizer, (req, res) => {
   return res.json({ issues });
 });
 
+router.post('/:eventId/view', requireWebSession, async (req, res) => {
+  const { db, actor } = req.orin;
+  const { eventId } = req.params;
+  if (!/^[\w-]{1,128}$/.test(eventId)) return res.sendStatus(400);
+  const event = db.collection('events').doc(eventId);
+  const viewer = event.collection('viewers').doc(actor.uid);
+  const views = await db.runTransaction(async tx => {
+    const [snapshot, previous] = await tx.getAll(event, viewer);
+    if (!['Active', 'Published'].includes(snapshot.get('status'))) return null;
+    const current = snapshot.get('viewCount') ?? 0;
+    if (previous.exists) return current;
+    tx.create(viewer, { viewedAt: FieldValue.serverTimestamp() });
+    tx.update(event, { viewCount: current + 1 });
+    return current + 1;
+  });
+  return views === null ? res.sendStatus(404) : res.json({ views });
+});
+
 router.post('/:eventId/publish', requireWebOrganizer, async (req, res) => {
   const { actor, db } = req.orin;
   const { eventId } = req.params;
@@ -83,17 +102,21 @@ router.post('/:eventId/publish', requireWebOrganizer, async (req, res) => {
     if (data.status === 'Published') return { status: 204 };
     if (!['Draft', 'Paused'].includes(data.status) || data.moderationStatus === 'Paused') return { status: 409 };
     let rounds;
+    let authored;
     if (data.roundSchemaVersion === 1) {
       const snapshot = await tx.get(event.collection('rounds').limit(21));
       const ordered = snapshot.docs.sort((first, second) => first.get('position') - second.get('position'));
-      if (ordered.some((round, index) => round.get('position') !== index)) {
+      if (ordered.some((round, index) => round.get('position') !== index || !/^[\w-]{1,128}$/.test(round.id))) {
         return { status: 422, issues: ['Save the rounds in a consecutive order.'] };
       }
+      authored = ordered;
       data.roundDefinitions = ordered.map(round => round.data());
       rounds = ordered.map(round => round.get('name'));
     }
-    const issues = publicationIssues(data, Date.now());
+    const now = Date.now();
+    const issues = publicationIssues(data, now);
     if (issues.length) return { status: 422, issues };
+    if (authored && !data.publishedAt) scheduleRoundNotices(tx, db, eventId, authored, now);
     tx.update(event, { status: 'Published', publishedAt: FieldValue.serverTimestamp(), ...(rounds && { rounds }) });
     return { status: 204 };
   });

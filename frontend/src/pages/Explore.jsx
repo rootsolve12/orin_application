@@ -6,12 +6,19 @@ import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 
 
+function recentActivity(event, earliestDay) {
+  return Object.entries(event.registrationActivity ?? {}).reduce((count, [day, registrations]) =>
+    day >= earliestDay && Number.isSafeInteger(registrations) ? count + registrations : count, 0);
+}
+
 export default function Explore() {
   const { userProfile } = useAuth();
   const [dbEvents, setDbEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [earliestDay] = useState(() => new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10));
+  const byVelocity = (first, second) => recentActivity(second, earliestDay) - recentActivity(first, earliestDay);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('For You');
@@ -38,7 +45,7 @@ export default function Explore() {
   const getTabFilteredEvents = () => {
     let list = [...sourceEvents];
     if (activeTab === 'Trending') {
-      list.sort((a, b) => (b.registeredCount || 0) - (a.registeredCount || 0));
+      list = list.filter(event => recentActivity(event, earliestDay) > 0).sort(byVelocity);
     } else if (activeTab === 'New') {
       list.sort((a, b) => (b.createdAt?.toMillis?.() ?? Date.parse(b.createdAt)) - (a.createdAt?.toMillis?.() ?? Date.parse(a.createdAt)));
     } else if (activeTab === 'Closing Soon') {
@@ -74,14 +81,17 @@ export default function Explore() {
     .flatMap(value => Array.isArray(value) ? value : [])
     .filter(value => typeof value === 'string' && value.trim())
     .map(value => value.trim().toLowerCase());
+  const college = String(userProfile?.institution || '').trim().toLowerCase();
   const recommendations = finalFiltered.map(event => {
     const values = [event.category, ...(Array.isArray(event.tags) ? event.tags : String(event.tags ?? '').split(','))];
     const tags = new Set(values.filter(value => typeof value === 'string').map(value => value.trim().toLowerCase()));
     const matches = [...new Set(profileTags)].filter(tag => tags.has(tag));
-    return { event, matches };
-  }).filter(item => item.matches.length)
-    .sort((a, b) => b.matches.length - a.matches.length).slice(0, 4);
-  const trendList = [...finalFiltered].sort((a, b) => (b.registeredCount ?? 0) - (a.registeredCount ?? 0)).slice(0, 4);
+    const sameCollege = Boolean(college && [event.institutionScope, event.hostingCollege]
+      .some(value => typeof value === 'string' && value.trim().toLowerCase() === college));
+    return { event, matches, sameCollege };
+  }).filter(item => item.matches.length || item.sameCollege)
+    .sort((a, b) => b.matches.length + Number(b.sameCollege) - a.matches.length - Number(a.sameCollege)).slice(0, 4);
+  const trendList = finalFiltered.filter(event => recentActivity(event, earliestDay) > 0).sort(byVelocity).slice(0, 4);
 
   return (
     <div style={{ padding: '32px 24px 48px', maxWidth: '1200px', margin: '0 auto', minHeight: '100vh' }}>
@@ -162,10 +172,10 @@ export default function Explore() {
             <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Recommended For You</h3>
             <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Events whose categories or tags match your profile skills and interests.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-              {recommendations.length ? recommendations.map(({ event, matches }) => (
+              {recommendations.length ? recommendations.map(({ event, matches, sameCollege }) => (
                 <div key={event.id}>
                   <EventCard event={event} />
-                  <p style={{ marginTop: 8 }}>Matches your profile · {matches.join(', ')}</p>
+                  <p style={{ marginTop: 8 }}>Matches your profile · {[...matches, ...(sameCollege ? ['Your college'] : [])].join(', ')}</p>
                 </div>
               )) : <p>No profile matches yet. Browse published events or update your skills and interests.</p>}
             </div>
@@ -175,7 +185,7 @@ export default function Explore() {
             <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Popular opportunities</h3>
             <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Published events ranked by current registration count.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-              {trendList.map(event => <EventCard key={event.id} event={event} />)}
+              {trendList.length ? trendList.map(event => <EventCard key={event.id} event={event} />) : <p>No recent registrations match these filters yet.</p>}
             </div>
           </div>
 

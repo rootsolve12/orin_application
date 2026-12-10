@@ -96,16 +96,23 @@ export async function getEventRounds(event) {
   return rounds.docs.map(round => ({ ...round.data(), id: round.id }));
 }
 
-/** Fetch events created by a specific organizer */
-export const getOrganizerEvents = async (organizerId) => {
-  const q = query(
-    collection(db, 'events'),
-    where('organizerId', '==', organizerId),
-    orderBy('createdAt', 'desc')
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+/** Fetch owned events and events accepted as a co-organizer. */
+export const getOrganizerEvents = async organizerId => {
+  const events = collection(db, 'events');
+  const { claims } = await auth.currentUser.getIdTokenResult();
+  const [owned, shared] = await Promise.all([
+    getDocs(query(events, where('organizerId', '==', organizerId), orderBy('createdAt', 'desc'))),
+    claims.verifiedInstitution ? getDocs(query(events, where('collaboratorIds', 'array-contains', organizerId),
+      where('institutionScope', '==', claims.verifiedInstitution))) : null,
+  ]);
+  return [...owned.docs, ...(shared?.docs ?? [])].map(item => ({ ...item.data(), id: item.id }))
+    .sort((first, second) => (second.createdAt?.toMillis?.() ?? 0) - (first.createdAt?.toMillis?.() ?? 0));
 };
+
+export async function eventCollaboratorAction(path, body = {}) {
+  const response = await postOrinAction(`/api/event-collaborators${path}`, body, true);
+  return response.status === 204 ? null : response.json();
+}
 
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
@@ -215,6 +222,11 @@ export const getEventTrends = async eventId => {
   return response.json();
 };
 
+export async function recordEventView(eventId) {
+  const response = await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, {}, true);
+  return (await response.json()).views;
+}
+
 export const checkEventReadiness = async event => {
   const response = await postOrinAction('/api/event-publication/check', event, true);
   return (await response.json()).issues;
@@ -318,10 +330,21 @@ export const updateRegistrationStatus = (eventId, userId, status) =>
 export const submitProject = (eventId, submissionData) =>
   postOrinAction(`/api/projects/${encodeURIComponent(eventId)}`, submissionData);
 
+/** Prefer authored round records while preserving drafts created before round scoping. */
+export async function getRoundSubmission(eventId, uid, roundId) {
+  const projects = collection(db, 'events', eventId, 'submissions');
+  const legacy = await getDoc(doc(projects, uid));
+  if (!roundId || (legacy.exists() && legacy.get('roundId') === roundId)) {
+    return legacy.exists() ? legacy.data() : null;
+  }
+  const current = await getDoc(doc(projects, `${uid}~${roundId}`));
+  return current.exists() ? current.data() : null;
+}
+
 /** Upload project content without creating a public download link. */
-export const uploadSubmissionFile = (eventId, userId, file, onProgress) => {
+export const uploadSubmissionFile = (eventId, userId, file, onProgress, roundId) => {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-150);
-  const path = `submissions/${eventId}/${userId}/${crypto.randomUUID()}_${safeName}`;
+  const path = `submissions/${eventId}/${userId}/${roundId ? `rounds/${roundId}/` : ''}${crypto.randomUUID()}_${safeName}`;
   const task = uploadBytesResumable(ref(storage, path), file);
   return new Promise((resolve, reject) => {
     task.on('state_changed', snapshot => {

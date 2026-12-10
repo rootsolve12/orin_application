@@ -1,15 +1,15 @@
 const app = require('./app');
-const { startResultNotices } = require('./lib/resultNotices');
+const { startActivityNotices } = require('./lib/resultNotices');
 const { startPushWorker } = require('./lib/pushWorker');
 const stopPush = startPushWorker();
-const stopResultNotices = startResultNotices();
+const stopActivityNotices = startActivityNotices();
 const port = process.env.PORT || 5000;
 const server = app.listen(port, () => console.log(`ORIN API listening on port ${port}`));
 
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, () => {
     void stopPush();
-    void stopResultNotices();
+    void stopActivityNotices();
     server.close(error => { if (error) process.exitCode = 1; });
   });
 }

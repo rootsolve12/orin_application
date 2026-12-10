@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react';
 import { UploadCloud, Lock, CheckCircle, FileText, Trash2, Loader2, History, Plus, ChevronDown, ChevronUp } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
-import { submitProject, uploadSubmissionFile, downloadSubmissionFile } from '../firebase/firestore';
+import { getRoundSubmission, submitProject, uploadSubmissionFile, downloadSubmissionFile } from '../firebase/firestore';
 
-export default function SubmissionManager({ eventId, onComplete }) {
+export default function SubmissionManager({ eventId, roundId, onComplete }) {
   const { currentUser } = useAuth();
   const [links, setLinks] = useState([{ type: 'GitHub', url: '' }]);
   const [files, setFiles] = useState([]);
@@ -22,9 +20,8 @@ export default function SubmissionManager({ eventId, onComplete }) {
     if (!currentUser || !eventId) return;
     const fetchSubmission = async () => {
       try {
-        const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
-        if (subDoc.exists()) {
-          const data = subDoc.data();
+        const data = await getRoundSubmission(eventId, currentUser.uid, roundId);
+        if (data) {
           setLinks(data.links || [{ type: 'GitHub', url: '' }]);
           setFiles(data.files || []);
           setIsLocked(data.isFinalLock || false);
@@ -36,7 +33,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
     };
     fetchSubmission();
-  }, [eventId, currentUser]);
+  }, [eventId, currentUser, roundId]);
 
   const handleLinkChange = (index, value) => {
     const newLinks = [...links];
@@ -63,7 +60,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
     try {
       const path = await uploadSubmissionFile(eventId, currentUser.uid, selectedFile, (progress) => {
         setUploadProgress(Math.round(progress));
-      });
+      }, roundId);
       
       const newFileObj = {
         name: selectedFile.name,
@@ -97,7 +94,8 @@ export default function SubmissionManager({ eventId, onComplete }) {
       const payload = {
         links: validLinks,
         files,
-        isFinalLock
+        isFinalLock,
+        ...(roundId && { roundId }),
       };
 
       await submitProject(eventId, payload);
@@ -111,15 +109,14 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
       
       // Reload history/versions
-      const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
-      if (subDoc.exists()) {
-        const data = subDoc.data();
+      const data = await getRoundSubmission(eventId, currentUser.uid, roundId);
+      if (data) {
         setVersionsHistory(data.versions || []);
         setVersion((data.versions?.length || 0) + 1);
       }
     } catch (err) {
       console.error(err);
-      alert('Error submitting project.');
+      alert(err.message || 'Error submitting project.');
     } finally {
       setIsSubmitting(false);
       setShowConfirmModal(false);

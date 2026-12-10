@@ -61,13 +61,14 @@ export default function Evaluator() {
             setFeedback('');
           }}>
             <option value="">Select an assignment</option>
-            {queue.map((item, index) => <option key={item.id} value={item.id}>{item.eventTitle} · Project {index + 1} · {item.status}</option>)}
+            {queue.map((item, index) => <option key={item.id} value={item.id}>{item.eventTitle}{item.roundName && ` · ${item.roundName}`} · Project {index + 1} · {item.status}</option>)}
           </select>
         </label>
       )}
       {assignment && (
         <article style={{ border: '1px solid var(--border-light)', padding: 20, marginTop: 20 }}>
           <h2>{assignment.eventTitle}</h2>
+          {assignment.roundName && <p>{assignment.roundName}</p>}
           <ul>
             {assignment.links.filter(link => typeof link.url === 'string' && link.url.startsWith('https://')).map((link, index) => (
               <li key={index}><a href={link.url} target="_blank" rel="noreferrer">{link.type || 'Project link'}</a></li>

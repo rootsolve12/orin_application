@@ -47,7 +47,7 @@ const TEMPLATES = [
 ];
 
 const editableFields = [
-  'title', 'category', 'tags', 'bannerUrl', 'date', 'endDate', 'startTime', 'endTime', 'description', 'eligibility',
+  'title', 'category', 'difficulty', 'tags', 'bannerUrl', 'date', 'endDate', 'startTime', 'endTime', 'description', 'eligibility',
   'degreeFilter', 'minAcademicYear', 'mode', 'location', 'hallDetails', 'registrationDeadline', 'maxCapacity',
   'waitlistEnabled', 'registrationFeeType', 'registrationFeeAmount', 'isTeamEvent', 'minTeamSize', 'maxTeamSize',
   'faqs', 'resources', 'assessmentType', 'assessmentGuidelines', 'submissionType', 'notificationPrefs',
@@ -112,6 +112,7 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
     roundDefinitions: originalRounds.map(round => ({ ...round, startsAt: localDateTime(round.startsAt), endsAt: localDateTime(round.endsAt) })),
     title: '',
     category: 'Hackathons',
+    difficulty: '',
     tags: '',
     bannerUrl: '',
     date: '',
@@ -333,6 +334,12 @@ function EventWizard({ draftId, initial, originalRounds = [] }) {
                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
+                <label className="form-label">Difficulty
+                  <select name="difficulty" value={formData.difficulty} onChange={handleChange} className="form-input">
+                    <option value="">Unspecified</option>
+                    {['Beginner', 'Intermediate', 'Advanced'].map(level => <option key={level}>{level}</option>)}
+                  </select>
+                </label>
                 <div>
                   <label className="form-label">Keywords / Tags (comma separated)</label>
                   <input type="text" name="tags" value={formData.tags} onChange={handleChange} className="form-input" placeholder="AI, Web3, Innovation" />

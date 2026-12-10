@@ -2,6 +2,7 @@ const express = require('express');
 const { Timestamp } = require('firebase-admin/firestore');
 const { requireWebOrganizer } = require('../middleware/webSession');
 
+const { canOperateEvent } = require('../lib/eventAccess');
 const router = express.Router();
 const count = async query => (await query.count().get()).data().count;
 
@@ -10,7 +11,7 @@ router.post('/:eventId', requireWebOrganizer, async (req, res) => {
   const { eventId } = req.params;
   if (!/^[\w-]{1,128}$/.test(eventId)) return res.sendStatus(400);
   const event = db.collection('events').doc(eventId);
-  if ((await event.get()).get('organizerId') !== actor.uid) return res.sendStatus(404);
+  if (!canOperateEvent(await event.get(), actor)) return res.sendStatus(404);
 
   const registrations = event.collection('registrations');
   const submissions = event.collection('submissions');
@@ -31,7 +32,7 @@ router.post('/:eventId/trends', requireWebOrganizer, async (req, res) => {
   if (!/^[\w-]{1,128}$/.test(eventId)) return res.sendStatus(400);
   const event = db.collection('events').doc(eventId);
   const snapshot = await event.get();
-  if (snapshot.get('organizerId') !== actor.uid) return res.sendStatus(404);
+  if (!canOperateEvent(snapshot, actor)) return res.sendStatus(404);
 
   const dayMillis = 86_400_000;
   const today = Math.floor(Date.now() / dayMillis) * dayMillis;

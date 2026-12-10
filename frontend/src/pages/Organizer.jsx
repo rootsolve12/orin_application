@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import './event-workspace.css';
+import EventCollaborators from '../components/EventCollaborators';
 import EventImpactReport from '../components/EventImpactReport';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Activity, Users, FileText, CheckCircle, Award, ChevronRight, AlertCircle } from 'lucide-react';
@@ -54,6 +55,7 @@ export default function Organizer() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [eventStatus, setEventStatus] = useState('All');
+  const [reviewRound, setReviewRound] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkStatus, setBulkStatus] = useState('Approved');
   const [bulkMessage, setBulkMessage] = useState('');
@@ -65,12 +67,18 @@ export default function Organizer() {
   const matchingRecords = eventRecords?.eventId === selectedEventId ? eventRecords : null;
   const registrations = matchingRecords?.registrations ?? [];
   const submissions = matchingRecords?.submissions ?? [];
+  const finalRound = matchingRecords?.rounds.findLast(round => round.type === 'Submission');
+  const ownsSelectedEvent = events.find(event => event.id === selectedEventId)?.organizerId === currentUser?.uid;
+  const rankedProjects = submissions.filter(project => Number.isInteger(project.totalScore)
+    && (!finalRound || project.roundId === finalRound.id));
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Modals / Action States
   const [showDeadlineModal, setShowDeadlineModal] = useState(null); // eventId
   const [newDeadline, setNewDeadline] = useState('');
-  const [evaluationSubmission, setEvaluationSubmission] = useState(null); // submission
+  const [reviewSelection, setReviewSelection] = useState(null);
+  const evaluationSubmission = reviewSelection?.eventId === selectedEventId ? reviewSelection.submission : null;
+  const setEvaluationSubmission = submission => setReviewSelection(submission ? { eventId: selectedEventId, submission } : null); // submission
   
   // Rubric Scores State (6 criteria, 0-10 each)
   const [rubric, setRubric] = useState({
@@ -201,13 +209,14 @@ export default function Organizer() {
   useEffect(() => {
     if (!selectedEventId) return;
     let current = true;
-    Promise.all([getEventRegistrations(selectedEventId), getEventSubmissions(selectedEventId)])
-      .then(([regs, projects]) => {
+    const event = events.find(item => item.id === selectedEventId);
+    Promise.all([getEventRegistrations(selectedEventId), getEventSubmissions(selectedEventId), event ? getEventRounds(event) : []])
+      .then(([regs, projects, rounds]) => {
         if (!current) return;
-        setEventRecords({ eventId: selectedEventId, registrations: regs, submissions: projects });
+        setEventRecords({ eventId: selectedEventId, registrations: regs, submissions: projects, rounds });
       }).catch(error => { if (current) setEventError(error.message); });
     return () => { current = false; };
-  }, [selectedEventId, refreshKey]);
+  }, [selectedEventId, refreshKey, events]);
 
   // Derived KPI Stats
   const totalEventsCount = events.length;
@@ -262,7 +271,7 @@ export default function Organizer() {
     const email = window.prompt('Email address of the verified evaluator')?.trim();
     if (!email) return;
     try {
-      await assignProjectEvaluator(selectedEventId, evaluationSubmission.userId, email);
+      await assignProjectEvaluator(selectedEventId, evaluationSubmission.id, email);
       alert('Evaluator assigned. The project is in their evaluation queue.');
     } catch (error) {
       alert(error.message);
@@ -279,7 +288,7 @@ export default function Organizer() {
     };
 
     try {
-      await evaluateSubmission(selectedEventId, evaluationSubmission.userId, evalData);
+      await evaluateSubmission(selectedEventId, evaluationSubmission.id, evalData);
       alert(`Submission evaluated and ${isShortlisted ? 'Shortlisted' : 'Saved'}.`);
       setEvaluationSubmission(null);
       setRubric({
@@ -302,6 +311,7 @@ export default function Organizer() {
   const handleDropdownAction = async (eventId, action) => {
     const targetEvent = events.find(e => e.id === eventId);
     if (!targetEvent) return;
+    if (action !== 'Open Command Center' && targetEvent.organizerId !== currentUser.uid) return;
 
     try {
       if (action === 'Open Command Center') {
@@ -325,7 +335,7 @@ export default function Organizer() {
           alert('Event archived.');
         }
       } else if (action === 'Duplicate') {
-        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus']);
+        const privateKeys = new Set(['id', 'createdAt', 'updatedAt', 'organizerId', 'registeredCount', 'publishedAt', 'resultsPublishedAt', 'moderationStatus', 'registrationActivity', 'viewCount', 'collaboratorIds']);
         const cloneData = Object.fromEntries(Object.entries(targetEvent).filter(([key]) => !privateKeys.has(key)));
         const newId = await createEvent(currentUser.uid, {
           ...cloneData,
@@ -453,6 +463,8 @@ export default function Organizer() {
 
       {scopedEvent && <Link to="/organizer">All organizer events</Link>}
       {eventError && <p role="alert">{eventError}</p>}
+      {!scopedEvent && <EventCollaborators onChange={() => setRefreshKey(key => key + 1)} />}
+      {scopedEvent && ownsSelectedEvent && <EventCollaborators key={scopedEvent.id} event={scopedEvent} />}
       {/* KPI Ribbon */}
       <div 
         className={isMobile ? "swipe-container" : ""} 
@@ -598,7 +610,7 @@ export default function Organizer() {
                 onClick={() => handleAdvanceRound(selectedEventId)} 
                 className="btn-primary" 
                 style={{ background: 'white', color: 'var(--primary)', border: 'none', width: '100%', padding: '12px', fontWeight: '800' }}
-                disabled={!selectedEventId}
+                disabled={!selectedEventId || !ownsSelectedEvent}
               >
                 Advance Competition Round &rarr;
               </button>
@@ -917,13 +929,13 @@ export default function Organizer() {
                   >
                     <option disabled>Manage Actions...</option>
                     <option>Open Command Center</option>
-                    {event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
-                    {event.status === 'Draft' && <option value="Publish">Publish</option>}
-                    {(event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
-                    {event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
-                    <option value="Extend Deadlines">Extend Deadline</option>
-                    <option value="Duplicate">Duplicate Event</option>
-                    <option value="Archive">Archive Event</option>
+                    {event.organizerId === currentUser.uid && event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
+                    {event.organizerId === currentUser.uid && event.status === 'Draft' && <option value="Publish">Publish</option>}
+                    {event.organizerId === currentUser.uid && (event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
+                    {event.organizerId === currentUser.uid && event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
+                    {event.organizerId === currentUser.uid && <option value="Extend Deadlines">Extend Deadline</option>}
+                    {event.organizerId === currentUser.uid && <option value="Duplicate">Duplicate Event</option>}
+                    {event.organizerId === currentUser.uid && <option value="Archive">Archive Event</option>}
                   </select>
                 </div>
               </div>
@@ -979,13 +991,13 @@ export default function Organizer() {
                         >
                           <option disabled>Manage Actions...</option>
                     <option>Open Command Center</option>
-                    {event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
-                          {event.status === 'Draft' && <option value="Publish">Publish</option>}
-                          {(event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
-                          {event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
-                          <option value="Extend Deadlines">Extend Deadline</option>
-                          <option value="Duplicate">Duplicate Event</option>
-                          <option value="Archive">Archive Event</option>
+                    {event.organizerId === currentUser.uid && event.status === 'Draft' && event.roundSchemaVersion === 1 && <option>Edit Draft</option>}
+                          {event.organizerId === currentUser.uid && event.status === 'Draft' && <option value="Publish">Publish</option>}
+                          {event.organizerId === currentUser.uid && (event.status === 'Published' || event.status === 'Active') && <option value="Pause Registrations">Pause Registrations</option>}
+                          {event.organizerId === currentUser.uid && event.status === 'Paused' && <option value="Resume Registrations">Resume Registrations</option>}
+                          {event.organizerId === currentUser.uid && <option value="Extend Deadlines">Extend Deadline</option>}
+                          {event.organizerId === currentUser.uid && <option value="Duplicate">Duplicate Event</option>}
+                          {event.organizerId === currentUser.uid && <option value="Archive">Archive Event</option>}
                         </select>
                       </div>
                     </td>
@@ -1261,8 +1273,16 @@ export default function Organizer() {
             {/* Submissions List */}
             <div style={{ background: 'white', padding: '24px', borderRadius: '16px', border: '1px solid var(--border-light)' }}>
               <h4 style={{ fontWeight: '800', fontSize: '15px', marginBottom: '16px' }}>Project Submissions</h4>
+              <label>Round <select value={reviewRound} onChange={event => {
+                setReviewRound(event.target.value);
+                setEvaluationSubmission(null);
+              }}>
+                <option value="">All rounds</option>
+                {[...new Map(submissions.filter(item => item.roundId).map(item => [item.roundId, item.roundName ?? item.roundId]))]
+                  .map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select></label>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {submissions.map(sub => (
+                {submissions.filter(sub => !reviewRound || sub.roundId === reviewRound).map(sub => (
                   <div 
                     key={sub.id}
                     onClick={() => { setEvaluationSubmission(sub); }}
@@ -1286,7 +1306,7 @@ export default function Organizer() {
                     </div>
                     
                     <p style={{ fontSize: '12px', color: 'var(--text-light)', marginTop: '8px' }}>
-                      Submitted: {sub.submittedAt ? new Date(sub.submittedAt.seconds * 1000).toLocaleString() : 'Just now'}
+                      {sub.roundName && `${sub.roundName} · `}Submitted: {sub.submittedAt ? new Date(sub.submittedAt.seconds * 1000).toLocaleString() : 'Just now'}
                     </p>
                     
                     {sub.totalScore !== undefined && (
@@ -1418,7 +1438,7 @@ export default function Organizer() {
                 onClick={() => handlePublishResults(selectedEventId)} 
                 className="btn-primary" 
                 style={{ background: '#FFD700', color: '#1A1A1A', padding: '8px 16px', fontSize: '13px' }}
-                disabled={!selectedEventId}
+                disabled={!selectedEventId || !ownsSelectedEvent}
               >
                 Publish Final Results
               </button>
@@ -1435,7 +1455,7 @@ export default function Organizer() {
 
           {isMobile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {submissions
+              {rankedProjects
                 .toSorted((a, b) => (b.totalScore || 0) - (a.totalScore || 0))
                 .map((sub, idx) => (
                   <div key={sub.id} style={{ 
@@ -1477,7 +1497,7 @@ export default function Organizer() {
                     </div>
                   </div>
                 ))}
-              {submissions.length === 0 && (
+              {rankedProjects.length === 0 && (
                 <p className="text-muted" style={{ textAlign: 'center', padding: '24px', background: 'white', borderRadius: '16px', border: '1px solid var(--border-light)' }}>No evaluation scores submitted. Evaluate submissions first.</p>
               )}
             </div>
@@ -1494,7 +1514,7 @@ export default function Organizer() {
                   </tr>
                 </thead>
                 <tbody>
-                  {submissions
+                  {rankedProjects
                     .toSorted((a, b) => (b.totalScore || 0) - (a.totalScore || 0))
                     .map((sub, idx) => (
                       <tr key={sub.id} style={{ borderBottom: '1px solid var(--border-light)', background: idx === 0 ? 'rgba(255, 215, 0, 0.05)' : idx === 1 ? 'rgba(192, 192, 192, 0.05)' : 'none' }}>
@@ -1526,7 +1546,7 @@ export default function Organizer() {
                         </td>
                       </tr>
                     ))}
-                  {submissions.length === 0 && (
+                  {rankedProjects.length === 0 && (
                     <tr>
                       <td colSpan="5" style={{ padding: '32px', textAlign: 'center', color: 'var(--text-light)' }}>
                         No evaluation scores submitted. Evaluate submissions first.

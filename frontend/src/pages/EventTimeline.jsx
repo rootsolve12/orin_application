@@ -353,7 +353,9 @@ export default function EventTimeline() {
 
           {/* Submission Gate */}
           {registration?.status === 'Approved' && roundIsOpen && currentRound.type === 'Submission' && (
-            <SubmissionManager 
+            <SubmissionManager
+              key={currentRound.id}
+              roundId={event.roundSchemaVersion === 1 ? currentRound.id : undefined}
               eventId={eventId} 
               onComplete={() => setRefreshKey(k => k + 1)} 
             />

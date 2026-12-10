@@ -51,6 +51,7 @@ app.use('/api/registration-review', privateRoute, createWriteLimiter(), require(
 app.use('/api/profiles', privateRoute, require('./routes/profiles'));
 app.use('/api/push-devices', privateRoute, createWriteLimiter(), require('./routes/pushDevices'));
 app.use('/api/account', privateRoute, createWriteLimiter(), require('./routes/account'));
+app.use('/api/event-collaborators', privateRoute, createWriteLimiter(), require('./routes/eventCollaborators'));
 app.use('/api/event-metrics', privateRoute, createWriteLimiter(), require('./routes/eventMetrics'));
 app.use('/api/event-publication', privateRoute, createWriteLimiter(), require('./routes/eventPublication'));
 app.use('/api/attendance', privateRoute, createWriteLimiter(), require('./routes/attendance'));
