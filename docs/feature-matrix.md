@@ -7,7 +7,7 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Screen | Status | Coverage or gap |
 |---|---|---|
 | Today | Partial | Web activity and event views. Full personalized dashboard on both platforms remains open. |
-| Opportunity radar | Partial | Published-event search and discovery. Explainable recommendations and filter parity remain open. |
+| Opportunity radar | Partial | Published-event search and discovery. Web recommendations explain which profile skills and interests matched. Android recommendations and filter parity remain open. |
 | Compare | Partial | Side-by-side comparison using current published records on web. Native parity remains open. |
 | Calendar | Partial | Web calendar and calendar links. Native parity and scheduled reminders remain open. |
 | Event details | Partial | Web details and native discovery. Native organizer, eligibility, and round detail parity remain open. |

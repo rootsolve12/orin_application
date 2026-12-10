@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, SlidersHorizontal } from 'lucide-react';
-import { getAllEvents, getUserProfile } from '../firebase/firestore';
+import { getAllEvents } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 
 
 export default function Explore() {
-  const { currentUser } = useAuth();
+  const { userProfile } = useAuth();
   const [dbEvents, setDbEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('For You');
@@ -20,21 +22,16 @@ export default function Explore() {
   const [prefDifficulty, setPrefDifficulty] = useState('All');
 
   useEffect(() => {
-    const fetchProfileAndEvents = async () => {
-      try {
-        const [eventData] = await Promise.all([
-          getAllEvents(),
-          currentUser ? getUserProfile(currentUser.uid) : null
-        ]);
-        setDbEvents(eventData);
-      } catch (err) {
-        console.error("Firebase Error:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProfileAndEvents();
-  }, [currentUser]);
+    let active = true;
+    getAllEvents().then(events => {
+      if (active) setDbEvents(events);
+    }).catch(() => {
+      if (active) setLoadError(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [retry]);
 
   const sourceEvents = dbEvents;
 
@@ -73,8 +70,18 @@ export default function Explore() {
   const finalFiltered = getFinalFilteredEvents();
 
   // Overview lists for "For You"
-  const recList = sourceEvents.slice(0, 4);
-  const trendList = [...sourceEvents].sort((a, b) => b.registeredCount - a.registeredCount).slice(0, 4);
+  const profileTags = [userProfile?.skills, userProfile?.interests]
+    .flatMap(value => Array.isArray(value) ? value : [])
+    .filter(value => typeof value === 'string' && value.trim())
+    .map(value => value.trim().toLowerCase());
+  const recommendations = finalFiltered.map(event => {
+    const values = [event.category, ...(Array.isArray(event.tags) ? event.tags : String(event.tags ?? '').split(','))];
+    const tags = new Set(values.filter(value => typeof value === 'string').map(value => value.trim().toLowerCase()));
+    const matches = [...new Set(profileTags)].filter(tag => tags.has(tag));
+    return { event, matches };
+  }).filter(item => item.matches.length)
+    .sort((a, b) => b.matches.length - a.matches.length).slice(0, 4);
+  const trendList = [...finalFiltered].sort((a, b) => (b.registeredCount ?? 0) - (a.registeredCount ?? 0)).slice(0, 4);
 
   return (
     <div style={{ padding: '32px 24px 48px', maxWidth: '1200px', margin: '0 auto', minHeight: '100vh' }}>
@@ -139,23 +146,36 @@ export default function Explore() {
       {/* Dynamic Content Area */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted-light)', fontWeight: '600' }}>Loading opportunities...</div>
-      ) : activeTab === 'For You' && !searchQuery && prefCategory === 'All' ? (
+      ) : loadError ? (
+        <p role="alert">Could not load opportunities.{' '}
+          <button type="button" onClick={() => {
+            setLoading(true);
+            setLoadError(false);
+            setRetry(value => value + 1);
+          }}>Try again</button>
+        </p>
+      ) : activeTab === 'For You' && !searchQuery && prefCategory === 'All' && prefMode === 'All' && prefDifficulty === 'All' ? (
         
         <div style={{ display: 'flex', flexDirection: 'column', gap: '48px' }}>
           
           <div>
             <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Recommended For You</h3>
-            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Tailored opportunity selections based on your profile</p>
+            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Events whose categories or tags match your profile skills and interests.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-              {recList.map((event, idx) => <EventCard key={idx} event={event} featured={idx === 0} />)}
+              {recommendations.length ? recommendations.map(({ event, matches }) => (
+                <div key={event.id}>
+                  <EventCard event={event} />
+                  <p style={{ marginTop: 8 }}>Matches your profile · {matches.join(', ')}</p>
+                </div>
+              )) : <p>No profile matches yet. Browse published events or update your skills and interests.</p>}
             </div>
           </div>
 
           <div>
-            <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Trending 🔥</h3>
-            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Opportunities capturing highest student registration growth this week</p>
+            <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Popular opportunities</h3>
+            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Published events ranked by current registration count.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-              {trendList.map((event, idx) => <EventCard key={idx} event={event} />)}
+              {trendList.map(event => <EventCard key={event.id} event={event} />)}
             </div>
           </div>
 
