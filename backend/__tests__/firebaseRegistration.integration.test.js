@@ -286,6 +286,11 @@ describe('Firebase registration integration', { skip: !useEmulators, timeout: 30
       });
       await publish(owner).expect(204);
       await publish(owner).expect(204);
+      const metrics = account => request(app).post(`/api/event-metrics/${event.id}`)
+        .set('Authorization', `Bearer ${account.token}`).set('X-Firebase-AppCheck', 'test-web-app').send({});
+      await metrics(first).expect(403);
+      await event.collection('registrations').doc(first.uid).set({ status: 'Approved', checkedIn: true });
+      await metrics(owner).expect(200, { requests: 1, approved: 1, attended: 1, projects: 0, evaluated: 0, ranked: 0 });
       assert.equal((await event.get()).get('status'), 'Published');
     } finally {
       attestation.mock.restore();

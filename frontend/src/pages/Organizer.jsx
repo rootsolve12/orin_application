@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import EventImpactReport from '../components/EventImpactReport';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Users, FileText, CheckCircle, Award, ChevronRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -582,6 +583,7 @@ export default function Organizer() {
       )}
 
       {/* TAB CONTENT: Analytics Insights */}
+      {activeTab === 'analytics' && selectedEventId && <EventImpactReport key={selectedEventId} eventId={selectedEventId} />}
       {activeTab === 'analytics' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
           

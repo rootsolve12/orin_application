@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { getAllEvents, getUserProfile } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
@@ -82,6 +83,7 @@ export default function Explore() {
       <div style={{ marginBottom: '32px' }}>
         <h1 style={{ fontSize: '36px', fontWeight: '800', color: 'var(--text-light)', letterSpacing: '-0.5px', marginBottom: '8px' }}>Explore Opportunities</h1>
         <p style={{ color: 'var(--muted-light)', fontSize: '16px' }}>Discover hackathons, workshops, competitions & academic certifications</p>
+        <Link to="/explore/compare" style={{ display: 'inline-block', marginTop: 12 }}>Compare opportunities</Link>
       </div>
 
       {/* Search & Controls */}

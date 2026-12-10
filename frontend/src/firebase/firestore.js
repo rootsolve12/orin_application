@@ -162,6 +162,11 @@ export const registerForEvent = (eventId, registrationData) =>
     consent: true,
   });
 
+export const getEventMetrics = async eventId => {
+  const response = await postOrinAction(`/api/event-metrics/${encodeURIComponent(eventId)}`, {}, true);
+  return response.json();
+};
+
 export const checkEventReadiness = async event => {
   const response = await postOrinAction('/api/event-publication/check', event, true);
   return (await response.json()).issues;

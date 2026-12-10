@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
 import Home from './pages/Home';
 import Landing from './pages/Landing';
+import CompareEvents from './pages/CompareEvents';
 import Explore from './pages/Explore';
 import Profile from './pages/Profile';
 import Onboarding from './pages/Onboarding';
@@ -61,6 +62,7 @@ export default function App() {
 
               {/* ── Protected routes: auth + onboarding required ── */}
               <Route path="/" element={<HomeRoute />} />
+              <Route path="/explore/compare" element={<ProtectedRoute><CompareEvents /></ProtectedRoute>} />
               <Route path="/explore" element={<ProtectedRoute><Explore /></ProtectedRoute>} />
               <Route path="/event/:id" element={<ProtectedRoute><EventDetails /></ProtectedRoute>} />
               <Route path="/event/:id/timeline" element={<ProtectedRoute><EventTimeline /></ProtectedRoute>} />

@@ -8,7 +8,7 @@ The attached product reference lists 62 target screens. This matrix maps those r
 |---|---|---|
 | Today | Partial | Web activity and event views. Full personalized dashboard on both platforms remains open. |
 | Opportunity radar | Partial | Published-event search and discovery. Explainable recommendations and filter parity remain open. |
-| Compare | Open | No side-by-side event comparison. |
+| Compare | Partial | Side-by-side comparison using current published records on web. Native parity remains open. |
 | Calendar | Partial | Web calendar and calendar links. Native parity and scheduled reminders remain open. |
 | Event details | Partial | Web details and native discovery. Native organizer, eligibility, and round detail parity remain open. |
 | Registration | Available | Shared eligibility, capacity, consent, cancellation, waitlist and status rules. Custom registration fields remain open. |
@@ -45,7 +45,7 @@ The attached product reference lists 62 target screens. This matrix maps those r
 | Analytics | Partial | Real operational counts. Conversion cohorts, feedback analysis and exports remain open. |
 | Sponsor studio | Open | No sponsor workflow. |
 | Staff | Open | No delegated organizer staff workflow. |
-| Impact report | Open | No complete impact analysis or dedicated export. |
+| Impact report | Partial | Server-calculated per-event counts and CSV export. Longitudinal and feedback outcomes remain open. |
 | Settings | Partial | Personal and theme settings. Organization settings remain open. |
 
 ## Evaluator
