@@ -5,13 +5,7 @@ import {
   KanbanSquare, Trash2, X, FileText, ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { 
-  createTeam, joinTeam, getUserProfile, sendTeamMessage, 
-  subscribeToTeamMessages, uploadTeamFile, addTeamVaultFile, leaveTeam,
-  getEvent, getUserRegistrations,
-  addTeamTask, updateTeamTaskStatus, addTeamLink,
-  subscribeToTeam, disbandTeam, updateTeamLinks, updateTeamVault
-} from '../firebase/firestore';
+import { createTeam, joinTeam, getUserProfile, sendTeamMessage, subscribeToTeamMessages, addTeamVaultFile, leaveTeam, getEvent, getUserRegistrations, addTeamTask, updateTeamTaskStatus, addTeamLink, subscribeToTeam, disbandTeam, updateTeamLinks, updateTeamVault } from '../firebase/firestore';
 
 export default function TeamWorkspace() {
   const { currentUser, userProfile, refreshProfile } = useAuth();
@@ -138,12 +132,12 @@ export default function TeamWorkspace() {
     if (!newTeamName.trim()) return alert("Enter team name!");
     setIsSubmitting(true);
     try {
-      await createTeam(currentUser.uid, newTeamName, selectedEventId || null);
+      await createTeam(newTeamName, selectedEventId || null);
       alert('Team created successfully!');
       await refreshProfile();
     } catch (err) {
       console.error(err);
-      alert('Failed to create team.');
+      alert(err.message || 'Failed to create team.');
     } finally {
       setIsSubmitting(false);
     }
@@ -154,12 +148,12 @@ export default function TeamWorkspace() {
     if (!inviteCodeInput.trim()) return alert("Enter invite code!");
     setIsSubmitting(true);
     try {
-      await joinTeam(currentUser.uid, inviteCodeInput.trim().toUpperCase());
+      await joinTeam(inviteCodeInput.trim().toUpperCase());
       alert('Successfully joined the team!');
       await refreshProfile();
     } catch (err) {
       console.error(err);
-      alert('Invalid code or failed to join.');
+      alert(err.message || 'Failed to join team.');
     } finally {
       setIsSubmitting(false);
     }
@@ -260,7 +254,7 @@ export default function TeamWorkspace() {
     if (!team?.id) return;
     if (window.confirm("Are you sure you want to leave this team?")) {
       try {
-        await leaveTeam(currentUser.uid, team.id);
+        await leaveTeam(team.id);
         alert('You have successfully left the team.');
         setTeam(null);
         setTeamMembers([]);
@@ -442,7 +436,7 @@ export default function TeamWorkspace() {
             </button>
           </div>
           <button style={{ 
-            background: 'white', color: 'var(--primary)', border: 'none', padding: '10px 20px', 
+            background: 'var(--surface)', color: 'var(--primary)', border: 'none', padding: '10px 20px',
             borderRadius: '12px', fontWeight: '700', fontSize: '14px', display: 'flex', alignItems: 'center', gap: '8px',
             cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', transition: 'transform 0.2s'
           }} 

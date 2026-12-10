@@ -2,6 +2,7 @@
 // Complete Firestore data layer — replaces all mock Node.js fetch() calls
 import {
   collection,
+  writeBatch,
   doc,
   getDoc,
   getDocs,
@@ -19,40 +20,40 @@ import {
   arrayUnion,
   arrayRemove,
 } from 'firebase/firestore';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './config';
+import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
+import { getToken } from 'firebase/app-check';
+import { apiOrigin, appCheck, auth, db, storage, useEmulators } from './config';
 
 // ─────────────────────────────────────────────
 // USERS
 // ─────────────────────────────────────────────
 
 export const getUserProfile = async (uid) => {
-  const snap = await getDoc(doc(db, 'users', uid));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  if (uid === auth.currentUser?.uid) {
+    const snap = await getDoc(doc(db, 'users', uid));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  }
+  const response = await postOrinAction(`/api/profiles/directory/${encodeURIComponent(uid)}`, {});
+  return response.json();
 };
 
-/** Get all users in the system (for search indexing) */
 export const getAllUsers = async () => {
-  const snap = await getDocs(collection(db, 'users'));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const response = await postOrinAction('/api/profiles/directory', {});
+  return (await response.json()).users;
 };
 
-/** Check if a username is unique */
-export const isUsernameUnique = async (username) => {
-  if (!username) return false;
-  const q = query(collection(db, 'users'), where('username', '==', username.trim().toLowerCase()));
-  const snap = await getDocs(q);
-  return snap.empty;
+export const isUsernameUnique = async username => {
+  const response = await postOrinAction('/api/profiles/username-availability', { username });
+  return (await response.json()).available;
 };
 
-/** Get user profile details by username */
-export const getUserProfileByUsername = async (username) => {
-  if (!username) return null;
-  const q = query(collection(db, 'users'), where('username', '==', username.trim().toLowerCase()));
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const docSnap = snap.docs[0];
-  return { id: docSnap.id, ...docSnap.data() };
+export const getUserProfileByUsername = async username => {
+  const endpoint = apiOrigin;
+  if (!username || !endpoint) return null;
+  const response = await fetch(new URL(`/api/profiles/public/${encodeURIComponent(username)}`, endpoint));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Unable to load this portfolio.');
+  return response.json();
 };
 
 export const updateUserProfile = async (uid, data) => {
@@ -70,6 +71,7 @@ export const updateUserProfile = async (uid, data) => {
 export const getAllEvents = async () => {
   const q = query(
     collection(db, 'events'),
+    where('status', 'in', ['Active', 'Published']),
     orderBy('createdAt', 'desc')
   );
   const snap = await getDocs(q);
@@ -82,35 +84,76 @@ export const getEvent = async (eventId) => {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 };
 
-/** Fetch events created by a specific organizer */
-export const getOrganizerEvents = async (organizerId) => {
-  const q = query(
-    collection(db, 'events'),
-    where('organizerId', '==', organizerId),
-    orderBy('createdAt', 'desc')
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+/** Read organizer-defined rounds. Legacy events retain their original labels. */
+export async function getEventRounds(event) {
+  if (event.roundSchemaVersion !== 1) {
+    return (event.rounds ?? []).filter(name => typeof name === 'string').map((name, index) => ({
+      id: `legacy-${index}`, name, type: name === 'Assessment' ? 'Quiz' : name,
+    }));
+  }
+  const rounds = await getDocs(query(collection(db, 'events', event.id, 'rounds'), orderBy('position')));
+  return rounds.docs.map(round => ({ ...round.data(), id: round.id }));
+}
+
+/** Fetch owned events and events accepted as a co-organizer. */
+export const getOrganizerEvents = async organizerId => {
+  const events = collection(db, 'events');
+  const { claims } = await auth.currentUser.getIdTokenResult();
+  const [owned, shared] = await Promise.all([
+    getDocs(query(events, where('organizerId', '==', organizerId), orderBy('createdAt', 'desc'))),
+    claims.verifiedInstitution ? getDocs(query(events, where('collaboratorIds', 'array-contains', organizerId),
+      where('institutionScope', '==', claims.verifiedInstitution))) : null,
+  ]);
+  return [...owned.docs, ...(shared?.docs ?? [])].map(item => ({ ...item.data(), id: item.id }))
+    .sort((first, second) => (second.createdAt?.toMillis?.() ?? 0) - (first.createdAt?.toMillis?.() ?? 0));
 };
+
+export async function eventCollaboratorAction(path, body = {}) {
+  const response = await postOrinAction(`/api/event-collaborators${path}`, body, true);
+  return response.status === 204 ? null : response.json();
+}
 
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
-  const ref = await addDoc(collection(db, 'events'), {
-    ...eventData,
+  const { claims } = await auth.currentUser.getIdTokenResult();
+  const { roundDefinitions = [], ...fields } = eventData;
+  const ref = doc(collection(db, 'events'));
+  const batch = writeBatch(db);
+  batch.set(ref, {
+    ...fields,
     organizerId,
+    institutionScope: claims.verifiedInstitution ?? null,
     currentRoundIndex: 0,
-    rounds: [
-      'Registration', 'Screening', 'Assessment',
-      'Submission', 'Review', 'Shortlisting',
-      'Final', 'Results', 'Certification',
-    ],
+    rounds: [],
+    roundSchemaVersion: 1,
     registeredCount: 0,
-    status: eventData.status || 'Active',
+    status: 'Draft',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  for (const [position, round] of roundDefinitions.entries()) {
+    const { id, ...definition } = round;
+    batch.set(doc(ref, 'rounds', id), { ...definition, position });
+  }
+  await batch.commit();
   return ref.id;
 };
+
+/** Update a draft and replace its changed round documents together. */
+export async function saveEventDraft(eventId, originalRounds, draft) {
+  const { roundDefinitions, ...fields } = draft;
+  const eventRef = doc(db, 'events', eventId);
+  const batch = writeBatch(db);
+  batch.update(eventRef, { ...fields, updatedAt: serverTimestamp() });
+  const retained = new Set(roundDefinitions.map(round => round.id));
+  for (const round of originalRounds) {
+    if (!retained.has(round.id)) batch.delete(doc(eventRef, 'rounds', round.id));
+  }
+  for (const [position, { id, ...round }] of roundDefinitions.entries()) {
+    batch.set(doc(eventRef, 'rounds', id), { ...round, position });
+  }
+  await batch.commit();
+}
 
 /** Update event data */
 export const updateEvent = async (eventId, data) => {
@@ -120,47 +163,91 @@ export const updateEvent = async (eventId, data) => {
   });
 };
 
-/** Advance event to next round */
-export const advanceEventRound = async (eventId) => {
-  await updateDoc(doc(db, 'events', eventId), {
-    currentRoundIndex: increment(1),
-    updatedAt: serverTimestamp(),
-  });
-};
+/** Advance once from the organizer's current view of the round. */
+export const advanceEventRound = (eventId, expectedIndex) =>
+  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/lifecycle`,
+    { action: 'advance-round', expectedIndex }, true);
 
 // ─────────────────────────────────────────────
 // REGISTRATIONS
 // ─────────────────────────────────────────────
 
-/** Register a user for an event */
-export const registerForEvent = async (eventId, userId, formData = {}) => {
-  const eventRef = doc(db, 'events', eventId);
-  const regRef = doc(db, 'events', eventId, 'registrations', userId);
+async function postOrinAction(path, body, attest = false) {
+  const endpoint = apiOrigin;
+  if (!endpoint || !auth.currentUser || (attest && !appCheck && !useEmulators)) {
+    throw new Error('ORIN API is unavailable in this environment.');
+  }
+  const headers = {
+    Authorization: `Bearer ${await auth.currentUser.getIdToken()}`,
+    'Content-Type': 'application/json',
+  };
+  if (attest) headers['X-Firebase-AppCheck'] = useEmulators ? 'orin-local-emulator' : (await getToken(appCheck)).token;
+  const response = await fetch(new URL(path, endpoint), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message || 'ORIN API request failed.');
+  }
+  return response;
+}
 
-  const existingReg = await getDoc(regRef);
-  if (existingReg.exists()) throw new Error('Already registered');
-
-  await setDoc(regRef, {
-    userId,
-    eventId,
-    status: 'Approved',
-    formData,
-    registeredAt: serverTimestamp(),
+/** Register the signed-in user for an event. */
+export const registerForEvent = (eventId, registrationData) =>
+  postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}`, {
+    registrationData,
+    consent: true,
   });
 
-  // Increment event registered count
-  await updateDoc(eventRef, { registeredCount: increment(1) });
-
-  // Add to user's registered events list
-  await updateDoc(doc(db, 'users', userId), {
-    registeredEvents: arrayUnion(eventId),
-  });
+export const getEventMetrics = async eventId => {
+  const response = await postOrinAction(`/api/event-metrics/${encodeURIComponent(eventId)}`, {}, true);
+  return response.json();
 };
+
+export const getEventTrends = async eventId => {
+  const response = await postOrinAction(`/api/event-metrics/${encodeURIComponent(eventId)}/trends`, {}, true);
+  return response.json();
+};
+
+export async function recordEventView(eventId) {
+  const response = await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, {}, true);
+  return (await response.json()).views;
+}
+
+export const checkEventReadiness = async event => {
+  const response = await postOrinAction('/api/event-publication/check', event, true);
+  return (await response.json()).issues;
+};
+
+export const changeEventLifecycle = (eventId, action) =>
+  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/lifecycle`, { action }, true);
+
+export const publishEvent = eventId =>
+  postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/publish`, {}, true);
+
+export const cancelRegistration = eventId =>
+  postOrinAction(`/api/firebase-registrations/${encodeURIComponent(eventId)}/cancel`, {});
 
 /** Get registrations for an event (organizer view) */
 export const getEventRegistrations = async (eventId) => {
   const snap = await getDocs(collection(db, 'events', eventId, 'registrations'));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return snap.docs.map(snapshot => {
+    const registration = snapshot.data();
+    const details = registration.formData?.registrationData;
+    return {
+      id: snapshot.id,
+      ...registration,
+      autoFilledProfile: registration.autoFilledProfile ?? (details ? {
+        name: [details.firstName, details.lastName].filter(Boolean).join(' '),
+        email: details.email,
+        institution: details.institute,
+        degreeProgram: details.course,
+        academicYear: details.gradYear,
+      } : {}),
+    };
+  });
 };
 
 /** Get a user's registered events */
@@ -212,50 +299,65 @@ export const addCertificate = async (userId, certData) => {
 };
 
 /** Update registration status (organizer: Approved, Rejected, Waitlisted) */
-export const updateRegistrationStatus = async (eventId, userId, status) => {
-  await updateDoc(doc(db, 'events', eventId, 'registrations', userId), {
-    status,
-    updatedAt: serverTimestamp(),
-  });
+export const updateRegistrationStatuses = async (eventId, userIds, status) => {
+  const response = await postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/bulk-decisions`,
+    { userIds, status }, true,
+  );
+  return (await response.json()).results;
 };
+
+export const updateRegistrationStatus = (eventId, userId, status) =>
+  postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,
+    { status },
+    true,
+  );
 
 // ─────────────────────────────────────────────
 // SUBMISSIONS
 // ─────────────────────────────────────────────
 
-/** Submit a project (link-based) */
-export const submitProject = async (eventId, userId, submissionData) => {
-  const subRef = doc(db, 'events', eventId, 'submissions', userId);
-  await setDoc(subRef, {
-    userId,
-    eventId,
-    ...submissionData,
-    status: 'Submitted',
-    submittedAt: serverTimestamp(),
-    versions: [{ ...submissionData, timestamp: new Date().toISOString() }],
+/** Save a draft or final submission through the trusted API. */
+export const submitProject = (eventId, submissionData) =>
+  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}`, submissionData);
+
+/** Prefer authored round records while preserving drafts created before round scoping. */
+export async function getRoundSubmission(eventId, uid, roundId) {
+  const projects = collection(db, 'events', eventId, 'submissions');
+  const legacy = await getDoc(doc(projects, uid));
+  if (!roundId || (legacy.exists() && legacy.get('roundId') === roundId)) {
+    return legacy.exists() ? legacy.data() : null;
+  }
+  const current = await getDoc(doc(projects, `${uid}~${roundId}`));
+  return current.exists() ? current.data() : null;
+}
+
+/** Upload project content without creating a public download link. */
+export const uploadSubmissionFile = (eventId, userId, file, onProgress, roundId) => {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-150);
+  const path = `submissions/${eventId}/${userId}/${roundId ? `rounds/${roundId}/` : ''}${crypto.randomUUID()}_${safeName}`;
+  const task = uploadBytesResumable(ref(storage, path), file);
+  return new Promise((resolve, reject) => {
+    task.on('state_changed', snapshot => {
+      onProgress?.((snapshot.bytesTransferred / snapshot.totalBytes) * 100);
+    }, reject, () => resolve(path));
   });
 };
 
-/** Upload a file to Firebase Storage and return download URL */
-export const uploadSubmissionFile = async (eventId, userId, file, onProgress) => {
-  const path = `submissions/${eventId}/${userId}/${Date.now()}_${file.name}`;
-  const fileRef = ref(storage, path);
-  const uploadTask = uploadBytesResumable(fileRef, file);
-
-  return new Promise((resolve, reject) => {
-    uploadTask.on(
-      'state_changed',
-      (snapshot) => {
-        const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        if (onProgress) onProgress(progress);
-      },
-      reject,
-      async () => {
-        const url = await getDownloadURL(uploadTask.snapshot.ref);
-        resolve(url);
-      }
-    );
-  });
+export const downloadSubmissionFile = async file => {
+  if (!file.path) {
+    if (typeof file.url !== 'string' || !file.url.startsWith('https://')) throw new Error('File unavailable.');
+    window.open(file.url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  const blob = await getBlob(ref(storage, file.path), 50 * 1024 * 1024);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
 
 /** Get all submissions for an event (organizer/judge view) */
@@ -264,62 +366,36 @@ export const getEventSubmissions = async (eventId) => {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
 
-/** Save evaluation/rubric score */
-export const evaluateSubmission = async (eventId, userId, evaluation) => {
-  await updateDoc(doc(db, 'events', eventId, 'submissions', userId), {
-    ...evaluation,
-    status: evaluation.isShortlisted ? 'Shortlisted' : 'Evaluated',
-    evaluatedAt: serverTimestamp(),
-  });
+/** Save a verified organizer's evaluation. */
+export const evaluateSubmission = (eventId, userId, evaluation) =>
+  postOrinAction(
+    `/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/evaluate`,
+    evaluation,
+    true,
+  );
+
+export const publishEventResults = eventId =>
+  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/publish-results`, {}, true);
+
+export const getEventResult = async (eventId, uid) => {
+  const snapshot = await getDoc(doc(db, 'events', eventId, 'results', uid));
+  return snapshot.exists() ? snapshot.data() : null;
 };
 
 // ─────────────────────────────────────────────
 // TEAMS
 // ─────────────────────────────────────────────
 
-/** Get a team by id */
-export const getTeam = async (teamId) => {
-  const snap = await getDoc(doc(db, 'teams', teamId));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+/** Create a team for the signed-in member. */
+export const createTeam = async (name, eventId) => {
+  const response = await postOrinAction('/api/teams/create', { name, eventId });
+  return response.json();
 };
 
-/** Get all teams associated with a specific event */
-export const getEventTeams = async (eventId) => {
-  const q = query(collection(db, 'teams'), where('eventId', '==', eventId));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-};
-
-/** Create a new team */
-export const createTeam = async (leaderId, teamName, eventId) => {
-  const inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-  const ref = doc(collection(db, 'teams'));
-  await setDoc(ref, {
-    name: teamName,
-    leaderId,
-    eventId: eventId || null,
-    memberIds: [leaderId],
-    inviteCode,
-    tasks: [],
-    links: [],
-    vault: [],
-    createdAt: serverTimestamp(),
-  });
-  await setDoc(doc(db, 'users', leaderId), { teamId: ref.id }, { merge: true });
-  return { id: ref.id, inviteCode };
-};
-
-/** Join a team via invite code */
-export const joinTeam = async (userId, inviteCode) => {
-  const q = query(collection(db, 'teams'), where('inviteCode', '==', inviteCode));
-  const snap = await getDocs(q);
-  if (snap.empty) throw new Error('Invalid invite code');
-  const teamDoc = snap.docs[0];
-  await updateDoc(doc(db, 'teams', teamDoc.id), {
-    memberIds: arrayUnion(userId),
-  });
-  await setDoc(doc(db, 'users', userId), { teamId: teamDoc.id }, { merge: true });
-  return { id: teamDoc.id, ...teamDoc.data() };
+/** Join a team using its invitation code. */
+export const joinTeam = async code => {
+  const response = await postOrinAction('/api/teams/join', { code });
+  return response.json();
 };
 
 export const subscribeToTeam = (teamId, callback) => {
@@ -332,20 +408,8 @@ export const subscribeToTeam = (teamId, callback) => {
   });
 };
 
-export const disbandTeam = async (teamId) => {
-  const teamRef = doc(db, 'teams', teamId);
-  const teamSnap = await getDoc(teamRef);
-  if (!teamSnap.exists()) return;
-  const memberIds = teamSnap.data().memberIds || [];
-  
-  // Remove teamId reference from all members
-  await Promise.all(
-    memberIds.map(id => setDoc(doc(db, 'users', id), { teamId: null }, { merge: true }))
-  );
-  
-  // Delete the team document
-  await deleteDoc(teamRef);
-};
+export const disbandTeam = teamId =>
+  postOrinAction(`/api/teams/${encodeURIComponent(teamId)}/disband`, {});
 
 export const updateTeamLinks = async (teamId, linksArray) => {
   await updateDoc(doc(db, 'teams', teamId), {
@@ -385,17 +449,8 @@ export const subscribeToTeamMessages = (teamId, callback) => {
 // NOTIFICATIONS
 // ─────────────────────────────────────────────
 
-/** Add a notification to a user's subcollection */
-export const addNotification = async (userId, notification) => {
-  await addDoc(collection(db, 'users', userId, 'notifications'), {
-    ...notification,
-    read: false,
-    createdAt: serverTimestamp(),
-  });
-};
-
 /** Subscribe to a user's notifications (real-time) */
-export const subscribeToNotifications = (userId, callback) => {
+export const subscribeToNotifications = (userId, callback, onError) => {
   const q = query(
     collection(db, 'users', userId, 'notifications'),
     orderBy('createdAt', 'desc'),
@@ -403,7 +458,7 @@ export const subscribeToNotifications = (userId, callback) => {
   );
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  });
+  }, onError);
 };
 
 /** Mark a notification as read */
@@ -446,29 +501,32 @@ export const getAnnouncements = async (eventId) => {
 // CERTIFICATES
 // ─────────────────────────────────────────────
 
-/** Issue a certificate for a user */
-export const issueCertificate = async (eventId, userId, eventTitle, participantName) => {
-  const certId = `ORIN-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-  await setDoc(doc(db, 'certificates', certId), {
-    certId,
-    eventId,
-    userId,
-    eventTitle,
-    participantName,
-    issuedAt: serverTimestamp(),
-    verified: true,
-  });
-  await updateDoc(doc(db, 'users', userId), {
-    certificates: increment(1),
-    earnedCertificates: arrayUnion(certId),
-  });
-  return certId;
+/** Issue a verified credential to an eligible participant. */
+export const issueCertificate = async (eventId, userId) => {
+  const response = await postOrinAction(
+    `/api/credentials/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/issue`,
+    {},
+    true,
+  );
+  return (await response.json()).certId;
 };
 
-/** Verify a certificate */
+export const revokeCertificate = (certId) =>
+  postOrinAction(`/api/credentials/${encodeURIComponent(certId)}/revoke`, {}, true);
+
+function credentialUrl(certId, suffix = '') {
+  const endpoint = apiOrigin;
+  if (!endpoint) throw new Error('The credential registry is unavailable in this environment.');
+  return new URL(`/api/credentials/${encodeURIComponent(certId)}${suffix}`, endpoint);
+}
+
+export const certificatePdfUrl = certId => credentialUrl(certId, '/pdf').href;
+
 export const verifyCertificate = async (certId) => {
-  const snap = await getDoc(doc(db, 'certificates', certId));
-  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+  const response = await fetch(credentialUrl(certId));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Unable to read the credential registry.');
+  return response.json();
 };
 
 /** Upload an event banner to Firebase Storage */
@@ -524,16 +582,8 @@ export const addTeamVaultFile = async (teamId, fileData) => {
 };
 
 /** Leave a team workspace */
-export const leaveTeam = async (userId, teamId) => {
-  await updateDoc(doc(db, 'teams', teamId), {
-    memberIds: arrayRemove(userId),
-    updatedAt: serverTimestamp(),
-  });
-  await updateDoc(doc(db, 'users', userId), {
-    teamId: null,
-    updatedAt: serverTimestamp(),
-  });
-};
+export const leaveTeam = teamId =>
+  postOrinAction(`/api/teams/${encodeURIComponent(teamId)}/leave`, {});
 
 /** Get all communities */
 export const getCommunities = async () => {
@@ -630,13 +680,12 @@ export const getAssessment = async (eventId, userId) => {
 };
 
 /** Check in a participant */
-export const checkInParticipant = async (eventId, userId) => {
-  await updateDoc(doc(db, 'events', eventId, 'registrations', userId), {
-    checkedIn: true,
-    checkedInAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-};
+export const checkInParticipant = (eventId, userId) =>
+  postOrinAction(
+    `/api/registration-review/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}`,
+    { action: 'check-in' },
+    true,
+  );
 
 /** Post an emergency alert for an event */
 export const addEmergencyAlert = async (eventId, message) => {
@@ -754,3 +803,44 @@ export const getUserSavedEvents = async (userId) => {
 };
 
 
+
+export const assignProjectEvaluator = (eventId, userId, email) =>
+  postOrinAction(`/api/projects/${encodeURIComponent(eventId)}/${encodeURIComponent(userId)}/assign`, { email }, true);
+
+export const getEvaluationQueue = async () => {
+  const response = await postOrinAction('/api/projects/evaluator/queue', {}, true);
+  return (await response.json()).assignments;
+};
+
+export const submitAssignedEvaluation = (eventId, submissionUid, evaluation) =>
+  postOrinAction(
+    `/api/projects/evaluator/${encodeURIComponent(eventId)}/${encodeURIComponent(submissionUid)}`,
+    evaluation,
+    true,
+  );
+
+export const getGovernanceOverview = async (college = '') => {
+  const response = await postOrinAction('/api/governance/overview', { college }, true);
+  return response.json();
+};
+
+export const governanceAction = (path, body) => postOrinAction(`/api/governance${path}`, body, true);
+
+
+export const getAttendancePass = async eventId => {
+  const response = await postOrinAction(`/api/attendance/${encodeURIComponent(eventId)}/pass`, {});
+  return response.json();
+};
+
+
+export const requestAccountDeletion = () => postOrinAction('/api/account/deletion-request', {});
+
+export const downloadAccountData = async () => {
+  const response = await postOrinAction('/api/account/export', {});
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'orin-account-data.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};

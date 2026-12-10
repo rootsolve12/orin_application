@@ -1,5 +1,5 @@
 # Use minimal Alpine-based Node.js image
-FROM node:20-alpine
+FROM node:22-alpine
 
 # Create non-root user for security
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
@@ -10,7 +10,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install production dependencies only
-RUN npm ci --only=production --ignore-scripts && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Copy application code
 COPY . .

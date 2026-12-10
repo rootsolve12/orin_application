@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { CheckCircle, ShieldCheck, Download, Award, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
-import { verifyCertificate } from '../firebase/firestore';
+import { CheckCircle, ShieldCheck, Download, Award, AlertTriangle, Loader2 } from 'lucide-react';
+import { certificatePdfUrl, verifyCertificate } from '../firebase/firestore';
 
 export default function CertificateVerify() {
   const { id } = useParams();
@@ -45,7 +45,7 @@ export default function CertificateVerify() {
 
   if (error) {
     return (
-      <div style={{ maxWidth: '500px', margin: '80px auto', textAlign: 'center', padding: '32px', background: 'white', borderRadius: '16px', border: '1px solid #F8D7DA', boxShadow: '0 8px 24px rgba(0,0,0,0.02)' }}>
+      <div style={{ maxWidth: '500px', margin: '80px auto', textAlign: 'center', padding: '32px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid #F8D7DA', boxShadow: '0 8px 24px rgba(0,0,0,0.02)' }}>
         <AlertTriangle size={48} color="#DC3545" style={{ marginBottom: '16px' }} />
         <h2 style={{ fontSize: '20px', fontWeight: '800', color: '#842029', marginBottom: '8px' }}>Verification Failed</h2>
         <p style={{ fontSize: '14px', color: '#842029', marginBottom: '24px', lineHeight: '1.5' }}>{error}</p>
@@ -110,7 +110,7 @@ export default function CertificateVerify() {
         </div>
 
         {/* QR Code */}
-        <div style={{ position: 'absolute', bottom: '28px', left: '50%', transform: 'translateX(-50%)', background: 'white', padding: '8px', border: '1px solid #E5D5C5', borderRadius: '6px' }}>
+        <div style={{ position: 'absolute', bottom: '28px', left: '50%', transform: 'translateX(-50%)', background: 'var(--surface)', padding: '8px', border: '1px solid #E5D5C5', borderRadius: '6px' }}>
           <img 
             src={`https://api.qrserver.com/v1/create-qr-code/?size=70x70&data=${encodeURIComponent(window.location.href)}`} 
             alt="Verify QR" 
@@ -121,10 +121,10 @@ export default function CertificateVerify() {
       </div>
 
       <div style={{ marginTop: '40px', display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
-        <button className="btn-primary" onClick={() => window.print()} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
-          <Download size={18} /> Print Certificate
-        </button>
-        <button onClick={handleCopyVerifyLink} className="btn-primary" style={{ background: 'white', color: 'var(--text)', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
+        <a className="btn-primary" href={certificatePdfUrl(certData.certId)} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
+          <Download size={18} /> Download PDF
+        </a>
+        <button onClick={handleCopyVerifyLink} className="btn-primary" style={{ background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px' }}>
           <CheckCircle size={18} color="#28A745" /> Copy Verification Link
         </button>
       </div>

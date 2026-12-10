@@ -1,0 +1,8 @@
+<resources>
+    <color name="orin_launcher_background">#352477</color>
+    <style name="Theme.Orin.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/orin_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/orin_mark</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.Light.NoActionBar</item>
+    </style>
+</resources>

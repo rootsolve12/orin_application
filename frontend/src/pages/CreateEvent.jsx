@@ -1,19 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff,
-  Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Trophy, User, 
-  Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, 
-  FileText, CheckCircle2, Shield, Settings2, Info, ArrowRight, Save, Layout
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams, Link } from 'react-router-dom';
+import { Check, ChevronRight, ChevronLeft, Sparkles, Plus, Trash2, Eye, EyeOff, Image as ImageIcon, Calendar, MapPin, Globe, Award, Users, Zap, HelpCircle, X, Navigation, LayoutTemplate, Briefcase, FileText, Shield, Info, Save, Layout } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { createEvent, uploadEventBanner, updateUserProfile } from '../firebase/firestore';
+import { checkEventReadiness, publishEvent, createEvent, uploadEventBanner, getEvent, getEventRounds, saveEventDraft, updateEvent } from '../firebase/firestore';
+import EventContentEditor from '../components/EventContentEditor';
+import EventRoundEditor from '../components/EventRoundEditor';
+import './event-workspace.css';
 import EventCard from '../components/EventCard';
 
 const PHASES = [
   { id: 'identity', label: 'Identity & Vibe', icon: Sparkles, desc: 'Core details & branding' },
   { id: 'logistics', label: 'Logistics', icon: Navigation, desc: 'Time, venue & limits' },
   { id: 'rules', label: 'Rules & Roster', icon: Shield, desc: 'Eligibility & teams' },
+  { id: 'rounds', label: 'Rounds', icon: Calendar, desc: 'Competition schedule' },
+  { id: 'content', label: 'Event information', icon: Info, desc: 'Optional event sections' },
   { id: 'delivery', label: 'Assessments', icon: Award, desc: 'Submissions & FAQs' }
 ];
 
@@ -46,28 +46,101 @@ const TEMPLATES = [
   }
 ];
 
+const editableFields = [
+  'title', 'category', 'difficulty', 'tags', 'bannerUrl', 'date', 'endDate', 'startTime', 'endTime', 'description', 'eligibility',
+  'degreeFilter', 'minAcademicYear', 'mode', 'location', 'hallDetails', 'registrationDeadline', 'maxCapacity',
+  'waitlistEnabled', 'registrationFeeType', 'registrationFeeAmount', 'isTeamEvent', 'minTeamSize', 'maxTeamSize',
+  'faqs', 'resources', 'assessmentType', 'assessmentGuidelines', 'submissionType', 'notificationPrefs',
+  'rules', 'submissionGuidelines', 'theme', 'tracks', 'gallery', 'contacts', 'rewards', 'host',
+];
+
+function localDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isFinite(+date) ? new Date(+date - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '';
+}
+
 export default function CreateEvent() {
+  const { id } = useParams();
+  const { currentUser } = useAuth();
+  return id ? <EditEvent key={id} id={id} uid={currentUser?.uid} /> : <EventWizard />;
+}
+
+function EditEvent({ id, uid }) {
+  const [state, setState] = useState(null);
+  useEffect(() => {
+    let stopped = false;
+    getEvent(id).then(async event => {
+      if (!event || event.organizerId !== uid) return { error: true };
+      if (['Published', 'Active', 'Paused'].includes(event.status) && event.moderationStatus !== 'Paused') {
+        return { published: event };
+      }
+      if (event.status !== 'Draft' || event.roundSchemaVersion !== 1) return { error: true };
+      const rounds = await getEventRounds(event);
+      return { fields: Object.fromEntries(editableFields.filter(key => key in event).map(key => [key, event[key]])), rounds };
+    }).then(data => { if (!stopped) setState(data); })
+      .catch(() => { if (!stopped) setState({ error: true }); });
+    return () => { stopped = true; };
+  }, [id, uid]);
+  if (!state) return <p className="event-workspace" aria-busy="true">Loading event draft…</p>;
+  if (state.error) return <p className="event-workspace">This draft could not be opened. <Link to="/organizer">Back to events</Link></p>;
+  if (state.published) return <PublishedContentEditor event={state.published} />;
+  return <EventWizard draftId={id} initial={state.fields} originalRounds={state.rounds} />;
+}
+
+const contentFields = [
+  'title', 'description', 'theme', 'rules', 'submissionGuidelines', 'tracks', 'gallery', 'contacts', 'rewards', 'host',
+];
+
+function PublishedContentEditor({ event }) {
   const navigate = useNavigate();
-  const { currentUser, userProfile, refreshProfile } = useAuth();
+  const [fields, setFields] = useState(() => Object.fromEntries(contentFields.filter(key => key in event).map(key => [key, event[key]])));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const change = (key, value) => setFields(previous => ({ ...previous, [key]: value }));
+
+  async function save(submit) {
+    submit.preventDefault();
+    if (!fields.title?.trim() || !fields.description?.trim()) return;
+    setSaving(true);
+    setError('');
+    try {
+      await updateEvent(event.id, { ...fields, title: fields.title.trim() });
+      navigate(`/organizer/events/${event.id}`);
+    } catch (cause) { setError(cause.message); }
+    finally { setSaving(false); }
+  }
+
+  return <main className="event-workspace">
+    <header className="event-hero">
+      <Link to={`/organizer/events/${event.id}`}>Back to command center</Link>
+      <h1>Edit published content</h1>
+      <p>Update the information students see. The saved round schedule and existing registrations are preserved.</p>
+    </header>
+    <form className="event-panel" onSubmit={save}>
+      <div className="round-editor">
+        <label>Title<input required maxLength={160} value={fields.title || ''} onChange={input => change('title', input.target.value)} /></label>
+        <label>Overview (Markdown)<textarea required rows="5" maxLength={12000} value={fields.description || ''} onChange={input => change('description', input.target.value)} /></label>
+      </div>
+      <EventContentEditor event={fields} onChange={change} />
+      {error && <p role="alert">{error}</p>}
+      <button disabled={saving}>{saving ? 'Saving…' : 'Save published content'}</button>
+    </form>
+  </main>;
+}
+
+function EventWizard({ draftId, initial, originalRounds = [] }) {
+  const navigate = useNavigate();
+  const { currentUser, userProfile } = useAuth();
   
   const [currentPhase, setCurrentPhase] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isGeneratingFaqs, setIsGeneratingFaqs] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [showLivePreview, setShowLivePreview] = useState(window.innerWidth > 1024);
   const [hasAppliedTemplate, setHasAppliedTemplate] = useState(false);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
-  // Auto-upgrade user to organizer role in Firestore if they are logged in as a participant
-  useEffect(() => {
-    if (currentUser && userProfile && userProfile.role !== 'organizer') {
-      updateUserProfile(currentUser.uid, { role: 'organizer' }).then(() => {
-        refreshProfile();
-      });
-    }
-  }, [currentUser, userProfile, refreshProfile]);
 
   // Layout responsiveness
   useEffect(() => {
@@ -82,8 +155,10 @@ export default function CreateEvent() {
 
   // Form State
   const [formData, setFormData] = useState({
+    roundDefinitions: originalRounds.map(round => ({ ...round, startsAt: localDateTime(round.startsAt), endsAt: localDateTime(round.endsAt) })),
     title: '',
     category: 'Hackathons',
+    difficulty: '',
     tags: '',
     bannerUrl: '',
     date: '',
@@ -99,17 +174,19 @@ export default function CreateEvent() {
     hallDetails: '',
     registrationDeadline: '',
     maxCapacity: 100,
+    waitlistEnabled: false,
     registrationFeeType: 'Free',
     registrationFeeAmount: 0,
     isTeamEvent: false,
     minTeamSize: 2,
     maxTeamSize: 4,
-    faqs: [{ q: 'Do I need a team to participate?', a: 'You can register individually or with a team.' }],
-    resources: [{ title: 'Official Guide', url: 'https://docs.google.com/' }],
+    faqs: [],
+    resources: [],
     assessmentType: 'Quiz',
     assessmentGuidelines: '',
     submissionType: 'GitHub Repo & Demo Video',
-    notificationPrefs: 'Email & Push Notifications'
+    notificationPrefs: 'Email & Push Notifications',
+    ...initial
   });
 
   const handleChange = (e) => {
@@ -192,32 +269,10 @@ export default function CreateEvent() {
     }
   };
 
-  const handleAIGenerate = () => {
-    if (!formData.title) return alert("Please enter a title first!");
-    setIsGenerating(true);
-    setTimeout(() => {
-      setFormData(prev => ({
-        ...prev,
-        description: `Welcome to **${formData.title}**! This premier ${formData.category.toLowerCase()} event brings together top minds to solve complex challenges. Expect intensive collaboration, mentorship from industry leaders, and amazing prizes. \n\n### Key Themes:\n- Artificial Intelligence & Machine Learning\n- Next-Gen User Experience\n- Sustainable & Impact Tech\n\nJoin us to build, learn, and showcase your potential!`
-      }));
-      setIsGenerating(false);
-    }, 1200);
-  };
-
-  const handleAiFaqGenerate = () => {
-    if (!formData.title) return alert("Please enter an event title in Step 1 first!");
-    setIsGeneratingFaqs(true);
-    setTimeout(() => {
-      const generated = [
-        { q: `Who is eligible for ${formData.title}?`, a: `This is a ${formData.category.toLowerCase()} event. Eligibility: ${formData.eligibility}.${formData.degreeFilter ? ` Restricted to ${formData.degreeFilter} students.` : ''}` },
-        { q: `What is the format of this event?`, a: `The event will be held in ${formData.mode} format. Location details: ${formData.location || 'To be shared upon onboarding'}.` },
-        { q: `Is there a registration fee?`, a: formData.registrationFeeType === 'Free' ? `No, registration for ${formData.title} is completely free of charge.` : `Yes, the registration fee is ₹${formData.registrationFeeAmount}.` },
-        { q: `How do team formations work?`, a: formData.isTeamEvent ? `Teams can have between ${formData.minTeamSize} and ${formData.maxTeamSize} members.` : `This is an individual event. Team participation is not enabled.` }
-      ];
-      setFormData(prev => ({ ...prev, faqs: generated }));
-      setIsGeneratingFaqs(false);
-    }, 1500);
-  };
+  const insertDescriptionOutline = () => setFormData(previous => ({
+    ...previous,
+    description: previous.description || '## About the event\n\n## What participants will do\n\n## What to bring',
+  }));
 
   // Arrays Manager
   const handleFaqChange = (index, field, value) => {
@@ -228,24 +283,24 @@ export default function CreateEvent() {
   const addFaq = () => setFormData(prev => ({ ...prev, faqs: [...prev.faqs, { q: '', a: '' }] }));
   const removeFaq = (index) => setFormData(prev => ({ ...prev, faqs: prev.faqs.filter((_, i) => i !== index) }));
 
-  const handleResourceChange = (index, field, value) => {
-    const updated = [...formData.resources];
-    updated[index][field] = value;
-    setFormData(prev => ({ ...prev, resources: updated }));
-  };
-  const addResource = () => setFormData(prev => ({ ...prev, resources: [...prev.resources, { title: '', url: '' }] }));
-  const removeResource = (index) => setFormData(prev => ({ ...prev, resources: prev.resources.filter((_, i) => i !== index) }));
 
   // Saving
+  const eventDraft = () => ({ ...formData, roundDefinitions: formData.roundDefinitions.map(round => ({
+    ...round, startsAt: round.startsAt ? new Date(round.startsAt).toISOString() : '',
+    endsAt: round.endsAt ? new Date(round.endsAt).toISOString() : '',
+  })), hostingCollege: userProfile?.institution || '' });
+
+  const save = async event => {
+    if (!draftId) return createEvent(currentUser.uid, event);
+    await saveEventDraft(draftId, originalRounds, event);
+    return draftId;
+  };
+
   const handleSaveDraft = async () => {
     if (!formData.title) return alert("Event Title is required to save a draft!");
     setIsSaving(true);
     try {
-      await createEvent(currentUser.uid, { 
-        ...formData, 
-        hostingCollege: userProfile?.institution || '',
-        status: 'Draft' 
-      });
+      await save(eventDraft());
       navigate('/organizer');
     } catch (err) {
       console.error(err);
@@ -260,15 +315,22 @@ export default function CreateEvent() {
     if (!formData.date) return alert("Start Date is required!");
     setIsSaving(true);
     try {
-      await createEvent(currentUser.uid, { 
-        ...formData, 
-        hostingCollege: userProfile?.institution || '',
-        status: 'Published' 
-      });
+      const event = eventDraft();
+      const issues = await checkEventReadiness(event);
+      if (issues.length) {
+        alert(issues.join('\n'));
+        return;
+      }
+      const eventId = await save(event);
+      try {
+        await publishEvent(eventId);
+      } catch (error) {
+        alert(`Draft saved. ${error.message}`);
+      }
       navigate('/organizer');
     } catch (err) {
       console.error(err);
-      alert("Error publishing event.");
+      alert(err.message || "Error publishing event.");
     } finally {
       setIsSaving(false);
     }
@@ -288,7 +350,7 @@ export default function CreateEvent() {
                 {TEMPLATES.map((tpl, i) => (
                   <button 
                     key={i} onClick={() => applyTemplate(tpl.preset)}
-                    style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '12px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', cursor: 'pointer', textAlign: 'left', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.02)' }}
+                    style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '12px', padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px', cursor: 'pointer', textAlign: 'left', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.02)' }}
                     onMouseOver={e => e.currentTarget.style.borderColor = 'var(--primary)'}
                     onMouseOut={e => e.currentTarget.style.borderColor = 'var(--border-light)'}
                   >
@@ -303,7 +365,7 @@ export default function CreateEvent() {
             </div>
           )}
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><FileText size={16} /> Basic Information</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -318,6 +380,12 @@ export default function CreateEvent() {
                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
+                <label className="form-label">Difficulty
+                  <select name="difficulty" value={formData.difficulty} onChange={handleChange} className="form-input">
+                    <option value="">Unspecified</option>
+                    {['Beginner', 'Intermediate', 'Advanced'].map(level => <option key={level}>{level}</option>)}
+                  </select>
+                </label>
                 <div>
                   <label className="form-label">Keywords / Tags (comma separated)</label>
                   <input type="text" name="tags" value={formData.tags} onChange={handleChange} className="form-input" placeholder="AI, Web3, Innovation" />
@@ -326,7 +394,7 @@ export default function CreateEvent() {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><ImageIcon size={16} /> Visual Branding</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ position: 'relative', width: '100%', height: '180px', borderRadius: '12px', background: 'var(--bg-light)', border: '2px dashed var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
@@ -355,11 +423,11 @@ export default function CreateEvent() {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h4 style={{ fontSize: '14px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}><Info size={16} /> Event Description</h4>
-              <button onClick={handleAIGenerate} disabled={isGenerating} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
-                <Sparkles size={12} /> {isGenerating ? 'Generating...' : 'Auto-Generate with AI'}
+              <button onClick={insertDescriptionOutline} disabled={Boolean(formData.description)} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
+                <Sparkles size={12} /> Insert markdown outline
               </button>
             </div>
             <textarea name="description" value={formData.description} onChange={handleChange} className="form-input" rows="8" placeholder="Describe the objectives, schedule highlights, and prizes..." style={{ resize: 'vertical' }} />
@@ -369,7 +437,7 @@ export default function CreateEvent() {
       
       case 1: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Calendar size={16} /> Schedule Overview</h4>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
               <div>
@@ -391,7 +459,7 @@ export default function CreateEvent() {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><MapPin size={16} /> Venue & Mode</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -422,7 +490,7 @@ export default function CreateEvent() {
             </div>
           </div>
           
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={16} /> Capacity & Registration</h4>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
               <div>
@@ -433,6 +501,10 @@ export default function CreateEvent() {
                 <label className="form-label">Max Capacity (Pax)</label>
                 <input type="number" name="maxCapacity" value={formData.maxCapacity} onChange={handleChange} className="form-input" />
               </div>
+              <label>
+                <input type="checkbox" name="waitlistEnabled" checked={formData.waitlistEnabled} onChange={handleChange} />
+                {' '}Enable automatic waitlist promotion when a seat opens
+              </label>
             </div>
           </div>
         </div>
@@ -440,7 +512,7 @@ export default function CreateEvent() {
 
       case 2: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Shield size={16} /> Eligibility Criteria</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -472,7 +544,7 @@ export default function CreateEvent() {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={16} /> Team Settings</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--bg-light)', padding: '16px', borderRadius: '12px', cursor: 'pointer' }}>
@@ -501,7 +573,7 @@ export default function CreateEvent() {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Award size={16} /> Registration Fees</h4>
             <div style={{ display: 'flex', gap: '12px', marginBottom: '16px' }}>
               {['Free', 'Paid'].map(fee => (
@@ -521,9 +593,13 @@ export default function CreateEvent() {
         </div>
       );
 
-      case 3: return (
+      case 3: return <EventRoundEditor rounds={formData.roundDefinitions}
+        onChange={roundDefinitions => setFormData(previous => ({ ...previous, roundDefinitions }))} />;
+      case 4: return <EventContentEditor event={formData}
+        onChange={(key, value) => setFormData(previous => ({ ...previous, [key]: value }))} />;
+      case 5: return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', animation: 'fadeIn 0.3s ease-in-out' }}>
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}><FileText size={16} /> Deliverables</h4>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '16px' }}>
               <div>
@@ -547,27 +623,24 @@ export default function CreateEvent() {
             </div>
           </div>
 
-          <div style={{ background: 'white', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', boxShadow: '0 4px 15px rgba(0,0,0,0.02)', border: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h4 style={{ fontSize: '14px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}><HelpCircle size={16} /> Frequently Asked Questions</h4>
-              <button onClick={handleAiFaqGenerate} disabled={isGeneratingFaqs} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'linear-gradient(90deg, #7B61FF, #00C9FF)', color: 'white', border: 'none', padding: '6px 12px', borderRadius: '8px', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>
-                <Sparkles size={12} /> {isGeneratingFaqs ? 'Drafting...' : 'Auto-Draft FAQs'}
-              </button>
             </div>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {formData.faqs.map((faq, index) => (
                 <div key={index} style={{ display: 'flex', gap: '12px', background: 'var(--bg-light)', padding: '16px', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <input type="text" value={faq.q} onChange={e => handleFaqChange(index, 'q', e.target.value)} className="form-input" placeholder="Question" style={{ background: 'white' }} />
-                    <textarea value={faq.a} onChange={e => handleFaqChange(index, 'a', e.target.value)} className="form-input" placeholder="Answer" rows="2" style={{ background: 'white', resize: 'vertical' }} />
+                    <input type="text" value={faq.q} onChange={e => handleFaqChange(index, 'q', e.target.value)} className="form-input" placeholder="Question" style={{ background: 'var(--surface)' }} />
+                    <textarea value={faq.a} onChange={e => handleFaqChange(index, 'a', e.target.value)} className="form-input" placeholder="Answer" rows="2" style={{ background: 'var(--surface)', resize: 'vertical' }} />
                   </div>
                   <button onClick={() => removeFaq(index)} style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', alignSelf: 'flex-start', padding: '8px' }} title="Remove FAQ">
                     <Trash2 size={16} />
                   </button>
                 </div>
               ))}
-              <button onClick={addFaq} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', background: 'white', border: '1px dashed var(--primary)', color: 'var(--primary)', borderRadius: '12px', cursor: 'pointer', justifyContent: 'center', fontWeight: '700', fontSize: '13px' }}>
+              <button onClick={addFaq} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', background: 'var(--surface)', border: '1px dashed var(--primary)', color: 'var(--primary)', borderRadius: '12px', cursor: 'pointer', justifyContent: 'center', fontWeight: '700', fontSize: '13px' }}>
                 <Plus size={16} /> Add Custom Question
               </button>
             </div>
@@ -582,14 +655,14 @@ export default function CreateEvent() {
     <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'var(--background)', zIndex: 9999, display: 'flex', flexDirection: 'column' }}>
       
       {/* Top Application Header */}
-      <div style={{ height: '70px', background: 'white', borderBottom: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', zIndex: 10 }}>
+      <div style={{ height: '70px', background: 'var(--surface)', borderBottom: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', zIndex: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button onClick={() => navigate('/organizer')} style={{ width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-light)', border: 'none', borderRadius: '50%', cursor: 'pointer' }}>
             <X size={20} color="var(--text)" />
           </button>
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text)', margin: 0 }}>Create Event Hub</h2>
-            <span style={{ fontSize: '12px', color: 'var(--muted-light)', fontWeight: '600' }}>{isSaving ? 'Saving progress...' : 'Auto-save enabled'}</span>
+            <h2 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text)', margin: 0 }}>{draftId ? 'Edit event draft' : 'Create event'}</h2>
+            <span style={{ fontSize: '12px', color: 'var(--muted-light)', fontWeight: '600' }}>{isSaving ? 'Saving progress...' : 'Save a draft at any step'}</span>
           </div>
         </div>
         <div style={{ display: 'flex', gap: '12px' }}>
@@ -606,7 +679,7 @@ export default function CreateEvent() {
         <div style={{ flex: showLivePreview ? '0 0 60%' : '1', display: 'flex', flexDirection: 'column', background: 'var(--bg-light)', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderRight: showLivePreview ? '1px solid var(--border-light)' : 'none' }}>
           
           {/* Horizontal Stepper Component */}
-          <div style={{ background: 'white', padding: isMobile ? '16px 12px' : '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
+          <div style={{ background: 'var(--surface)', padding: isMobile ? '16px 12px' : '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
               <div style={{ position: 'absolute', top: isMobile ? '18px' : '24px', left: '0', right: '0', height: '2px', background: 'var(--border-light)', zIndex: 1 }} />
               <div style={{ position: 'absolute', top: isMobile ? '18px' : '24px', left: '0', height: '2px', background: 'var(--primary)', zIndex: 1, width: `${(currentPhase / (PHASES.length - 1)) * 100}%`, transition: 'width 0.3s ease' }} />
@@ -616,7 +689,9 @@ export default function CreateEvent() {
                 const isCompleted = currentPhase > idx;
                 return (
                   <button 
-                    key={idx}
+                    key={phase.id}
+                    aria-label={phase.label}
+                    aria-current={isActive ? 'step' : undefined}
                     onClick={() => setCurrentPhase(idx)}
                     style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', background: 'none', border: 'none', cursor: 'pointer', minWidth: isMobile ? 'auto' : '80px', flex: isMobile ? 1 : 'none' }}
                   >
@@ -647,7 +722,7 @@ export default function CreateEvent() {
           <div className="desktop-only" style={{ flex: '0 0 40%', background: 'var(--background)', overflowY: 'auto', padding: '32px' }}>
             <div style={{ maxWidth: '500px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '24px' }}>
               
-              <div style={{ background: 'white', borderRadius: '16px', padding: '24px', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ background: 'var(--surface)', borderRadius: '16px', padding: '24px', border: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(123, 97, 255, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Layout size={20} color="var(--primary)" />
                 </div>
@@ -669,7 +744,7 @@ export default function CreateEvent() {
                   registeredCount: 0,
                   maxCapacity: formData.maxCapacity,
                   description: formData.description || 'Event description will appear here.',
-                  image: formData.bannerUrl || 'https://via.placeholder.com/600x300/7B61FF/FFFFFF?text=Banner+Placeholder',
+                  image: formData.bannerUrl,
                   isTeamEvent: formData.isTeamEvent
                 }} />
               </div>
@@ -694,7 +769,7 @@ export default function CreateEvent() {
           <button 
             onClick={handleSaveDraft} 
             disabled={isSaving} 
-            style={{ background: 'white', color: 'var(--primary)', border: '1px solid var(--primary)', borderRadius: '12px', padding: isMobile ? '12px 12px' : '12px 24px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+            style={{ background: 'var(--surface)', color: 'var(--primary)', border: '1px solid var(--primary)', borderRadius: '12px', padding: isMobile ? '12px 12px' : '12px 24px', fontSize: '14px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
           >
             <Save size={18} /> {isSaving ? 'Saving...' : (isMobile ? 'Draft' : 'Save Draft')}
           </button>

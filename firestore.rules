@@ -12,18 +12,41 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == userId;
     }
     
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    function collegePolicySuspended(name) {
+      let policy = /databases/$(database)/documents/collegePolicies/$(name);
+      return exists(policy) && get(policy).data.get('suspended', false) == true;
     }
-    
+
+    function collegeAllowsOrganizer() {
+      let name = request.auth.token.get('verifiedInstitution', '');
+      return !(name is string && name.matches('[^/]{3,160}')) || !collegePolicySuspended(name);
+    }
+
     function isOrganizer() {
-      return signedIn() && getUserData().role == 'organizer';
+      return signedIn() && request.auth.token.get('role', 'participant') == 'organizer'
+        && request.auth.token.email_verified == true && collegeAllowsOrganizer();
+    }
+
+    function operatesEventData(data) {
+      return isOrganizer() && (data.organizerId == request.auth.uid
+        || (request.auth.token.get('verifiedInstitution', '') != ''
+          && data.get('institutionScope', '') == request.auth.token.get('verifiedInstitution', '')
+          && request.auth.uid in data.get('collaboratorIds', [])));
+    }
+
+    function operatesEvent(eventId) {
+      return operatesEventData(get(/databases/$(database)/documents/events/$(eventId)).data);
     }
 
     // Users Collection
     match /users/{userId} {
-      allow read: if signedIn();
-      allow write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'participant'
+        && !request.resource.data.keys().hasAny(['registeredEvents', 'emailVerified', 'teamId', 'organizerDecision']);
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'uid', 'emailVerified', 'registeredEvents', 'teamId', 'organizerDecision']);
       
       // Bookmarks Subcollection
       match /bookmarks/{eventId} {
@@ -32,32 +55,69 @@ service cloud.firestore {
       
       // Notifications Subcollection
       match /notifications/{notificationId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isOwner(userId);
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read is bool;
       }
     }
 
     // Events Collection
     match /events/{eventId} {
-      allow read: if signedIn();
-      allow create, update: if isOrganizer();
+      function isEventReader(data) {
+        return signedIn() && (data.status in ['Active', 'Published'] || data.organizerId == request.auth.uid || operatesEventData(data)
+          || exists(/databases/$(database)/documents/events/$(eventId)/registrations/$(request.auth.uid)));
+      }
+
+      function eventDocument() {
+        return get(/databases/$(database)/documents/events/$(eventId));
+      }
+
+      allow read: if isEventReader(resource.data);
+      allow create: if isOrganizer()
+        && request.resource.data.organizerId == request.auth.uid
+        && request.resource.data.registeredCount == 0
+        && request.resource.data.status == 'Draft'
+        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt', 'collaboratorIds', 'registrationActivity', 'viewCount', 'registrationsClosedAt', 'startedAt', 'archivedAt'])
+        && request.resource.data.get('institutionScope', null) == request.auth.token.get('verifiedInstitution', null);
+      allow update: if isOrganizer() && resource.data.organizerId == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'roundSchemaVersion', 'rounds', 'collaboratorIds', 'registrationActivity', 'viewCount', 'registrationsClosedAt', 'startedAt', 'archivedAt', 'currentRoundIndex'])
+        && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'])
+        && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed')
+        && (resource.data.get('moderationStatus', null) != 'Paused' || request.resource.data.status == 'Paused');
       allow delete: if isOrganizer() && resource.data.organizerId == request.auth.uid;
       
+      match /rounds/{roundId} {
+        function parent() {
+          return get(/databases/$(database)/documents/events/$(eventId)).data;
+        }
+        function parentAfter() {
+          return getAfter(/databases/$(database)/documents/events/$(eventId)).data;
+        }
+        allow read: if isEventReader(parent());
+        allow write: if isOrganizer() && parentAfter().organizerId == request.auth.uid
+          && parentAfter().status == 'Draft' && parentAfter().roundSchemaVersion == 1;
+      }
+
       // Registrations Subcollection
       match /registrations/{userId} {
-        allow read: if signedIn() && (request.auth.uid == userId || resource.data.organizerId == request.auth.uid);
-        allow create, update: if signedIn() && request.auth.uid == userId;
-        allow delete: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
+        allow read: if isOwner(userId) || operatesEvent(eventId);
       }
       
       // Announcements Subcollection
       match /announcements/{announcementId} {
-        allow read: if signedIn();
-        allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
+        allow read: if isEventReader(eventDocument().data);
+        allow create: if operatesEvent(eventId)
+          && request.resource.data.keys().hasOnly(['organizerId', 'message', 'pinned', 'createdAt'])
+          && request.resource.data.organizerId == request.auth.uid
+          && request.resource.data.message is string
+          && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 1500
+          && request.resource.data.pinned is bool && request.resource.data.createdAt == request.time;
       }
 
       // Assessments Subcollection
       match /assessments/{userId} {
-        allow read, write: if signedIn() && request.auth.uid == userId;
+        allow read: if isOwner(userId);
       }
 
       // Emergencies Subcollection
@@ -66,23 +126,37 @@ service cloud.firestore {
         allow write: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
       }
 
-      // Submissions Subcollection
-      match /submissions/{userId} {
-        allow read: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
-        allow write: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
+      match /submissions/{submissionId} {
+        allow get: if isOwner(submissionId.split('~')[0]) || operatesEvent(eventId);
+        allow list: if operatesEvent(eventId) || isOwner(resource.data.userId);
+
+        match /evaluations/{evaluationId} {
+          allow read: if operatesEvent(eventId);
+        }
+      }
+
+      match /results/{userId} {
+        allow read: if isOwner(userId) || operatesEvent(eventId);
       }
     }
 
-    // Teams Collection
+    // Membership changes and invitations are server-owned.
     match /teams/{teamId} {
-      allow read: if signedIn();
-      allow create: if signedIn();
-      allow update: if signedIn() && (request.auth.uid == resource.data.leaderId || request.auth.uid in resource.data.memberIds || request.auth.uid in request.resource.data.memberIds);
-      allow delete: if signedIn() && request.auth.uid == resource.data.leaderId;
-      
-      // Chat Messages Subcollection
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tasks', 'links', 'vault', 'updatedAt']);
+
       match /messages/{messageId} {
-        allow read, write: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds;
+        function isMember() {
+          return signedIn() && request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds;
+        }
+        allow read: if isMember();
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['userId', 'displayName', 'text', 'timestamp'])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.timestamp == request.time
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 4000;
       }
     }
 
@@ -100,20 +174,28 @@ service cloud.firestore {
 
     // Certificates Collection
     match /certificates/{certificateId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && (request.auth.uid == request.resource.data.userId || isOrganizer());
-      allow update, delete: if signedIn() && request.auth.uid == resource.data.userId;
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isOwner(request.resource.data.userId)
+        && request.resource.data.isManual == true
+        && !request.resource.data.keys().hasAny(['issuer', 'verified', 'revokedAt', 'organizerId']);
+      allow delete: if isOwner(resource.data.userId) && resource.data.isManual == true;
     }
 
     // Tickets Collection
     match /tickets/{ticketId} {
-      allow create: if signedIn();
-      allow read, write: if signedIn() && request.auth.uid == resource.data.userId;
+      allow create: if isOwner(request.resource.data.userId)
+        && request.resource.data.status == 'Open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() <= 160
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 4000;
+      allow read: if isOwner(resource.data.userId);
     }
 
     // Achievements Collection
     match /achievements/{achievementId} {
-      allow read: if signedIn();
+      allow read: if isOwner(resource.data.userId);
       allow create: if signedIn() && request.auth.uid == request.resource.data.userId;
       allow update, delete: if signedIn() && request.auth.uid == resource.data.userId;
     }

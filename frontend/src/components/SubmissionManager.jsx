@@ -1,24 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  UploadCloud, 
-  Link as LinkIcon, 
-  Lock, 
-  CheckCircle, 
-  FileText, 
-  Trash2, 
-  Loader2, 
-  History, 
-  Plus, 
-  ExternalLink,
-  ChevronDown,
-  ChevronUp
-} from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
+import { useState, useEffect } from 'react';
+import { UploadCloud, Lock, CheckCircle, FileText, Trash2, Loader2, History, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { submitProject, uploadSubmissionFile } from '../firebase/firestore';
+import { getRoundSubmission, submitProject, uploadSubmissionFile, downloadSubmissionFile } from '../firebase/firestore';
 
-export default function SubmissionManager({ eventId, onComplete }) {
+export default function SubmissionManager({ eventId, roundId, onComplete }) {
   const { currentUser } = useAuth();
   const [links, setLinks] = useState([{ type: 'GitHub', url: '' }]);
   const [files, setFiles] = useState([]);
@@ -35,9 +20,8 @@ export default function SubmissionManager({ eventId, onComplete }) {
     if (!currentUser || !eventId) return;
     const fetchSubmission = async () => {
       try {
-        const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
-        if (subDoc.exists()) {
-          const data = subDoc.data();
+        const data = await getRoundSubmission(eventId, currentUser.uid, roundId);
+        if (data) {
           setLinks(data.links || [{ type: 'GitHub', url: '' }]);
           setFiles(data.files || []);
           setIsLocked(data.isFinalLock || false);
@@ -49,7 +33,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
     };
     fetchSubmission();
-  }, [eventId, currentUser]);
+  }, [eventId, currentUser, roundId]);
 
   const handleLinkChange = (index, value) => {
     const newLinks = [...links];
@@ -74,13 +58,13 @@ export default function SubmissionManager({ eventId, onComplete }) {
 
     setUploadProgress(0);
     try {
-      const downloadUrl = await uploadSubmissionFile(eventId, currentUser.uid, selectedFile, (progress) => {
+      const path = await uploadSubmissionFile(eventId, currentUser.uid, selectedFile, (progress) => {
         setUploadProgress(Math.round(progress));
-      });
+      }, roundId);
       
       const newFileObj = {
         name: selectedFile.name,
-        url: downloadUrl,
+        path,
         size: (selectedFile.size / (1024 * 1024)).toFixed(2) + " MB",
         uploadedAt: new Date().toISOString()
       };
@@ -110,10 +94,11 @@ export default function SubmissionManager({ eventId, onComplete }) {
       const payload = {
         links: validLinks,
         files,
-        isFinalLock
+        isFinalLock,
+        ...(roundId && { roundId }),
       };
 
-      await submitProject(eventId, currentUser.uid, payload);
+      await submitProject(eventId, payload);
       
       if (isFinalLock) {
         setIsLocked(true);
@@ -124,15 +109,14 @@ export default function SubmissionManager({ eventId, onComplete }) {
       }
       
       // Reload history/versions
-      const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
-      if (subDoc.exists()) {
-        const data = subDoc.data();
+      const data = await getRoundSubmission(eventId, currentUser.uid, roundId);
+      if (data) {
         setVersionsHistory(data.versions || []);
         setVersion((data.versions?.length || 0) + 1);
       }
     } catch (err) {
       console.error(err);
-      alert('Error submitting project.');
+      alert(err.message || 'Error submitting project.');
     } finally {
       setIsSubmitting(false);
       setShowConfirmModal(false);
@@ -140,7 +124,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
   };
 
   return (
-    <div style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '20px', padding: '24px', textAlign: 'left', width: '100%' }}>
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '20px', padding: '24px', textAlign: 'left', width: '100%' }}>
       
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <h3 style={{ fontSize: '16px', fontWeight: '800' }}>Deliverables Portal</h3>
@@ -262,7 +246,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
               onClick={() => handleSubmit(false)} 
               disabled={isSubmitting}
               className="btn-primary" 
-              style={{ flex: 1, background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)', fontSize: '13px', padding: '10px' }}
+              style={{ flex: 1, background: 'var(--surface)', color: 'var(--text-light)', border: '1px solid var(--border-light)', fontSize: '13px', padding: '10px' }}
             >
               Save Draft
             </button>
@@ -276,7 +260,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
             </button>
           </div>
           <p style={{ fontSize: '11px', color: 'var(--text-light)', marginTop: '8px', textAlign: 'center' }}>
-            Warning: Locking prevents future updates. Submissions undergo automatic plagiarism screening.
+            A final submission cannot be edited.
           </p>
         </>
       )}
@@ -308,7 +292,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
                     <div style={{ marginBottom: '6px' }}>
                       <strong>Files:</strong>
                       {ver.files.map((f, i) => (
-                        <div key={i}><a href={f.url} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)' }}>{f.name}</a></div>
+                        <div key={i}><button type="button" onClick={() => downloadSubmissionFile(f).catch(() => alert('File unavailable.'))}>{f.name}</button></div>
                       ))}
                     </div>
                   )}
@@ -332,7 +316,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
       {/* Confirmation Dialog Modal */}
       {showConfirmModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', zIndex: 10002, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: 'white', padding: '32px', borderRadius: '16px', width: '450px', boxShadow: '0 12px 32px rgba(0,0,0,0.15)', textAlign: 'center' }}>
+          <div style={{ background: 'var(--surface)', padding: '32px', borderRadius: '16px', width: '450px', boxShadow: '0 12px 32px rgba(0,0,0,0.15)', textAlign: 'center' }}>
             <Lock size={36} color="#DC3545" style={{ margin: '0 auto 16px' }} />
             <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '12px' }}>Finalize Project Submission?</h3>
             <p style={{ fontSize: '13px', color: 'var(--text-light)', lineHeight: '1.6', marginBottom: '24px' }}>
@@ -343,7 +327,7 @@ export default function SubmissionManager({ eventId, onComplete }) {
               <button 
                 onClick={() => setShowConfirmModal(false)} 
                 className="btn-primary" 
-                style={{ flex: 1, background: 'white', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
+                style={{ flex: 1, background: 'var(--surface)', color: 'var(--text-light)', border: '1px solid var(--border-light)' }}
               >
                 Go Back
               </button>

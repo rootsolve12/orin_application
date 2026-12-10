@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 :root {
   --primary: #6D28D9;
@@ -729,3 +729,21 @@ input, select, textarea {
 
 
 
+
+/* ORIN experience tokens: preserve existing class contracts. */
+:root { --muted-light:#50536a; --meta-light:#62667b; }
+:root.dark { --bg-light:#111321; --background:#111321; --surface:#202336; --text-light:#f1f2fa; --muted-light:#bec1d5; --meta-light:#a5aac2; --border-light:#41445b; --primary:#bba6ff; }
+.heading-1,.heading-2,.stat-value { font-family:'Space Grotesk',Inter,system-ui,sans-serif; letter-spacing:-.035em; }
+.form-input { color:var(--text-light); }
+.form-input::placeholder { color:var(--muted-light); opacity:1; }
+.orin-appearance { background:var(--surface); border:1px solid var(--border-light); border-radius:20px; padding:24px; }
+.orin-appearance h2 { font-family:'Space Grotesk',Inter,sans-serif; font-size:20px; }
+.orin-appearance p { color:var(--muted-light); margin:8px 0 16px; }
+.orin-theme-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:16px; }
+.orin-theme-options button { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 4px; min-height:70px; background:var(--surface); color:var(--text-light); border:1px solid var(--border-light); border-radius:12px; cursor:pointer; font:inherit; }
+.orin-theme-options button[aria-pressed=true] { border:2px solid var(--primary); background:var(--primary-light); font-weight:700; }
+.orin-theme-options button:focus-visible { outline:3px solid var(--primary); outline-offset:3px; }
+.orin-appearance a { color:var(--primary); }
+:root.dark .btn-primary { background:#6845ca; color:#fff; }
+:root.dark .app-drawer,:root.dark .mobile-bottom-sheet,:root.dark .mobile-bottom-bar { background:var(--surface); color:var(--text-light); }
+@media(prefers-reduced-motion:reduce) { .bg-blob-purple,.bg-blob-blue,.bg-blob-pink,.animate-fade-in-up { animation:none; } .glass-card,.event-card { transition:none; } }

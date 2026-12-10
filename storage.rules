@@ -1,0 +1,77 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function collegePolicySuspended(name) {
+      let policy = /databases/(default)/documents/collegePolicies/$(name);
+      return firestore.exists(policy) && firestore.get(policy).data.get('suspended', false) == true;
+    }
+
+    function collegeAllowsOrganizer() {
+      let name = request.auth.token.get('verifiedInstitution', '');
+      return !(name is string && name.matches('[^/]{3,160}')) || !collegePolicySuspended(name);
+    }
+
+    function organizer() {
+      return signedIn()
+        && request.auth.token.get('role', 'participant') == 'organizer'
+        && request.auth.token.email_verified == true && collegeAllowsOrganizer();
+    }
+    function ownedEvent(eventId) {
+      let event = firestore.get(/databases/(default)/documents/events/$(eventId)).data;
+      return organizer() && (event.organizerId == request.auth.uid
+        || (request.auth.token.get('verifiedInstitution', '') != ''
+          && event.get('institutionScope', '') == request.auth.token.get('verifiedInstitution', '')
+          && request.auth.uid in event.get('collaboratorIds', [])));
+    }
+    function assignedEvaluator(eventId, uid) {
+      let key = eventId + '~' + uid;
+      let assignment = /databases/(default)/documents/evaluationAssignments/$(key);
+      return signedIn() && firestore.exists(assignment)
+        && firestore.get(assignment).data.evaluatorId == request.auth.uid
+        && firestore.get(assignment).data.status in ['Assigned', 'Completed'];
+    }
+    function image() {
+      return request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|gif|webp)');
+    }
+
+    match /submissions/{eventId}/{uid}/{fileName} {
+      allow read: if (signedIn() && request.auth.uid == uid) || ownedEvent(eventId) || assignedEvaluator(eventId, uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && firestore.get(/databases/(default)/documents/events/$(eventId)/registrations/$(uid)).data.status == 'Approved'
+        && request.resource.size <= 50 * 1024 * 1024
+        && request.resource.contentType.matches('application/(pdf|zip|x-zip-compressed|octet-stream)|text/plain|image/(png|jpeg|webp)');
+    }
+
+    match /submissions/{eventId}/{uid}/rounds/{roundId}/{fileName} {
+      function previousSubmission() {
+        return /databases/(default)/documents/events/$(eventId)/submissions/$(uid);
+      }
+      allow read: if (signedIn() && request.auth.uid == uid) || ownedEvent(eventId)
+        || assignedEvaluator(eventId, uid + '~' + roundId)
+        || (assignedEvaluator(eventId, uid) && firestore.exists(previousSubmission())
+          && firestore.get(previousSubmission()).data.get('roundId', '') == roundId);
+      allow create: if signedIn() && request.auth.uid == uid
+        && firestore.get(/databases/(default)/documents/events/$(eventId)/registrations/$(uid)).data.status == 'Approved'
+        && firestore.exists(/databases/(default)/documents/events/$(eventId)/rounds/$(roundId))
+        && request.resource.size <= 50 * 1024 * 1024
+        && request.resource.contentType.matches('application/(pdf|zip|x-zip-compressed|octet-stream)|text/plain|image/(png|jpeg|webp)');
+    }
+
+    match /banners/{fileName} {
+      allow read: if true;
+      allow create: if organizer() && image();
+    }
+
+    match /teams/{teamId}/{allPaths=**} {
+      function member() {
+        return signedIn()
+          && request.auth.uid in firestore.get(/databases/(default)/documents/teams/$(teamId)).data.memberIds;
+      }
+      allow read: if member();
+      allow create: if member() && request.resource.size <= 50 * 1024 * 1024;
+    }
+  }
+}

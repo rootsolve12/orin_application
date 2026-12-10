@@ -1,11 +1,18 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { MapPin, Users, Bookmark, ChevronRight, Globe, Trophy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { MapPin, Bookmark, ChevronRight, Globe, Trophy } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toggleSaveEvent } from '../firebase/firestore';
+import { useState } from 'react';
 
-export default function EventCard({ event, featured }) {
-  const navigate = useNavigate();
+export default function EventCard({ event }) {
+  const [now] = useState(Date.now);
+  const dateMillis = value => typeof value?.toMillis === 'function' ? value.toMillis() : Date.parse(value);
+  const start = dateMillis(event.date);
+  const rawDeadline = event.registrationDeadline;
+  const deadline = dateMillis(rawDeadline) + (typeof rawDeadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawDeadline) ? 86_400_000 : 0);
+  const daysLeft = Math.ceil((deadline - now) / 86_400_000);
+  const banner = event.bannerUrl || event.image;
+  const hasBanner = typeof banner === 'string' && /^(https:\/\/|blob:|data:image\/jpeg;base64,)/i.test(banner);
   const { currentUser, userProfile, refreshProfile } = useAuth();
 
   const savedEvents = userProfile?.savedEvents || [];
@@ -15,15 +22,15 @@ export default function EventCard({ event, featured }) {
   const isOnline = mode.toLowerCase().includes('online');
 
   return (
-    <div 
-      onClick={() => navigate(`/event/${event.id}`)}
+    <article className="event-card"
       style={{ 
         background: 'var(--surface)', 
         border: '1px solid var(--border-light)', 
         borderRadius: '16px', 
         overflow: 'hidden', 
         cursor: 'pointer',
-        minWidth: '300px',
+        minWidth: 0,
+        width: '100%',
         maxWidth: '400px',
         flex: '1',
         display: 'flex',
@@ -58,33 +65,18 @@ export default function EventCard({ event, featured }) {
         {/* Abstract pattern overlay for texture */}
         <div style={{ position: 'absolute', inset: 0, opacity: 0.1, backgroundImage: 'radial-gradient(circle at 2px 2px, var(--primary) 1px, transparent 0)', backgroundSize: '16px 16px' }} />
 
-        {/* Semantic Status Badge */}
+        {hasBanner && <img src={banner} alt="" loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
         {(() => {
-          const status = event.status || (featured ? 'active' : 'upcoming');
-          const normalizedStatus = status.toLowerCase();
-          
-          let bgColor = '#3B82F6'; // Blue for Upcoming
-          let label = 'Upcoming';
-          
-          if (normalizedStatus.includes('active') || normalizedStatus.includes('open')) {
-            bgColor = '#10B981'; // Green
-            label = 'Active';
-          } else if (normalizedStatus.includes('closed') || normalizedStatus.includes('offline')) {
-            bgColor = '#EF4444'; // Red
-            label = 'Closed';
-          } else if (normalizedStatus.includes('pending')) {
-            bgColor = '#F59E0B'; // Orange
-            label = 'Pending';
-          }
-
-          return (
-            <div style={{ position: 'absolute', top: '12px', left: '12px', background: bgColor, color: 'white', fontSize: '11px', fontWeight: '800', padding: '6px 12px', borderRadius: '8px', textTransform: 'uppercase', letterSpacing: '0.5px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
-              {label}
-            </div>
-          );
+          const closed = ['Completed', 'Paused', 'Archived', 'Registration Closed'].includes(event.status) ||
+            (event.status !== 'Draft' && Number.isFinite(deadline) && deadline <= now && (!Number.isFinite(start) || start > now));
+          const live = !closed && (event.status === 'Active' || event.status === 'In Progress' ||
+            (event.status === 'Published' && Number.isFinite(start) && start <= now && dateMillis(event.endDate || event.date) + 86_400_000 > now));
+          const label = event.status === 'Draft' ? 'Draft' : closed ? 'Closed' : live ? 'Live' : 'Upcoming';
+          return <span style={{ position: 'absolute', top: 12, left: 12, background: closed ? '#991b1b' : live ? '#047857' : '#1e40af',
+            color: 'white', fontSize: 11, fontWeight: 800, padding: '6px 12px', borderRadius: 8 }}>{label}</span>;
         })()}
-        
         <button
+          type="button" aria-pressed={isSaved} aria-label={isSaved ? 'Remove saved event' : 'Save event'}
           onClick={async (e) => {
             e.stopPropagation();
             if (!currentUser) return;
@@ -121,7 +113,7 @@ export default function EventCard({ event, featured }) {
         </button>
 
         {/* Central Icon */}
-        <Trophy size={40} color="var(--primary)" strokeWidth={1.5} style={{ opacity: 0.8 }} />
+        {!hasBanner && <Trophy size={40} color="var(--primary)" strokeWidth={1.5} style={{ opacity: 0.8 }} />}
         
         <div style={{ position: 'absolute', bottom: '12px', right: '12px', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', color: 'white', fontSize: '11px', fontWeight: '700', padding: '4px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
           {isOnline ? <Globe size={12} /> : <MapPin size={12} />} {mode}
@@ -136,7 +128,7 @@ export default function EventCard({ event, featured }) {
           </span>
           <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'var(--border-light)' }} />
           <span style={{ color: 'var(--muted-light)', fontSize: '12px', fontWeight: '600' }}>
-            {event.difficulty || 'Intermediate'}
+            {event.difficulty || ''}
           </span>
         </div>
 
@@ -145,7 +137,7 @@ export default function EventCard({ event, featured }) {
         </h3>
         
         <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: '1.5' }}>
-          {event.description || 'Join this exciting opportunity to showcase your skills, build awesome projects, and connect with peers.'}
+          {event.description || ''}
         </p>
         
         <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border-light)', paddingTop: '16px' }}>
@@ -156,11 +148,13 @@ export default function EventCard({ event, featured }) {
             </div>
           </div>
           
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontSize: '13px', fontWeight: '700' }}>
-            View Details <ChevronRight size={14} />
-          </div>
+          {Number.isFinite(daysLeft) && daysLeft > 0 && <span>{daysLeft} {daysLeft === 1 ? 'day' : 'days'} left</span>}
+          <Link to={`/event/${event.id}`} aria-label={`View details for ${event.title}`}
+            style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--primary)', fontSize: '13px', fontWeight: '700' }}>
+            View details <ChevronRight size={14} />
+          </Link>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

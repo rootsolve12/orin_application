@@ -1,0 +1,13 @@
+.activity-inbox { position:relative; }
+.activity-toggle,.activity-panel button { padding:7px; display:inline-flex; align-items:center; gap:6px; border:1px solid var(--border-light); border-radius:9px; background:var(--surface); color:var(--text-light); cursor:pointer; }
+.activity-toggle { border-color:transparent; }
+.activity-toggle span { min-width:20px; padding:2px 4px; background:var(--primary); color:white; border-radius:99px; font-size:12px; font-weight:700; }
+.activity-panel { position:absolute; z-index:1050; right:0; top:calc(100% + 9px); width:min(390px,calc(100vw - 28px)); max-height:calc(100dvh - 90px); overflow:auto; border:1px solid var(--border-light); border-radius:14px; background:var(--surface); color:var(--text-light); padding:17px; box-shadow:0 16px 36px #0a0a2630; }
+.activity-panel header { display:flex; align-items:center; justify-content:space-between; margin-bottom:13px; }
+.activity-panel h2 { font-size:19px; }
+.activity-panel h3 { font-size:15px; margin-bottom:4px; }
+.activity-panel ul { list-style:none; margin:0; padding:0; }
+.activity-panel li { border-top:1px solid var(--border-light); padding:11px 0 13px; }
+.activity-panel li[data-unread=true] { border-inline-start:3px solid var(--primary); padding-inline-start:9px; }
+.activity-panel li p { font-size:14px; overflow-wrap:anywhere; margin-bottom:7px; }
+@media(max-width:560px){ .activity-panel { position:fixed; right:14px; top:65px; } }

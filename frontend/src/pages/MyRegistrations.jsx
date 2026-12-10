@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Bookmark, Compass, Loader2, Calendar } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getUserRegistrations, getEventRegistration } from '../firebase/firestore';
@@ -10,37 +10,37 @@ export default function MyRegistrations() {
   const { currentUser, userProfile } = useAuth();
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  const fetchRegs = async () => {
-    if (!currentUser) return;
-    try {
-      const regs = await getUserRegistrations(currentUser.uid);
-      const regsWithStatus = await Promise.all(
-        regs.map(async (event) => {
-          try {
-            const regDoc = await getEventRegistration(event.id, currentUser.uid);
-            return {
-              ...event,
-              registrationStatus: regDoc?.status || 'Registered'
-            };
-          } catch (e) {
-            console.warn("Failed to fetch reg status for event:", event.id, e);
-            return {
-              ...event,
-              registrationStatus: 'Registered'
-            };
-          }
-        })
-      );
-      setRegistrations(regsWithStatus);
-    } catch (err) {
-      console.error('Error fetching registrations:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [status, setStatus] = useState('All');
 
   useEffect(() => {
+    const fetchRegs = async () => {
+      if (!currentUser) return;
+      try {
+        const regs = await getUserRegistrations(currentUser.uid);
+        const regsWithStatus = await Promise.all(
+          regs.map(async (event) => {
+            try {
+              const regDoc = await getEventRegistration(event.id, currentUser.uid);
+              return {
+                ...event,
+                registrationStatus: regDoc?.status || 'Registered'
+              };
+            } catch (e) {
+              console.warn("Failed to fetch reg status for event:", event.id, e);
+              return {
+                ...event,
+                registrationStatus: 'Registered'
+              };
+            }
+          })
+        );
+        setRegistrations(regsWithStatus);
+      } catch (err) {
+        console.error('Error fetching registrations:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
     fetchRegs();
   }, [currentUser]);
 
@@ -55,6 +55,7 @@ export default function MyRegistrations() {
     );
   }
 
+  const filtered = registrations.filter(event => status === 'All' || event.registrationStatus === status);
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 24px 60px' }}>
       
@@ -77,9 +78,12 @@ export default function MyRegistrations() {
         </button>
       </div>
 
-      {registrations.length > 0 ? (
+      <label>Registration status <select value={status} onChange={event => setStatus(event.target.value)}>
+        {['All', 'Pending', 'Approved', 'Rejected', 'Waitlisted', 'Cancelled'].map(option => <option key={option}>{option}</option>)}
+      </select></label>
+      {filtered.length > 0 ? (
         <div className="card-grid">
-          {registrations.map((event) => {
+          {filtered.map((event) => {
             const userSkills = userProfile?.skills || [];
             const eventText = `${event.title} ${event.description} ${event.category}`.toLowerCase();
             const matchedSkills = userSkills.filter(s => eventText.includes(s.toLowerCase()));
@@ -91,6 +95,7 @@ export default function MyRegistrations() {
                   isMatched={matchedSkills.length > 0} 
                   matchedSkills={matchedSkills} 
                 />
+                <Link to={`/event/${event.id}/timeline`}>Open competition journey</Link>
                 {/* Status Badge overlay */}
                 <div style={{ 
                   position: 'absolute', 

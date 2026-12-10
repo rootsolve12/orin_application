@@ -1,25 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { 
-  Trophy, 
-  Award, 
-  BookOpen, 
-  MapPin, 
-  Plus, 
-  Trash2, 
-  Edit, 
-  ExternalLink, 
-  Globe, 
-  Calendar, 
-  ArrowLeft, 
-  X, 
-  Briefcase, 
-  FileText, 
-  Code,
-  Loader2,
-  CheckCircle,
-  AlertCircle
-} from 'lucide-react';
+import { Trophy, Award, MapPin, Plus, Trash2, Edit, ExternalLink, Globe, Calendar, ArrowLeft, X, Briefcase, FileText, Code, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { 
   getUserProfile, 
@@ -74,17 +55,15 @@ export default function Portfolio() {
   const [formDescription, setFormDescription] = useState('');
   const [formLink, setFormLink] = useState('');
 
-  const fetchPortfolioData = async () => {
-    setLoading(true);
+  const fetchPortfolioData = useCallback(async () => {
     try {
       if (username) {
         // Query profile by username
         const profile = await getUserProfileByUsername(username);
         if (profile) {
-          const achs = await getUserAchievements(profile.id);
           setProfileData(profile);
-          setAchievements(achs);
-          setIsOwnProfile(currentUser && currentUser.uid === profile.id);
+          setAchievements(profile.achievements);
+          setIsOwnProfile(false);
         } else {
           setProfileData(null);
         }
@@ -103,11 +82,11 @@ export default function Portfolio() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUser, username]);
 
   useEffect(() => {
-    fetchPortfolioData();
-  }, [currentUser, username]);
+    void Promise.resolve().then(fetchPortfolioData);
+  }, [fetchPortfolioData]);
 
   const openAddModal = () => {
     setModalType('add');
@@ -253,7 +232,7 @@ export default function Portfolio() {
   const initial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 24px 80px', color: '#1A1A1A' }}>
+    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 24px 80px', color: 'var(--text-light)' }}>
       
       {/* Back button */}
       <button 
@@ -292,7 +271,7 @@ export default function Portfolio() {
         <div className="portfolio-grid-layout" style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '32px' }}>
           
           {/* ── LEFT SIDEBAR: User Card ── */}
-          <div style={{ background: 'white', border: '1px solid var(--border-light)', borderRadius: '24px', padding: '32px 24px', boxShadow: '0 8px 24px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '24px', padding: '32px 24px', boxShadow: '0 8px 24px rgba(0,0,0,0.02)', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
             
             {/* User Avatar */}
             {user.photoURL ? (
@@ -304,7 +283,7 @@ export default function Portfolio() {
             )}
 
             {/* Basic details */}
-            <h2 style={{ fontSize: '20px', fontWeight: '800', color: '#1A1A1A', marginBottom: '4px' }}>{user.name}</h2>
+            <h2 style={{ fontSize: '20px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '4px' }}>{user.name}</h2>
             <p style={{ color: '#6C757D', fontSize: '13px', marginBottom: '16px' }}>{user.email}</p>
             
             <div style={{ width: '100%', borderTop: '1px solid #F1F3F5', margin: '16px 0' }} />
@@ -399,7 +378,7 @@ export default function Portfolio() {
             {/* Header with "+ Post" button */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
               <div>
-                <h1 style={{ fontSize: '26px', fontWeight: '800', color: '#1A1A1A', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <h1 style={{ fontSize: '26px', fontWeight: '800', color: 'var(--text-light)', display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <Trophy size={28} color="var(--primary)" /> Portfolio & Achievements
                 </h1>
                 <p style={{ color: '#6C757D', fontSize: '14px', marginTop: '4px' }}>Showcase your hackathons, projects, coding wins, and credentials.</p>
@@ -446,7 +425,7 @@ export default function Portfolio() {
                     <div 
                       key={ach.id} 
                       style={{ 
-                        background: 'white', 
+                        background: 'var(--surface)',
                         border: '1px solid var(--border-light)', 
                         borderRadius: '20px', 
                         padding: '24px', 
@@ -512,7 +491,7 @@ export default function Portfolio() {
                         </div>
 
                         {/* Title */}
-                        <h3 style={{ fontSize: '18px', fontWeight: '800', color: '#1A1A1A', marginBottom: '6px', paddingRight: '64px', lineHeight: '1.4' }}>
+                        <h3 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '6px', paddingRight: '64px', lineHeight: '1.4' }}>
                           {ach.title}
                         </h3>
 
@@ -552,7 +531,7 @@ export default function Portfolio() {
               </div>
             ) : (
               /* Empty state */
-              <div style={{ background: 'white', border: '2px dashed var(--border-light)', borderRadius: '24px', padding: '60px 24px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div style={{ background: 'var(--surface)', border: '2px dashed var(--border-light)', borderRadius: '24px', padding: '60px 24px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <div style={{ width: '64px', height: '64px', borderRadius: '20px', background: '#F3F0FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', marginBottom: '16px' }}>
                   <Trophy size={32} />
                 </div>
@@ -580,7 +559,7 @@ export default function Portfolio() {
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(6px)', zIndex: 10001, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div 
             style={{ 
-              background: 'white', 
+              background: 'var(--surface)',
               width: '100%', 
               maxWidth: '520px', 
               borderRadius: '24px', 
@@ -601,7 +580,7 @@ export default function Portfolio() {
             </button>
 
             {/* Header */}
-            <h3 style={{ fontSize: '20px', fontWeight: '800', color: '#1A1A1A', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h3 style={{ fontSize: '20px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               {modalType === 'add' ? <Plus size={20} color="var(--primary)" /> : <Edit size={20} color="var(--primary)" />}
               {modalType === 'add' ? 'Post New Achievement' : 'Edit Achievement'}
             </h3>
@@ -694,7 +673,7 @@ export default function Portfolio() {
                 <button 
                   type="button" 
                   onClick={() => setModalOpen(false)}
-                  style={{ flex: 1, padding: '12px', border: '1.5px solid #E9ECEF', color: '#495057', background: 'white', fontWeight: '600', borderRadius: '12px', cursor: 'pointer', fontSize: '14px' }}
+                  style={{ flex: 1, padding: '12px', border: '1.5px solid #E9ECEF', color: '#495057', background: 'var(--surface)', fontWeight: '600', borderRadius: '12px', cursor: 'pointer', fontSize: '14px' }}
                 >
                   Cancel
                 </button>

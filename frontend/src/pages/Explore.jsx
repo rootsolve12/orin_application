@@ -1,25 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Search, SlidersHorizontal, Loader2, Calendar, MapPin, Users, Award, 
-  Clock, ArrowRight, TrendingUp, ChevronRight, Bookmark 
-} from 'lucide-react';
-import { getAllEvents, getUserProfile } from '../firebase/firestore';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { Search, SlidersHorizontal } from 'lucide-react';
+import { getAllEvents } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 
-const MOCK_EVENTS = [
-  { id: 'e1', title: 'HackSphere 2026 - National Hackathon', description: '48-hour hackathon with AI, FinTech & HealthTech tracks. React, Python, or Java backend skills required.', date: '2026-07-15T00:00:00Z', format: 'Hybrid', registeredCount: 342, category: 'Hackathon', mode: 'Hybrid', difficulty: 'Intermediate', organizerName: 'Google Developer Group', maxCapacity: 500 },
-  { id: 'e2', title: 'AI & Machine Learning Workshop', description: 'Hands-on AI/ML workshop from basics to deployment. Learn Python and Neural Networks.', date: '2026-06-25T00:00:00Z', format: 'Online', registeredCount: 156, category: 'Workshop', mode: 'Online', difficulty: 'Beginner', organizerName: 'AI Research Guild', maxCapacity: 200 },
-  { id: 'e3', title: 'InnoVenture - Startup Ideathon', description: '24-hour ideathon with seed funding opportunities for the best ideas. Focus on UI/UX and Figma.', date: '2026-08-10T00:00:00Z', format: 'Offline', registeredCount: 45, category: 'Ideathon', mode: 'Offline', difficulty: 'Intermediate', organizerName: 'E-Cell Association', maxCapacity: 100 },
-  { id: 'e4', title: 'Web3 & Blockchain Seminar', description: 'Learn about decentralized web, smart contracts and crypto economics. Node.js and Solidity.', date: '2026-08-25T00:00:00Z', format: 'Hybrid', registeredCount: 210, category: 'Seminar', mode: 'Hybrid', difficulty: 'Advanced', organizerName: 'Solidity Devs Group', maxCapacity: 300 },
-  { id: 'e5', title: 'Global Tech Leaders Conference', description: 'Annual conference featuring keynotes from industry veterans. General tech insights.', date: '2026-09-05T00:00:00Z', format: 'Offline', registeredCount: 850, category: 'Conference', mode: 'Offline', difficulty: 'Beginner', organizerName: 'IEEE Student Branch', maxCapacity: 1000 },
-  { id: 'e6', title: 'Competitive Coding Championship', description: 'Algorithm and data structures contest. Prepare for FAANG interviews using C++, Java, or Python.', date: '2026-06-22T18:00:00Z', format: 'Online', registeredCount: 120, category: 'Coding', mode: 'Online', difficulty: 'Advanced', organizerName: 'ACM Chapter', maxCapacity: 500 },
-];
+
+function recentActivity(event, earliestDay) {
+  return Object.entries(event.registrationActivity ?? {}).reduce((count, [day, registrations]) =>
+    day >= earliestDay && Number.isSafeInteger(registrations) ? count + registrations : count, 0);
+}
 
 export default function Explore() {
-  const { currentUser, userProfile } = useAuth();
+  const { userProfile } = useAuth();
   const [dbEvents, setDbEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [earliestDay] = useState(() => new Date(Date.now() - 6 * 86_400_000).toISOString().slice(0, 10));
+  const byVelocity = (first, second) => recentActivity(second, earliestDay) - recentActivity(first, earliestDay);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('For You');
@@ -30,34 +29,25 @@ export default function Explore() {
   const [prefDifficulty, setPrefDifficulty] = useState('All');
 
   useEffect(() => {
-    const fetchProfileAndEvents = async () => {
-      try {
-        const [eventData] = await Promise.all([
-          getAllEvents(),
-          currentUser ? getUserProfile(currentUser.uid) : null
-        ]);
-        setDbEvents(eventData);
-      } catch (err) {
-        console.error("Firebase Error:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProfileAndEvents();
-  }, [currentUser]);
+    let active = true;
+    getAllEvents().then(events => {
+      if (active) setDbEvents(events);
+    }).catch(() => {
+      if (active) setLoadError(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [retry]);
 
-  const sourceEvents = dbEvents.length > 0 ? dbEvents.map((e, idx) => ({
-    ...e,
-    difficulty: e.difficulty || (idx % 3 === 0 ? 'Advanced' : idx % 2 === 0 ? 'Intermediate' : 'Beginner'),
-    organizerName: e.organizerName || 'GDG Student Branch'
-  })) : MOCK_EVENTS;
+  const sourceEvents = dbEvents;
 
   const getTabFilteredEvents = () => {
     let list = [...sourceEvents];
     if (activeTab === 'Trending') {
-      list.sort((a, b) => (b.registeredCount || 0) - (a.registeredCount || 0));
+      list = list.filter(event => recentActivity(event, earliestDay) > 0).sort(byVelocity);
     } else if (activeTab === 'New') {
-      list.sort((a, b) => new Date(b.date || Date.now()) - new Date(a.date || Date.now()));
+      list.sort((a, b) => (b.createdAt?.toMillis?.() ?? Date.parse(b.createdAt)) - (a.createdAt?.toMillis?.() ?? Date.parse(a.createdAt)));
     } else if (activeTab === 'Closing Soon') {
       list = list.filter(e => new Date(e.date || Date.now()) > new Date())
                  .sort((a, b) => new Date(a.date || Date.now()) - new Date(b.date || Date.now()));
@@ -74,11 +64,11 @@ export default function Explore() {
     return tabList.filter(event => {
       const matchesSearch = searchQuery === '' 
         || event.title?.toLowerCase().includes(searchQuery.toLowerCase()) 
-        || event.description?.toLowerCase().includes(searchQuery.toLowerCase());
+        || (Array.isArray(event.tags) ? event.tags.join(' ') : String(event.tags ?? '')).toLowerCase().includes(searchQuery.toLowerCase());
       
-      if (prefCategory !== 'All' && event.category && event.category.toLowerCase() !== prefCategory.toLowerCase()) return false;
-      if (prefMode !== 'All' && event.mode && !event.mode.toLowerCase().includes(prefMode.toLowerCase())) return false;
-      if (prefDifficulty !== 'All' && event.difficulty && !event.difficulty.toLowerCase().includes(prefDifficulty.toLowerCase())) return false;
+      if (prefCategory !== 'All' && event.category?.toLowerCase() !== prefCategory.toLowerCase()) return false;
+      if (prefMode !== 'All' && event.mode?.toLowerCase() !== prefMode.toLowerCase()) return false;
+      if (prefDifficulty !== 'All' && event.difficulty?.toLowerCase() !== prefDifficulty.toLowerCase()) return false;
 
       return matchesSearch;
     });
@@ -87,8 +77,21 @@ export default function Explore() {
   const finalFiltered = getFinalFilteredEvents();
 
   // Overview lists for "For You"
-  const recList = sourceEvents.slice(0, 4);
-  const trendList = [...sourceEvents].sort((a, b) => b.registeredCount - a.registeredCount).slice(0, 4);
+  const profileTags = [userProfile?.skills, userProfile?.interests]
+    .flatMap(value => Array.isArray(value) ? value : [])
+    .filter(value => typeof value === 'string' && value.trim())
+    .map(value => value.trim().toLowerCase());
+  const college = String(userProfile?.institution || '').trim().toLowerCase();
+  const recommendations = finalFiltered.map(event => {
+    const values = [event.category, ...(Array.isArray(event.tags) ? event.tags : String(event.tags ?? '').split(','))];
+    const tags = new Set(values.filter(value => typeof value === 'string').map(value => value.trim().toLowerCase()));
+    const matches = [...new Set(profileTags)].filter(tag => tags.has(tag));
+    const sameCollege = Boolean(college && [event.institutionScope, event.hostingCollege]
+      .some(value => typeof value === 'string' && value.trim().toLowerCase() === college));
+    return { event, matches, sameCollege };
+  }).filter(item => item.matches.length || item.sameCollege)
+    .sort((a, b) => b.matches.length + Number(b.sameCollege) - a.matches.length - Number(a.sameCollege)).slice(0, 4);
+  const trendList = finalFiltered.filter(event => recentActivity(event, earliestDay) > 0).sort(byVelocity).slice(0, 4);
 
   return (
     <div style={{ padding: '32px 24px 48px', maxWidth: '1200px', margin: '0 auto', minHeight: '100vh' }}>
@@ -97,6 +100,7 @@ export default function Explore() {
       <div style={{ marginBottom: '32px' }}>
         <h1 style={{ fontSize: '36px', fontWeight: '800', color: 'var(--text-light)', letterSpacing: '-0.5px', marginBottom: '8px' }}>Explore Opportunities</h1>
         <p style={{ color: 'var(--muted-light)', fontSize: '16px' }}>Discover hackathons, workshops, competitions & academic certifications</p>
+        <Link to="/explore/compare" style={{ display: 'inline-block', marginTop: 12 }}>Compare opportunities</Link>
       </div>
 
       {/* Search & Controls */}
@@ -152,23 +156,36 @@ export default function Explore() {
       {/* Dynamic Content Area */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--muted-light)', fontWeight: '600' }}>Loading opportunities...</div>
-      ) : activeTab === 'For You' && !searchQuery && prefCategory === 'All' ? (
+      ) : loadError ? (
+        <p role="alert">Could not load opportunities.{' '}
+          <button type="button" onClick={() => {
+            setLoading(true);
+            setLoadError(false);
+            setRetry(value => value + 1);
+          }}>Try again</button>
+        </p>
+      ) : activeTab === 'For You' && !searchQuery && prefCategory === 'All' && prefMode === 'All' && prefDifficulty === 'All' ? (
         
         <div style={{ display: 'flex', flexDirection: 'column', gap: '48px' }}>
           
           <div>
             <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Recommended For You</h3>
-            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Tailored opportunity selections based on your profile</p>
+            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Events whose categories or tags match your profile skills and interests.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-              {recList.map((event, idx) => <EventCard key={idx} event={event} featured={idx === 0} />)}
+              {recommendations.length ? recommendations.map(({ event, matches, sameCollege }) => (
+                <div key={event.id}>
+                  <EventCard event={event} />
+                  <p style={{ marginTop: 8 }}>Matches your profile · {[...matches, ...(sameCollege ? ['Your college'] : [])].join(', ')}</p>
+                </div>
+              )) : <p>No profile matches yet. Browse published events or update your skills and interests.</p>}
             </div>
           </div>
 
           <div>
-            <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Trending 🔥</h3>
-            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Opportunities capturing highest student registration growth this week</p>
+            <h3 style={{ fontSize: '24px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Popular opportunities</h3>
+            <p style={{ fontSize: '14px', color: 'var(--muted-light)', marginBottom: '24px' }}>Published events ranked by current registration count.</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
-              {trendList.map((event, idx) => <EventCard key={idx} event={event} />)}
+              {trendList.length ? trendList.map(event => <EventCard key={event.id} event={event} />) : <p>No recent registrations match these filters yet.</p>}
             </div>
           </div>
 

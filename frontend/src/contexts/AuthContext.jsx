@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { onAuthChange } from '../firebase/auth';
+import { createContext, useContext, useState, useEffect } from 'react';
+import { ensureUserProfile, onAuthChange } from '../firebase/auth';
 import { getUserProfile, updateUserProfile } from '../firebase/firestore';
 
 // Safe default value prevents "Cannot destructure undefined" errors
@@ -10,12 +10,15 @@ const defaultContextValue = {
   loading: true,
   refreshProfile: () => Promise.resolve(),
   isOrganizer: false,
+  isGovernance: false,
+  isSuperAdmin: false,
   isParticipant: true,
   onboardingComplete: false,
 };
 
 const AuthContext = createContext(defaultContextValue);
 
+// eslint-disable-next-line react-refresh/only-export-components -- the hook reads the paired provider context
 export const useAuth = () => {
   const ctx = useContext(AuthContext);
   // Guard: if context is somehow undefined (HMR edge-case), return safe defaults
@@ -25,16 +28,26 @@ export const useAuth = () => {
 export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
+  const [role, setRole] = useState('participant');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let version = 0;
     const unsubscribe = onAuthChange(async (user) => {
+      const request = ++version;
       setLoading(true); // Ensure loading state during auth transition
       if (user) {
         try {
+          setCurrentUser(user);
+          const { claims } = await user.getIdTokenResult();
+          if (request !== version) return;
+          setRole(claims.role === 'organizer' && claims.email_verified !== true
+            ? 'participant'
+            : claims.role ?? 'participant');
+          await ensureUserProfile(user);
           const profile = await getUserProfile(user.uid);
+          if (request !== version) return;
           setUserProfile(profile);
-          setCurrentUser(user); // Set currentUser AFTER profile is loaded to avoid premature redirects
           if (profile) {
             const todayStr = new Date().toLocaleDateString('en-CA');
             if (profile.lastLoginDate !== todayStr) {
@@ -51,6 +64,7 @@ export const AuthProvider = ({ children }) => {
                 loginStreak: newStreak,
                 lastLoginDate: todayStr
               });
+              if (request !== version) return;
               setUserProfile(prev => prev ? { ...prev, loginStreak: newStreak, lastLoginDate: todayStr } : null);
             }
           }
@@ -58,13 +72,14 @@ export const AuthProvider = ({ children }) => {
           console.error('Error fetching user profile:', error);
         }
       } else {
+        setRole('participant');
         setUserProfile(null);
         setCurrentUser(null);
       }
-      setLoading(false);
+      if (request === version) setLoading(false);
     });
 
-    return unsubscribe;
+    return () => { version++; unsubscribe(); };
   }, []);
 
   // Refresh user profile — call this after onboarding or profile updates
@@ -84,8 +99,10 @@ export const AuthProvider = ({ children }) => {
     userProfile,
     loading,
     refreshProfile,
-    isOrganizer: userProfile?.role === 'organizer',
-    isParticipant: !userProfile || userProfile?.role === 'participant',
+    isOrganizer: role === 'organizer',
+    isGovernance: ['admin', 'institution'].includes(role),
+    isSuperAdmin: role === 'admin',
+    isParticipant: role === 'participant',
     onboardingComplete: userProfile?.onboardingComplete === true,
   };
 

@@ -1,0 +1,199 @@
+name: ORIN Validation
+
+on:
+  push:
+    branches: [main, development/experience-lab]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orin-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+# Bash propagates failures from test commands piped to artifact reports.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            selenium-testing/package-lock.json
+      - name: Install matching Chrome and ChromeDriver
+        env:
+          CHROME_FOR_TESTING_VERSION: 160.0.8195.19
+        run: |
+          browser_dir="$RUNNER_TEMP/orin-browser"
+          mkdir -p "$browser_dir"
+          for package in chrome chromedriver; do
+            curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_FOR_TESTING_VERSION/linux64/$package-linux64.zip" -o "$browser_dir/$package.zip"
+            unzip -q "$browser_dir/$package.zip" -d "$browser_dir"
+          done
+          echo "CHROME_BIN=$browser_dir/chrome-linux64/chrome" >> "$GITHUB_ENV"
+          echo "CHROMEDRIVER_BIN=$browser_dir/chromedriver-linux64/chromedriver" >> "$GITHUB_ENV"
+      - run: npm ci && npm run lint && npm run build
+        working-directory: frontend
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+      - run: npm ci
+        working-directory: selenium-testing
+      - name: Run Selenium against the built frontend
+        run: |
+          npm --prefix frontend run preview -- --host 127.0.0.1 --port 5173 > web.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5173 >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5173 >/dev/null
+          npm --prefix selenium-testing run test:ci
+        env:
+          APP_URL: http://127.0.0.1:5173
+          BROWSER: chrome
+          HEADLESS: 'true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-test-report
+          path: |
+            web.log
+            selenium-testing/reports/
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+        working-directory: backend
+      - name: Run API tests against isolated Firebase emulators
+        env:
+          ORIN_FIREBASE_INTEGRATION: 'true'
+        run: |
+          mkdir -p backend/reports
+          npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd backend && npm test -- --test-reporter=tap' 2>&1 | tee backend/reports/firebase.tap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-report
+          path: backend/reports/
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: appium-testing/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Compile native APK for the Firebase emulators
+        working-directory: android
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease -PorinUseEmulators=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orin-emulator-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orin-unsigned-release-bundle
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+      - run: npm ci && npx appium driver list --installed
+        working-directory: appium-testing
+      - name: Configure emulator acceleration
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+      - name: Run Appium on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 36
+          arch: x86_64
+          emulator-boot-timeout: 900
+          script: |
+            gradle -p android :app:connectedDebugAndroidTest -PorinUseEmulators=true
+            npx --yes firebase-tools@15.38.1 emulators:exec --project demo-orin --only auth,firestore,storage 'cd appium-testing && bash run-emulator-tests.sh'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test-report
+          path: |
+            appium-testing/appium.log
+            appium-testing/reports/
+            android/app/build/test-results/
+            android/app/build/outputs/androidTest-results/
+
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [frontend, backend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm audit --omit=dev --audit-level=high --json | tee audit.json
+        working-directory: ${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit-${{ matrix.project }}
+          path: ${{ matrix.project }}/audit.json
+
+  load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: grafana/setup-k6-action@v1
+      - run: npm ci
+        working-directory: backend
+      - name: Start backend and run k6
+        run: |
+          node backend/server.js > load-backend.log 2>&1 &
+          for i in {1..30}; do curl -fsS http://127.0.0.1:5000/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5000/health
+          k6 run --summary-export=k6-summary.json load-testing/master-load.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-test-report
+          path: |
+            k6-summary.json
+            load-backend.log

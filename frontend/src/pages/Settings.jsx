@@ -1,43 +1,59 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Settings as SettingsIcon, Save, Lock, ArrowLeft, Loader2, CheckCircle2, User, Bell, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
-import { updateUserProfile } from '../firebase/firestore';
+import { downloadAccountData, requestAccountDeletion, updateUserProfile } from '../firebase/firestore';
 import { resetPassword, logout } from '../firebase/auth';
 
 export default function Settings() {
   const navigate = useNavigate();
+  const { preference, setTheme } = useTheme();
   const { currentUser, userProfile, refreshProfile } = useAuth();
   
   // Profile states
-  const [displayName, setDisplayName] = useState('');
-  const [institution, setInstitution] = useState('');
-  const [bio, setBio] = useState('');
+  const [nameDraft, setDisplayName] = useState(null);
+  const [institutionDraft, setInstitution] = useState(null);
+  const [bioDraft, setBio] = useState(null);
 
   // Notification states
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [activityUpdates, setActivityUpdates] = useState(true);
+  const [emailAlertsDraft, setEmailAlerts] = useState(null);
+  const [activityUpdatesDraft, setActivityUpdates] = useState(null);
   
   // Operation states
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
+  const [publicPortfolioDraft, setPublicPortfolio] = useState(null);
+  const publicPortfolio = publicPortfolioDraft ?? userProfile?.publicPortfolio ?? false;
+  const [privacyMessage, setPrivacyMessage] = useState('');
+  const [privacyBusy, setPrivacyBusy] = useState(false);
 
-  // Load current values
-  useEffect(() => {
-    if (userProfile) {
-      setDisplayName(userProfile.displayName || '');
-      setInstitution(userProfile.institution || '');
-      setBio(userProfile.bio || '');
-      
-      if (userProfile.notificationSettings) {
-        const ns = userProfile.notificationSettings;
-        setEmailAlerts(ns.emailAlerts !== false);
-        setActivityUpdates(ns.activityUpdates !== false);
+  async function runPrivacyAction(deletion) {
+    if (deletion && !window.confirm('Request deletion of your ORIN account? The privacy team will review the request.')) return;
+    setPrivacyBusy(true);
+    setPrivacyMessage('');
+    try {
+      if (deletion) {
+        await requestAccountDeletion();
+        setPrivacyMessage('Your account deletion request has been recorded.');
+      } else {
+        await downloadAccountData();
+        setPrivacyMessage('Account data downloaded.');
       }
+    } catch (error) {
+      setPrivacyMessage(error.message);
+    } finally {
+      setPrivacyBusy(false);
     }
-  }, [userProfile]);
+  }
+
+  const displayName = nameDraft ?? userProfile?.displayName ?? '';
+  const institution = institutionDraft ?? userProfile?.institution ?? '';
+  const bio = bioDraft ?? userProfile?.bio ?? '';
+  const emailAlerts = emailAlertsDraft ?? userProfile?.notificationSettings?.emailAlerts ?? true;
+  const activityUpdates = activityUpdatesDraft ?? userProfile?.notificationSettings?.activityUpdates ?? true;
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
@@ -49,6 +65,7 @@ export default function Settings() {
         displayName,
         institution,
         bio,
+        publicPortfolio,
         notificationSettings: {
           emailAlerts,
           activityUpdates
@@ -125,8 +142,20 @@ export default function Settings() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         
+        <section className="orin-appearance" aria-labelledby="appearance-title">
+          <h2 id="appearance-title">Appearance</h2>
+          <p>Choose a theme for this device. System follows your device settings.</p>
+          <div className="orin-theme-options" role="group" aria-label="Color theme">
+            {['light', 'dark', 'system'].map(value => (
+              <button key={value} type="button" aria-pressed={preference === value} onClick={() => setTheme(value)}>
+                <span aria-hidden="true">{value === 'light' ? '☀' : value === 'dark' ? '☾' : '◐'}</span>
+                {value[0].toUpperCase() + value.slice(1)}
+              </button>
+            ))}
+          </div>
+        </section>
         {/* Form Card */}
-        <form onSubmit={handleSaveSettings} style={{ 
+        <form id="orin-settings-form" onSubmit={handleSaveSettings} style={{
           background: 'var(--surface)', 
           border: '1px solid var(--border-light)', 
           borderRadius: '20px', 
@@ -231,7 +260,7 @@ export default function Settings() {
                   }}
                 >
                   <div style={{
-                    width: '18px', height: '18px', borderRadius: '50%', background: 'white',
+                    width: '18px', height: '18px', borderRadius: '50%', background: 'var(--surface)',
                     position: 'absolute', top: '3px', left: emailAlerts ? '25px' : '3px',
                     transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.15)'
                   }} />
@@ -257,7 +286,7 @@ export default function Settings() {
                   }}
                 >
                   <div style={{
-                    width: '18px', height: '18px', borderRadius: '50%', background: 'white',
+                    width: '18px', height: '18px', borderRadius: '50%', background: 'var(--surface)',
                     position: 'absolute', top: '3px', left: activityUpdates ? '25px' : '3px',
                     transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.15)'
                   }} />
@@ -399,6 +428,18 @@ export default function Settings() {
         </div>
 
       </div>
+      <section style={{ marginTop: 24, border: '1px solid var(--border-light)', padding: 20, borderRadius: 16 }}>
+        <h2>Account data and privacy</h2>
+        <label style={{ display: 'block', marginBottom: 12 }}>
+          <input form="orin-settings-form" type="checkbox" checked={publicPortfolio} onChange={event => setPublicPortfolio(event.target.checked)} />{' '}
+          Make my portfolio public
+        </label>
+        <button form="orin-settings-form" type="submit" disabled={isSaving}>Save portfolio visibility</button>
+        {' '}
+        <button type="button" disabled={privacyBusy} onClick={() => runPrivacyAction(false)}>Export account data</button>
+        {' '}<button type="button" disabled={privacyBusy} onClick={() => runPrivacyAction(true)}>Request account deletion</button>
+        {privacyMessage && <p role="status">{privacyMessage}</p>}
+      </section>
     </div>
   );
 }
