@@ -5,8 +5,9 @@ import {
   ChevronRight, ArrowRight, Check, Plus, UserPlus, 
   Share2, MessageSquare, Edit3, Heart, Clock, Zap
 } from 'lucide-react';
+import EventTabs from '../components/EventTabs';
 import RegistrationModal from '../components/RegistrationModal';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventTeams, createTeam, joinTeam, getTeam, toggleSaveEvent } from '../firebase/firestore';
+import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventTeams, createTeam, joinTeam, getTeam, toggleSaveEvent, incrementViewOnce, trackRecentlyViewed } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function EventDetails() {
@@ -47,6 +48,10 @@ export default function EventDetails() {
           setEvent({ id, title: 'Event Not Found', description: 'This event could not be loaded.' });
         }
         
+        if (data) {
+          incrementViewOnce(id);
+          if (currentUser) trackRecentlyViewed(currentUser.uid, id).catch(() => {});
+        }
         if (currentUser && data) {
           const reg = await getEventRegistration(id, currentUser.uid);
           setRegistration(reg);
@@ -122,14 +127,12 @@ export default function EventDetails() {
   // Map to actual DB data
   const title = event.title || 'Untitled Opportunity';
   const category = event.category || 'Event';
-  const description = event.description || 'No description provided.';
   const format = event.mode || event.format || 'Online';
   const registeredCount = event.registeredCount || 0;
   const organizer = event.organizerName || event.organizer || 'Orin Community';
   const eligibility = event.eligibility || 'Open to all';
   const teamSize = event.teamSize || 'Individual';
   const isOnline = format.toLowerCase().includes('online');
-  const rounds = event.rounds || ['Registration', 'Assessment', 'Results'];
 
   const savedEvents = userProfile?.savedEvents || [];
   const isSaved = savedEvents.includes(id);
@@ -209,46 +212,7 @@ export default function EventDetails() {
             </div>
           </div>
 
-          {/* ORIN UNIQUE DETAILS (Glassmorphism Text Block) */}
-          <div>
-            <h2 style={{ fontSize: '28px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: 'var(--primary)' }} />
-              About this Opportunity
-            </h2>
-            <div style={{ fontSize: '16px', color: 'var(--muted-light)', lineHeight: '1.8', whiteSpace: 'pre-wrap' }}>
-              {description}
-            </div>
-          </div>
-
-          {/* ORIN UNIQUE STAGES (Neon Timeline) */}
-          {rounds && rounds.length > 0 && (
-            <div>
-              <h2 style={{ fontSize: '28px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '32px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#F59E0B' }} />
-                Stages & Timeline
-              </h2>
-              
-              <div style={{ position: 'relative', paddingLeft: '24px' }}>
-                <div style={{ position: 'absolute', top: '16px', bottom: '16px', left: '0', width: '2px', background: 'var(--border-light)' }} />
-                
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-                  {rounds.map((round, idx) => (
-                    <div key={idx} style={{ position: 'relative', background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '20px', padding: '24px', marginLeft: '16px' }}>
-                      <div style={{ position: 'absolute', left: '-45px', top: '24px', width: '16px', height: '16px', borderRadius: '50%', background: 'var(--bg-light)', border: '3px solid var(--primary)', zIndex: 1 }} />
-                      
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                        <h3 style={{ fontSize: '20px', fontWeight: '800', color: 'var(--text-light)' }}>{round}</h3>
-                        <span style={{ background: 'rgba(123, 97, 255, 0.1)', color: 'var(--primary)', padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: '800' }}>Stage {idx + 1}</span>
-                      </div>
-                      <p style={{ fontSize: '14px', color: 'var(--muted-light)', lineHeight: '1.6', margin: 0 }}>
-                        Complete this round to advance to the next stage. Ensure all submissions are made before the deadline.
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+          <EventTabs event={event} />
 
           {/* ORIN DISCUSSIONS */}
           <div>

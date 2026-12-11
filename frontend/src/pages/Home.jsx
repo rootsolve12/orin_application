@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { getAllEvents, getUserRegistrations } from '../firebase/firestore';
+import ActivityPanel from '../components/ActivityPanel';
 import EventCard from '../components/EventCard';
 
 export default function Home() {
@@ -103,35 +104,7 @@ export default function Home() {
           </button>
         </div>
 
-        {loading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: 'var(--muted-light)' }}>Loading activity...</div>
-        ) : (
-          <HorizontalScroll>
-            {registrations.length === 0 ? (
-              <div style={{ padding: '32px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', width: '100%', textAlign: 'center' }}>
-                <Target size={32} color="var(--muted-light)" style={{ marginBottom: '12px' }} />
-                <h4 style={{ fontSize: '16px', fontWeight: '700', color: 'var(--text-light)', marginBottom: '4px' }}>No activity yet</h4>
-                <p style={{ fontSize: '13px', color: 'var(--muted-light)' }}>Start exploring competitions to build your profile.</p>
-              </div>
-            ) : (
-              registrations.map(reg => (
-                <div key={reg.id} onClick={() => navigate(`/events/${reg.id || reg.eventId}`)} style={{ 
-                  minWidth: '280px', background: 'var(--surface)', borderRadius: '16px', border: '1px solid var(--border-light)', 
-                  padding: '16px', display: 'flex', alignItems: 'center', gap: '16px', cursor: 'pointer',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.02)', transition: 'transform 0.2s, box-shadow 0.2s'
-                }} onMouseOver={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = '0 8px 16px rgba(0,0,0,0.05)'; }} onMouseOut={e => { e.currentTarget.style.transform = 'none'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.02)'; }}>
-                  <div style={{ width: '60px', height: '60px', borderRadius: '12px', background: 'var(--bg-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                    {reg.image ? <img src={reg.image} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Award size={24} color="var(--muted-light)" />}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <h4 style={{ fontSize: '15px', fontWeight: '800', color: 'var(--text-light)', margin: '0 0 4px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{reg.title}</h4>
-                    <p style={{ fontSize: '12px', color: 'var(--muted-light)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{reg.category || 'Event'}</p>
-                  </div>
-                </div>
-              ))
-            )}
-          </HorizontalScroll>
-        )}
+        <ActivityPanel tab={activityTab} registrations={registrations} />
       </div>
 
       {/* COMPETITIONS SECTION */}

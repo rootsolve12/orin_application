@@ -18,6 +18,8 @@ import {
   increment,
   arrayUnion,
   arrayRemove,
+  collectionGroup,
+  writeBatch,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from './config';
@@ -105,7 +107,8 @@ export const createEvent = async (organizerId, eventData) => {
       'Final', 'Results', 'Certification',
     ],
     registeredCount: 0,
-    status: eventData.status || 'Active',
+    viewCount: 0,
+    status: eventData.status || 'published',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -754,3 +757,212 @@ export const getUserSavedEvents = async (userId) => {
 };
 
 
+
+
+// ─────────────────────────────────────────────
+// PHASE 1 — EVENT LIFECYCLE, ROUNDS SUBCOLLECTION, STRUCTURED FIELDS, VIEWS
+// ─────────────────────────────────────────────
+
+export const EVENT_STATUSES = ['draft', 'pending_approval', 'published', 'registration_closed', 'in_progress', 'completed', 'archived'];
+
+/** Allowed transitions for the organizer Edit / Publish / Archive flow */
+export const STATUS_TRANSITIONS = {
+  draft: ['pending_approval', 'published'],
+  pending_approval: ['draft', 'published'],
+  published: ['registration_closed', 'draft', 'archived'],
+  registration_closed: ['in_progress', 'published'],
+  in_progress: ['completed'],
+  completed: ['archived'],
+  archived: [],
+};
+
+/** Normalise legacy statuses ('Active', 'Closed', …) to the lifecycle enum */
+export const normalizeStatus = (status) => {
+  if (!status) return 'draft';
+  const s = String(status).toLowerCase().replace(/\s+/g, '_');
+  if (EVENT_STATUSES.includes(s)) return s;
+  if (s === 'active' || s === 'open') return 'published';
+  if (s === 'closed') return 'registration_closed';
+  return 'published';
+};
+
+export const transitionEventStatus = async (eventId, from, to, actorId) => {
+  const current = normalizeStatus(from);
+  if (!(STATUS_TRANSITIONS[current] || []).includes(to)) {
+    throw new Error(`Cannot move an event from ${current} to ${to}`);
+  }
+  await updateEvent(eventId, { status: to });
+  if (actorId) await logAudit({ actorId, action: 'event.status_change', targetType: 'event', targetId: eventId, meta: { from: current, to } });
+};
+
+/** Rounds subcollection: events/{eventId}/rounds/{roundId} */
+export const getEventRounds = async (eventId) => {
+  const snap = await getDocs(query(collection(db, 'events', eventId, 'rounds'), orderBy('order', 'asc')));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+
+export const saveEventRound = async (eventId, round) => {
+  const { id, ...data } = round;
+  if (id) {
+    await setDoc(doc(db, 'events', eventId, 'rounds', id), data, { merge: true });
+    return id;
+  }
+  const r = await addDoc(collection(db, 'events', eventId, 'rounds'), { ...data, createdAt: serverTimestamp() });
+  return r.id;
+};
+
+export const deleteEventRound = async (eventId, roundId) => {
+  await deleteDoc(doc(db, 'events', eventId, 'rounds', roundId));
+};
+
+/** Persist a new ordering: roundIds in desired order */
+export const reorderEventRounds = async (eventId, roundIds) => {
+  const batch = writeBatch(db);
+  roundIds.forEach((rid, i) => batch.update(doc(db, 'events', eventId, 'rounds', rid), { order: i }));
+  await batch.commit();
+};
+
+/** Rounds for an event, falling back to the legacy string[] on the event doc */
+export const getRoundsWithFallback = async (event) => {
+  const sub = await getEventRounds(event.id);
+  if (sub.length) return sub;
+  return (event.rounds || []).map((name, i) => ({ id: `legacy-${i}`, name, type: 'stage', order: i, legacy: true }));
+};
+
+/** Increment the view counter once per browser session per event */
+export const incrementViewOnce = async (eventId) => {
+  const key = `orin_viewed_${eventId}`;
+  if (sessionStorage.getItem(key)) return;
+  sessionStorage.setItem(key, '1');
+  try { await updateDoc(doc(db, 'events', eventId), { viewCount: increment(1) }); } catch { /* non-fatal */ }
+};
+
+/** Recently viewed: capped list on users/{uid}.recentlyViewed */
+export const trackRecentlyViewed = async (uid, eventId, cap = 12) => {
+  const snap = await getDoc(doc(db, 'users', uid));
+  const prev = (snap.exists() && snap.data().recentlyViewed) || [];
+  const next = [eventId, ...prev.filter((x) => x !== eventId)].slice(0, cap);
+  await updateDoc(doc(db, 'users', uid), { recentlyViewed: next });
+};
+
+export const getEventsByIds = async (ids = []) => {
+  const docs = await Promise.all(ids.map((i) => getEvent(i)));
+  return docs.filter(Boolean);
+};
+
+/** My Rounds aggregate: upcoming round deadlines across registered events, soonest first */
+export const getMyRounds = async (userId) => {
+  const regs = await getUserRegistrations(userId);
+  const out = [];
+  await Promise.all(regs.map(async (r) => {
+    const eventId = r.eventId || r.id;
+    const ev = await getEvent(eventId);
+    if (!ev) return;
+    const rounds = await getEventRounds(eventId);
+    rounds.forEach((rd) => {
+      const end = rd.endDate || rd.cutoff;
+      if (end) out.push({ ...rd, eventId, eventTitle: ev.title, deadline: end });
+    });
+  }));
+  return out.filter((r) => new Date(r.deadline) >= new Date()).sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
+};
+
+/** Clone event structure into a new draft with dates cleared */
+export const duplicateEvent = async (eventId, organizerId) => {
+  const src = await getEvent(eventId);
+  if (!src) throw new Error('Event not found');
+  const { id, createdAt, updatedAt, registeredCount, viewCount, startDate, endDate, deadline, ...rest } = src;
+  const newRef = await addDoc(collection(db, 'events'), {
+    ...rest, title: `${src.title} (Copy)`, organizerId, status: 'draft',
+    registeredCount: 0, viewCount: 0, currentRoundIndex: 0,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+  const rounds = await getEventRounds(eventId);
+  await Promise.all(rounds.map(({ id: _rid, startDate: _s, endDate: _e, cutoff: _c, ...rd }) =>
+    addDoc(collection(db, 'events', newRef.id, 'rounds'), { ...rd, createdAt: serverTimestamp() })));
+  return newRef.id;
+};
+
+/** Co-organizer invites scoped to one event */
+export const inviteCoOrganizer = async (eventId, email, invitedBy) => {
+  await addDoc(collection(db, 'events', eventId, 'coOrganizers'), {
+    email: email.trim().toLowerCase(), status: 'invited', invitedBy, role: 'co-organizer', createdAt: serverTimestamp(),
+  });
+};
+export const getCoOrganizers = async (eventId) => {
+  const snap = await getDocs(collection(db, 'events', eventId, 'coOrganizers'));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+export const removeCoOrganizer = async (eventId, id) => deleteDoc(doc(db, 'events', eventId, 'coOrganizers', id));
+
+/** Drop-off funnel computed from registrations + submissions */
+export const computeFunnel = (registrations = [], submissions = []) => {
+  const approved = registrations.filter((r) => r.status === 'Approved' || r.status === 'approved');
+  const submittedIds = new Set(submissions.map((s) => s.userId));
+  const shortlisted = submissions.filter((s) => s.evaluation?.status === 'Shortlisted' || s.status === 'Shortlisted');
+  const completed = registrations.filter((r) => r.checkedIn || r.completed);
+  return [
+    { stage: 'Registered', value: registrations.length },
+    { stage: 'Approved', value: approved.length },
+    { stage: 'Submitted', value: submittedIds.size },
+    { stage: 'Shortlisted', value: shortlisted.length },
+    { stage: 'Completed', value: completed.length },
+  ];
+};
+
+// ─────────────────────────────────────────────
+// PHASE 4/5 — ADMIN, AUDIT, MODERATION
+// ─────────────────────────────────────────────
+
+export const logAudit = async ({ actorId, action, targetType, targetId, meta = {} }) => {
+  await addDoc(collection(db, 'auditLogs'), { actorId, action, targetType, targetId, meta, createdAt: serverTimestamp() });
+};
+export const getAuditLogs = async (max = 200) => {
+  const snap = await getDocs(query(collection(db, 'auditLogs'), orderBy('createdAt', 'desc'), limit(max)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+
+/** Organizer requests (college-scoped when collegeId is given) */
+export const getOrganizerRequests = async (collegeId) => {
+  const base = collection(db, 'organizerRequests');
+  const snap = await getDocs(collegeId ? query(base, where('collegeId', '==', collegeId)) : base);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+export const resolveOrganizerRequest = async (reqId, status, actorId, userId) => {
+  await updateDoc(doc(db, 'organizerRequests', reqId), { status, resolvedBy: actorId, resolvedAt: serverTimestamp() });
+  if (status === 'approved' && userId) await updateDoc(doc(db, 'users', userId), { role: 'organizer' });
+  await logAudit({ actorId, action: `organizer_request.${status}`, targetType: 'organizerRequest', targetId: reqId });
+};
+export const getCollegeOrganizers = async (collegeId) => {
+  const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'organizer'), where('collegeId', '==', collegeId)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+export const revokeOrganizer = async (userId, actorId) => {
+  await updateDoc(doc(db, 'users', userId), { role: 'participant' });
+  await logAudit({ actorId, action: 'organizer.revoked', targetType: 'user', targetId: userId });
+};
+export const getCollegeEvents = async (collegeId) => {
+  const snap = await getDocs(query(collection(db, 'events'), where('collegeId', '==', collegeId)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+export const getColleges = async () => {
+  const snap = await getDocs(collection(db, 'colleges'));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+export const setCollegeSuspended = async (collegeId, suspended, actorId) => {
+  await updateDoc(doc(db, 'colleges', collegeId), { suspended });
+  await logAudit({ actorId, action: suspended ? 'college.suspended' : 'college.unsuspended', targetType: 'college', targetId: collegeId });
+};
+export const getFlaggedEvents = async () => {
+  const snap = await getDocs(query(collection(db, 'events'), where('flagged', '==', true)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+};
+export const moderateEvent = async (eventId, action, actorId) => {
+  const patch = action === 'dismiss' ? { flagged: false, flagReason: null } : { flagged: false, status: 'draft' };
+  await updateEvent(eventId, patch);
+  await logAudit({ actorId, action: `event.flag_${action}`, targetType: 'event', targetId: eventId });
+};
+export const getAllRegistrationsCount = async () => {
+  const snap = await getDocs(collectionGroup(db, 'registrations'));
+  return snap.size;
+};

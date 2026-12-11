@@ -16,9 +16,15 @@
     "@codetrix-studio/capacitor-google-auth": "^3.4.0-rc.4",
     "firebase": "^12.14.0",
     "lucide-react": "^1.18.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-router-dom": "^7.17.0"
+    "react-hot-toast": "^2.6.1",
+    "react-is": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.17.0",
+    "recharts": "^3.11.3",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.4.0",

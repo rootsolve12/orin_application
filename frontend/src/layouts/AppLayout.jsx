@@ -93,7 +93,7 @@ export default function AppLayout({ children }) {
     navigate('/login');
   };
 
-  if (isAuthRoute) {
+  if (isAuthRoute || location.pathname.startsWith('/college-admin') || location.pathname.startsWith('/super-admin')) {
     return <>{children}</>;
   }
 
