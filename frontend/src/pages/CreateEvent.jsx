@@ -7,7 +7,7 @@ import {
   FileText, CheckCircle2, Shield, Settings2, Info, ArrowRight, Save, Layout
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { createEvent, saveEventRound, uploadEventBanner, updateUserProfile } from '../firebase/firestore';
+import { createEvent, saveEventRound, uploadEventBanner, updateUserProfile } from '../backend/db';
 import toast from 'react-hot-toast';
 import { WizardStep, wizardSchema } from '../components/WizardSteps';
 import EventCard from '../components/EventCard';

@@ -4,7 +4,7 @@ import {
   ChevronRight, ArrowRight, Eye, Bookmark, Target, Award
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getAllEvents, isPublicEvent, getUserRegistrations } from '../firebase/firestore';
+import { getAllEvents, isPublicEvent, getUserRegistrations } from '../backend/db';
 import ActivityPanel from '../components/ActivityPanel';
 import EventCard from '../components/EventCard';
 

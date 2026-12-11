@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { registerForEvent } from '../firebase/firestore';
+import { registerForEvent } from '../backend/db';
 import { ChevronRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
 
 export default function RegistrationModal({ event, onClose, onSuccess }) {

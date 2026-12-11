@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { getUserProfile, getUserRegistrations, getUserCertificates, updateUserProfile } from '../firebase/firestore';
+import { getUserProfile, getUserRegistrations, getUserCertificates, updateUserProfile } from '../backend/db';
 import { 
   Trophy, Award, BookOpen, Settings, MapPin, Edit2, Camera, Download, Share2, 
   CheckCircle, Plus, Search, Check, Briefcase, GraduationCap, Mail, X, TrendingUp, 

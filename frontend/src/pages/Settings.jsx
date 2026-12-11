@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Settings as SettingsIcon, Save, Lock, ArrowLeft, Loader2, CheckCircle2, User, Bell, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { updateUserProfile } from '../firebase/firestore';
-import { resetPassword, logout } from '../firebase/auth';
+import { updateUserProfile } from '../backend/db';
+import { resetPassword, logout } from '../backend/auth';
 
 export default function Settings() {
   const navigate = useNavigate();

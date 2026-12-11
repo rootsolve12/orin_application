@@ -5,7 +5,7 @@ import {
   ShieldCheck, Loader2, Plus, X
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getUserCertificates, addCertificate } from '../firebase/firestore';
+import { getUserCertificates, addCertificate } from '../backend/db';
 
 export default function Certificates() {
   const navigate = useNavigate();

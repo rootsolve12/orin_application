@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Award, Target, Bookmark, Eye, Clock } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getEventsByIds, getMyRounds } from '../firebase/firestore';
+import { getEventsByIds, getMyRounds } from '../backend/db';
 import { EmptyState, Skeleton } from './ui';
 
 const timeLeft = (d) => {

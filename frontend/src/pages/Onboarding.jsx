@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { updateUserProfile, isUsernameUnique } from '../firebase/firestore';
+import { updateUserProfile, isUsernameUnique } from '../backend/db';
 import { MapPin, GraduationCap, Code2, Link as LinkIcon, ChevronRight, Check, Sparkles, User } from 'lucide-react';
 
 const TOTAL_STEPS = 4;

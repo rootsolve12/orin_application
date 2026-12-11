@@ -36,7 +36,7 @@ import {
   checkInParticipant,
   addEmergencyAlert,
   updateUserProfile
-} from '../firebase/firestore';
+} from '../backend/db';
 
 export default function Organizer() {
   const navigate = useNavigate();

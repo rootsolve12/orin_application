@@ -7,8 +7,8 @@ import {
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
 import { useAuth } from '../contexts/AuthContext';
-import { logout } from '../firebase/auth';
-import { getAllEvents, isPublicEvent, getAllUsers, syncRoundReminders } from '../firebase/firestore';
+import { logout } from '../backend/auth';
+import { getAllEvents, isPublicEvent, getAllUsers, syncRoundReminders } from '../backend/db';
 
 export default function AppLayout({ children }) {
   const location = useLocation();

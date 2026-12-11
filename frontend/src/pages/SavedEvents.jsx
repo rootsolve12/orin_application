@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bookmark, Compass, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getUserSavedEvents } from '../firebase/firestore';
+import { getUserSavedEvents } from '../backend/db';
 import EventCard from '../components/EventCard';
 
 export default function SavedEvents() {

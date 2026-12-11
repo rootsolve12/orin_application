@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { BrowserQRCodeReader } from '@zxing/browser';
-import { getEventRegistration, checkInParticipant } from '../firebase/firestore';
+import { getEventRegistration, checkInParticipant } from '../backend/db';
 
 /** Scans a pass QR (webcam or phone camera) and marks the registration checked in. */
 export default function QrScanner({ eventId, onCheckedIn }) {

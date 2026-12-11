@@ -1,4 +1,4 @@
-import { createEvent } from '../firebase/firestore';
+import { createEvent } from '../backend/db';
 
 // Temporary utility
 export const seedEventsOnce = async (currentUser) => {

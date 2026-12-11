@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUp, ArrowDown, Trash2, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { getEventRounds, saveEventRound, deleteEventRound, reorderEventRounds } from '../firebase/firestore';
+import { getEventRounds, saveEventRound, deleteEventRound, reorderEventRounds } from '../backend/db';
 import { Skeleton, EmptyState, btn } from './ui';
 
 const TYPES = ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Interview', 'Final', 'Results'];

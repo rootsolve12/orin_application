@@ -19,7 +19,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getUserRegistrations, getEventRegistration } from '../firebase/firestore';
+import { getUserRegistrations, getEventRegistration } from '../backend/db';
 import { useNavigate } from 'react-router-dom';
 import { seedEventsOnce } from '../utils/seedEvents';
 

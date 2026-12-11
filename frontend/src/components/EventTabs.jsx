@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Phone, Trophy, Clock } from 'lucide-react';
 import { Markdown, EmptyState, Skeleton } from './ui';
-import { getRoundsWithFallback } from '../firebase/firestore';
+import { getRoundsWithFallback } from '../backend/db';
 
 const TABS = ['Rounds', 'Theme & Tracks', 'Details', 'Gallery', 'Contacts', 'Rewards', 'About Host'];
 const fmt = (d) => (d ? new Date(d).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : null);

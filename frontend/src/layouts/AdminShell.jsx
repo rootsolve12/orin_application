@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Menu, X, LogOut } from 'lucide-react';
-import { logout } from '../firebase/auth';
+import { logout } from '../backend/auth';
 import { useIsMobile } from '../components/ui';
 
 /** Distinct sidebar + accent per admin context. Shares components underneath. */

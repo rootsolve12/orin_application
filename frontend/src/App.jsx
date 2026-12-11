@@ -24,6 +24,7 @@ import Portfolio from './pages/Portfolio';
 import SavedEvents from './pages/SavedEvents';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
+import BecomeOrganizer from './pages/BecomeOrganizer';
 import OrganizerOverview from './pages/OrganizerOverview';
 import OrganizerEventCenter from './pages/OrganizerEventCenter';
 import AdminShell from './layouts/AdminShell';
@@ -93,6 +94,7 @@ export default function App() {
               <Route path="/team" element={<ProtectedRoute><TeamWorkspace /></ProtectedRoute>} />
               <Route path="/my-events" element={<ProtectedRoute><MyEvents /></ProtectedRoute>} />
               <Route path="/my-registrations" element={<ProtectedRoute><MyRegistrations /></ProtectedRoute>} />
+              <Route path="/become-organizer" element={<ProtectedRoute><BecomeOrganizer /></ProtectedRoute>} />
               <Route path="/organizer" element={<ProtectedRoute><OrganizerOverview /></ProtectedRoute>} />
               <Route path="/organizer/events/:id" element={<ProtectedRoute><OrganizerEventCenter /></ProtectedRoute>} />
               <Route path="/organizer/review" element={<ProtectedRoute><Organizer /></ProtectedRoute>} />

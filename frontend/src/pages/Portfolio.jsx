@@ -28,7 +28,7 @@ import {
   updateAchievement, 
   deleteAchievement,
   getUserProfileByUsername 
-} from '../firebase/firestore';
+} from '../backend/db';
 
 const GITHUB_SVG = (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style={{ display: 'block' }}>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { resetPassword } from '../firebase/auth';
+import { resetPassword } from '../backend/auth';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');

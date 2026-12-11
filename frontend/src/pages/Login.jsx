@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { loginWithEmail, loginWithGoogle } from '../firebase/auth';
+import { loginWithEmail, loginWithGoogle } from '../backend/auth';
 
 const GOOGLE_SVG = (
   <svg viewBox="0 0 24 24" width="20" height="20" xmlns="http://www.w3.org/2000/svg">

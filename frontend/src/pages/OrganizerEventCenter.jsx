@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   getEvent, getEventRegistrations, getEventSubmissions, updateRegistrationStatus, addNotification, postAnnouncement, getAnnouncements,
   computeFunnel, normalizeStatus, STATUS_TRANSITIONS, transitionEventStatus, duplicateEvent, inviteCoOrganizer, getCoOrganizers, removeCoOrganizer,
-} from '../firebase/firestore';
+} from '../backend/db';
 import { PageTemplate, StatusBadge, ResponsiveTable, Skeleton, EmptyState, btn } from '../components/ui';
 import QrScanner from '../components/QrScanner';
 import RoundsBuilder from '../components/RoundsBuilder';

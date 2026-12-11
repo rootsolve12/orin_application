@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Bell, Check, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { subscribeToNotifications, markNotificationRead, deleteNotification } from '../firebase/firestore';
+import { subscribeToNotifications, markNotificationRead, deleteNotification } from '../backend/db';
 
 const ICON = { registration_approved: '✅', registration_rejected: '❌', registration_waitlisted: '⏳', round_opened: '🚀', deadline_24h: '⏰', results_published: '🏆', certificate_issued: '🎓' };
 

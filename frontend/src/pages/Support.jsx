@@ -12,7 +12,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { createSupportTicket } from '../firebase/firestore';
+import { createSupportTicket } from '../backend/db';
 
 const FAQ_LIST = [
   {

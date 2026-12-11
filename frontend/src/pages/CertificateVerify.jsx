@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CheckCircle, ShieldCheck, Download, Award, AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
-import { verifyCertificate } from '../firebase/firestore';
+import { verifyCertificate } from '../backend/db';
 
 export default function CertificateVerify() {
   const { id } = useParams();

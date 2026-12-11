@@ -3,13 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, Bookmark, Globe, Users, Award, MapPin, 
   ChevronRight, ArrowRight, Check, Plus, UserPlus, 
-  Share2, MessageSquare, Edit3, Heart, Clock, Zap
+  Share2, Flag, MessageSquare, Edit3, Heart, Clock, Zap
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { shareLink } from '../native/native';
 import EventTabs from '../components/EventTabs';
 import RegistrationModal from '../components/RegistrationModal';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventTeams, createTeam, joinTeam, getTeam, toggleSaveEvent, incrementViewOnce, trackRecentlyViewed } from '../firebase/firestore';
+import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventTeams, createTeam, joinTeam, getTeam, toggleSaveEvent, flagEvent, incrementViewOnce, trackRecentlyViewed } from '../backend/db';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function EventDetails() {
@@ -166,6 +166,9 @@ export default function EventDetails() {
         <div style={{ display: 'flex', gap: '12px' }}>
           <button onClick={handleToggleSave} className="touch-target" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', padding: '10px', borderRadius: '12px', color: isSaved ? '#FFD700' : 'var(--text-light)', cursor: 'pointer', transition: 'all 0.2s' }}>
             <Heart size={18} fill={isSaved ? '#FFD700' : 'none'} />
+          </button>
+          <button onClick={async () => { const reason = prompt('Why are you reporting this event?'); if (reason?.trim()) { try { await flagEvent(id, reason.trim()); toast.success('Thanks, the admins will review it'); } catch (e) { toast.error(e.message); } } }} title="Report event" aria-label="Report event" className="touch-target" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', padding: '10px', borderRadius: '12px', color: 'var(--text-light)', cursor: 'pointer' }}>
+            <Flag size={18} />
           </button>
           <button onClick={handleShare} className="touch-target" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', padding: '10px', borderRadius: '12px', color: 'var(--text-light)', cursor: 'pointer', transition: 'all 0.2s' }}>
             <Share2 size={18} />

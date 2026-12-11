@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { getEventRounds } from '../firebase/firestore';
+import { getEventRounds } from '../backend/db';
 import { checkInPayload } from '../components/CheckInPass';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -25,7 +25,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getEvent, getEventRegistration, getUserCertificateForEvent, getAssessment, submitAssessment, updateUserProfile } from '../firebase/firestore';
+import { getEvent, getEventRegistration, getUserCertificateForEvent, getAssessment, submitAssessment, updateUserProfile } from '../backend/db';
 import SubmissionManager from '../components/SubmissionManager';
 
 export default function EventTimeline() {

@@ -11,7 +11,7 @@ import {
   getEvent, getUserRegistrations,
   addTeamTask, updateTeamTaskStatus, addTeamLink,
   subscribeToTeam, disbandTeam, updateTeamLinks, updateTeamVault
-} from '../firebase/firestore';
+} from '../backend/db';
 
 export default function TeamWorkspace() {
   const { currentUser, userProfile, refreshProfile } = useAuth();

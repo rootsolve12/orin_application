@@ -49,7 +49,7 @@ export default function PrivacyPolicy() {
       <section style={{ marginBottom: '32px' }}>
         <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', color: '#1A1A1A' }}>4. Security</h2>
         <p style={{ color: '#495057' }}>
-          We utilize Firebase Authentication and Firestore security rules to protect your data. While we strive for commercially acceptable means of protecting your information, no method of transmission over the internet is 100% secure.
+          We use Supabase Authentication and database row-level security policies to protect your data. While we strive for commercially acceptable means of protecting your information, no method of transmission over the internet is 100% secure.
         </p>
       </section>
 

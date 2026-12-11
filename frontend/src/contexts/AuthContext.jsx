@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { onAuthChange } from '../firebase/auth';
-import { getUserProfile, updateUserProfile } from '../firebase/firestore';
+import { onAuthChange } from '../backend/auth';
+import { getUserProfile, updateUserProfile } from '../backend/db';
 
 // Safe default value prevents "Cannot destructure undefined" errors
 // during HMR (hot module reload) or if a component mounts outside the Provider

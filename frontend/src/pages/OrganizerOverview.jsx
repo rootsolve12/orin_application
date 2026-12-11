@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Copy, AlertCircle, Calendar } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
-import { getOrganizerEvents, getEventRegistrations, duplicateEvent, normalizeStatus } from '../firebase/firestore';
+import { getOrganizerEvents, getEventRegistrations, duplicateEvent, normalizeStatus } from '../backend/db';
 import { PageTemplate, StatusBadge, ResponsiveTable, Skeleton, EmptyState, btn } from '../components/ui';
 
 export default function OrganizerOverview() {

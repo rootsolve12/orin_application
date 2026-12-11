@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { signUpWithEmail, loginWithGoogle } from '../firebase/auth';
-import { updateUserProfile } from '../firebase/firestore';
+import { signUpWithEmail, loginWithGoogle } from '../backend/auth';
+import { updateUserProfile } from '../backend/db';
 import { 
   Eye, 
   EyeOff, 

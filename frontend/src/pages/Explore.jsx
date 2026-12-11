@@ -3,7 +3,7 @@ import {
   Search, SlidersHorizontal, Loader2, Calendar, MapPin, Users, Award, 
   Clock, ArrowRight, TrendingUp, ChevronRight, Bookmark 
 } from 'lucide-react';
-import { getAllEvents, isPublicEvent, getUserProfile } from '../firebase/firestore';
+import { getAllEvents, isPublicEvent, getUserProfile } from '../backend/db';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 

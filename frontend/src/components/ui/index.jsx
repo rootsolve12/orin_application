@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { normalizeStatus } from '../../firebase/firestore';
+import { normalizeStatus } from '../../backend/db';
 
 /* ───── Status badges: one color per state, used everywhere ───── */
 const STATUS_STYLE = {

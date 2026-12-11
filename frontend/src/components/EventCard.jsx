@@ -2,7 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapPin, Users, Bookmark, ChevronRight, Globe, Trophy } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { toggleSaveEvent } from '../firebase/firestore';
+import { toggleSaveEvent } from '../backend/db';
 
 export default function EventCard({ event, featured }) {
   const navigate = useNavigate();

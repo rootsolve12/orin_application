@@ -5,8 +5,8 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   getOrganizerRequests, resolveOrganizerRequest, getCollegeOrganizers, revokeOrganizer, getCollegeEvents, getEvent, getEventRegistrations,
-  getEventRounds, getColleges, setCollegeSuspended, getFlaggedEvents, moderateEvent, getAuditLogs, getAllEvents, getAllUsers, normalizeStatus,
-} from '../../firebase/firestore';
+  getEventRounds, getColleges, createCollege, setCollegeSuspended, getFlaggedEvents, moderateEvent, getAuditLogs, getAllEvents, getAllUsers, normalizeStatus,
+} from '../../backend/db';
 import { PageTemplate, StatusBadge, ResponsiveTable, Skeleton, EmptyState, btn } from '../../components/ui';
 
 const ACC = { college: '#0EA5E9', super: '#EF4444' };
@@ -23,7 +23,7 @@ export function RequestsQueue({ scope }) {
   const { currentUser, userProfile } = useAuth();
   const cid = scope === 'college' ? collegeOf(userProfile) : null;
   const [rows, reload] = useLoad(async () => (await getOrganizerRequests(cid)).filter((r) => (scope === 'super' ? r.type === 'college_admin' : r.type !== 'college_admin')), [cid, scope]);
-  const act = async (r, s) => { await resolveOrganizerRequest(r.id, s, currentUser.uid, r.userId, r.collegeId); toast.success(`Request ${s}`); reload(); };
+  const act = async (r, s) => { await resolveOrganizerRequest(r.id, s, currentUser.uid, r.userId, r.collegeId, r.type); toast.success(`Request ${s}`); reload(); };
   return (
     <PageTemplate accent={ACC[scope]} title={scope === 'super' ? 'College admin requests' : 'Organizer requests'} subtitle="Approve or reject pending requests">
       {!rows ? <Skeleton /> : <ResponsiveTable rows={rows} empty={<EmptyState icon={<Inbox />} title="Queue is empty" hint="New requests will show up here." />}
@@ -98,7 +98,7 @@ export function AllColleges() {
   const { currentUser } = useAuth();
   const [d, reload] = useLoad(async () => ({ cols: await getColleges(), events: await getAllEvents(), users: await getAllUsers() }), []);
   return (
-    <PageTemplate accent={ACC.super} title="All colleges">
+    <PageTemplate accent={ACC.super} title="All colleges" actions={<button style={btn('primary')} onClick={async () => { const name = prompt('College name'); if (name?.trim()) { await createCollege({ name: name.trim() }, currentUser.uid); toast.success('College added'); reload(); } }}>Add college</button>}>
       {!d ? <Skeleton /> : <ResponsiveTable rows={d.cols} empty={<EmptyState icon={<Building2 />} title="No colleges registered" />} columns={[
         { key: 'name', label: 'College', render: (c) => c.name || c.id }, { key: 'admin', label: 'Admin', render: (c) => c.adminEmail || '—' },
         { key: 'o', label: 'Organizers', render: (c) => d.users.filter((u) => u.role === 'organizer' && u.collegeId === c.id).length },

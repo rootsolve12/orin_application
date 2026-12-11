@@ -13,10 +13,8 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
-import { submitProject, uploadSubmissionFile } from '../firebase/firestore';
+import { submitProject, uploadSubmissionFile, getSubmission } from '../backend/db';
 
 export default function SubmissionManager({ eventId, onComplete }) {
   const { currentUser } = useAuth();
@@ -35,9 +33,8 @@ export default function SubmissionManager({ eventId, onComplete }) {
     if (!currentUser || !eventId) return;
     const fetchSubmission = async () => {
       try {
-        const subDoc = await getDoc(doc(db, 'events', eventId, 'submissions', currentUser.uid));
-        if (subDoc.exists()) {
-          const data = subDoc.data();
+        const data = await getSubmission(eventId, currentUser.uid);
+        if (data) {
           setLinks(data.links || [{ type: 'GitHub', url: '' }]);
           setFiles(data.files || []);
           setIsLocked(data.isFinalLock || false);
