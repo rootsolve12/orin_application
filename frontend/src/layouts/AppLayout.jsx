@@ -131,7 +131,7 @@ export default function AppLayout({ children }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <img src="/master_icon.png" alt="Logo" style={{ width: 32, height: 32, borderRadius: 8 }} />
           {(!isSidebarCollapsed || isMobile) && (
-            <span style={{ fontSize: '22px', fontWeight: '800', color: 'var(--text-light)', letterSpacing: '-0.5px' }}>Orin</span>
+            <span style={{ fontSize: '22px', fontWeight: '800', color: 'var(--text-light)', letterSpacing: '-0.5px' }}>Piqo</span>
           )}
         </div>
         {!isMobile && (

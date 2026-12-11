@@ -84,7 +84,7 @@ export default function EventTimeline() {
         if (eventId && eventId.startsWith('mock')) {
           const mockData = {
             id: eventId,
-            title: eventId === 'mock1' ? 'Web3 Security Workshop' : eventId === 'mock2' ? 'Solidity Advanced Assessment' : 'Orin Community Hackathon',
+            title: eventId === 'mock1' ? 'Web3 Security Workshop' : eventId === 'mock2' ? 'Solidity Advanced Assessment' : 'Piqo Community Hackathon',
             category: 'Conference',
             level: 'Intermediate',
             date: new Date(Date.now() + 5 * 86400000).toISOString(),
@@ -108,7 +108,7 @@ export default function EventTimeline() {
             faqs: [
               { q: 'Is it free?', a: 'Yes, it is completely free.' }
             ],
-            organizer: 'Orin Community',
+            organizer: 'Piqo Community',
             currentRoundIndex: eventId === 'mock1' ? 1 : eventId === 'mock2' ? 2 : 0,
             rounds: ['Registration', 'Screening', 'Assessment', 'Submission', 'Review', 'Shortlisting', 'Final', 'Results', 'Certification']
           };
@@ -526,7 +526,7 @@ export default function EventTimeline() {
               <Award size={32} color="#FFD700" style={{ margin: '0 auto 12px' }} />
               <h4 style={{ fontWeight: '800', fontSize: '15px', marginBottom: '8px' }}>Verified Certificate Issued!</h4>
               <p style={{ fontSize: '12px', color: 'var(--text-light)', marginBottom: '16px' }}>
-                Orin verified credential has been successfully minted for your profile.
+                Piqo verified credential has been successfully minted for your profile.
               </p>
               <button 
                 onClick={() => navigate(`/verify/${certificate.certId || certificate.id}`)}

@@ -34,7 +34,7 @@ export function StatusBadge({ status, lifecycle = true }) {
 export function Markdown({ children, style }) {
   if (!children) return null;
   return (
-    <div className="orin-md" style={{ lineHeight: 1.75, color: 'var(--muted-light)', fontSize: 15, wordBreak: 'break-word', ...style }}>
+    <div className="piqo-md" style={{ lineHeight: 1.75, color: 'var(--muted-light)', fontSize: 15, wordBreak: 'break-word', ...style }}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: (p) => <a {...p} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)' }} /> }}>
         {String(children)}
       </ReactMarkdown>
@@ -58,9 +58,9 @@ export function Skeleton({ height = 72, count = 3 }) {
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} style={{ height, borderRadius: 16, background: 'linear-gradient(90deg,var(--surface),var(--border-light),var(--surface))', backgroundSize: '200% 100%', animation: 'orin-shimmer 1.4s infinite' }} />
+        <div key={i} style={{ height, borderRadius: 16, background: 'linear-gradient(90deg,var(--surface),var(--border-light),var(--surface))', backgroundSize: '200% 100%', animation: 'piqo-shimmer 1.4s infinite' }} />
       ))}
-      <style>{'@keyframes orin-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}'}</style>
+      <style>{'@keyframes piqo-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}'}</style>
     </div>
   );
 }

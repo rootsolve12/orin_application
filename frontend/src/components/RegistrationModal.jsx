@@ -151,7 +151,7 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
                 <Check size={18} color="#10B981" style={{ marginTop: '2px' }} />
                 <div>
                   <div style={{ fontSize: '13px', fontWeight: '800', color: '#10B981' }}>Intelligent Auto-fill Applied</div>
-                  <div style={{ fontSize: '12px', color: 'var(--muted-light)', marginTop: '2px' }}>We've pulled details from your Orin profile to save you time.</div>
+                  <div style={{ fontSize: '12px', color: 'var(--muted-light)', marginTop: '2px' }}>We've pulled details from your Piqo profile to save you time.</div>
                 </div>
               </div>
 
@@ -274,7 +274,7 @@ export default function RegistrationModal({ event, onClose, onSuccess }) {
                 <div>
                   <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px' }}>Terms & Conditions</div>
                   <p style={{ fontSize: '13px', color: 'var(--muted-light)', lineHeight: '1.6', margin: 0 }}>
-                    By registering for this opportunity, you agree to share the data mentioned in this form or any form henceforth on this opportunity with the organizer of this opportunity for further analysis, processing, and outreach. Your data will also be used by Orin for providing you regular and constant updates on this opportunity.
+                    By registering for this opportunity, you agree to share the data mentioned in this form or any form henceforth on this opportunity with the organizer of this opportunity for further analysis, processing, and outreach. Your data will also be used by Piqo for providing you regular and constant updates on this opportunity.
                   </p>
                 </div>
               </div>

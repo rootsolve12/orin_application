@@ -131,7 +131,7 @@ export default function EventDetails() {
   const category = event.category || 'Event';
   const format = event.mode || event.format || 'Online';
   const registeredCount = event.registeredCount || 0;
-  const organizer = event.organizerName || event.organizer || 'Orin Community';
+  const organizer = event.organizerName || event.organizer || 'Piqo Community';
   const eligibility = event.eligibility || 'Open to all';
   const teamSize = event.teamSize || 'Individual';
   const isOnline = format.toLowerCase().includes('online');
@@ -150,7 +150,7 @@ export default function EventDetails() {
   };
 
   const handleShare = () => {
-    shareLink({ title: event.title, text: `Check out ${event.title} on Orin`, url: window.location.href })
+    shareLink({ title: event.title, text: `Check out ${event.title} on Piqo`, url: window.location.href })
       .then((r) => r === 'copied' && toast.success('Link copied to clipboard'))
       .catch(() => {});
   };
@@ -182,7 +182,7 @@ export default function EventDetails() {
         {/* LEFT COLUMN: Main Content */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '64px', minWidth: 0 }}>
           
-          {/* ORIN UNIQUE HERO SECTION */}
+          {/* PIQO UNIQUE HERO SECTION */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
               <span style={{ background: 'var(--primary)', color: 'white', padding: '6px 16px', borderRadius: '20px', fontSize: '12px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
@@ -220,7 +220,7 @@ export default function EventDetails() {
 
           <EventTabs event={event} />
 
-          {/* ORIN DISCUSSIONS */}
+          {/* PIQO DISCUSSIONS */}
           <div>
             <h2 style={{ fontSize: '28px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '12px' }}>
               <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#10B981' }} />

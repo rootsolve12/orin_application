@@ -1,6 +1,6 @@
 {
-  "appId": "com.example.orin_application",
-  "appName": "Orin",
+  "appId": "com.piqo.app",
+  "appName": "Piqo",
   "webDir": "dist",
   "plugins": {
     "GoogleAuth": {

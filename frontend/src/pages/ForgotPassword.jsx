@@ -26,7 +26,7 @@ export default function ForgotPassword() {
   return (
     <div className="forgot-password-container">
       {/* Logo */}
-      <img src="/master_icon.png" alt="Orin Logo" style={{ width: 56, height: 56, borderRadius: 16, objectFit: 'contain', marginBottom: '20px' }} />
+      <img src="/master_icon.png" alt="Piqo Logo" style={{ width: 56, height: 56, borderRadius: 16, objectFit: 'contain', marginBottom: '20px' }} />
 
       <div className="forgot-password-card">
         {status === 'sent' ? (

@@ -38,7 +38,7 @@ export default function CertificateVerify() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', color: '#6C757D' }}>
         <Loader2 className="animate-spin" size={36} color="var(--primary)" style={{ marginBottom: '16px' }} />
-        <p style={{ fontWeight: '600' }}>Querying Orin Security Registry for UUID: {id}...</p>
+        <p style={{ fontWeight: '600' }}>Querying Piqo Security Registry for UUID: {id}...</p>
       </div>
     );
   }
@@ -66,7 +66,7 @@ export default function CertificateVerify() {
       {/* Verification Badge */}
       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', background: 'rgba(40, 167, 69, 0.1)', color: '#28A745', padding: '12px 24px', borderRadius: '30px', fontWeight: 'bold', marginBottom: '32px' }}>
         <ShieldCheck size={24} />
-        Officially Verified by Orin Registry
+        Officially Verified by Piqo Registry
       </div>
 
       {/* The Certificate UI */}

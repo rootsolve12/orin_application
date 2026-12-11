@@ -47,7 +47,7 @@ export default function Certificates() {
 
   const handleLinkedInShare = (cert) => {
     const verifyUrl = `${window.location.origin}/verify/${cert.certId}`;
-    const shareUrl = `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(cert.eventTitle + ' Certificate')}&organizationName=${encodeURIComponent(cert.organizerName || 'Orin Student Event Platform')}&certUrl=${encodeURIComponent(verifyUrl)}&certId=${encodeURIComponent(cert.certId)}`;
+    const shareUrl = `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(cert.eventTitle + ' Certificate')}&organizationName=${encodeURIComponent(cert.organizerName || 'Piqo Student Event Platform')}&certUrl=${encodeURIComponent(verifyUrl)}&certId=${encodeURIComponent(cert.certId)}`;
     window.open(shareUrl, '_blank');
   };
 
@@ -63,7 +63,7 @@ export default function Certificates() {
         organizerName: certOrg,
         issuedAt: certDate ? new Date(certDate) : new Date(),
         isManual: true,
-        participantName: currentUser.displayName || 'Orin Achiever'
+        participantName: currentUser.displayName || 'Piqo Achiever'
       };
 
       const docId = await addCertificate(currentUser.uid, data);
@@ -281,7 +281,7 @@ export default function Certificates() {
             <h2 style={{ fontSize: '20px', fontWeight: '800', color: 'var(--text-light)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Award size={22} color="var(--primary)" /> Add Certificate
             </h2>
-            <p style={{ fontSize: '13px', color: 'var(--muted-light)', marginBottom: '24px' }}>Manually register an external or campus event certificate in your Orin registry.</p>
+            <p style={{ fontSize: '13px', color: 'var(--muted-light)', marginBottom: '24px' }}>Manually register an external or campus event certificate in your Piqo registry.</p>
 
             <form onSubmit={handleAddCertificate} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div>
@@ -389,7 +389,7 @@ export default function Certificates() {
             {/* Certificate Content */}
             <div style={{ textAlign: 'center', color: '#33261C' }}>
               <h4 style={{ fontSize: '12px', textTransform: 'uppercase', letterSpacing: '4px', color: '#8F7A5E', fontWeight: 'bold', marginBottom: '20px' }}>
-                Orin Credential Registry
+                Piqo Credential Registry
               </h4>
               <h1 style={{ fontSize: '36px', fontWeight: 'normal', fontFamily: '"Georgia", serif', color: '#4A3B32', marginBottom: '24px' }}>
                 Certificate of Achievement
@@ -397,7 +397,7 @@ export default function Certificates() {
               
               <p style={{ fontSize: '15px', fontStyle: 'italic', marginBottom: '12px', color: '#6A564A' }}>This is proudly presented to</p>
               <h2 style={{ fontSize: '32px', fontWeight: 'bold', fontFamily: '"Georgia", serif', color: 'var(--primary)', marginBottom: '16px', borderBottom: '1.5px solid #E5D5C5', paddingBottom: '12px', width: '80%', margin: '0 auto 16px' }}>
-                {selectedCert.participantName || currentUser.displayName || 'Orin Achiever'}
+                {selectedCert.participantName || currentUser.displayName || 'Piqo Achiever'}
               </h2>
               
               <p style={{ fontSize: '14px', marginBottom: '12px', color: '#6A564A' }}>for successfully competing and securing recognition in</p>

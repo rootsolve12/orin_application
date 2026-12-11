@@ -209,8 +209,8 @@ export default function Signup() {
         position: 'absolute', top: '32px', display: 'flex', alignItems: 'center', gap: '10px', 
         fontWeight: '800', fontSize: '22px', color: '#1A1A1A', letterSpacing: '-0.5px'
       }}>
-        <img src="/master_icon.png" alt="Orin Logo" style={{ width: 38, height: 38, borderRadius: 12, objectFit: 'contain', boxShadow: '0 4px 12px rgba(123, 97, 255, 0.3)' }} />
-        <span>Orin</span>
+        <img src="/master_icon.png" alt="Piqo Logo" style={{ width: 38, height: 38, borderRadius: 12, objectFit: 'contain', boxShadow: '0 4px 12px rgba(123, 97, 255, 0.3)' }} />
+        <span>Piqo</span>
       </div>
 
       <div style={{ width: '100%', maxWidth: '450px', textAlign: 'center', marginTop: '60px' }}>
@@ -218,7 +218,7 @@ export default function Signup() {
           {step === 1 ? 'Create account' : 'Setup profile role'}
         </h1>
         <p style={{ color: '#6C757D', marginBottom: '24px', fontSize: '15px', fontWeight: '500' }}>
-          {step === 1 ? 'Compete in hackathons, assessments and showcase milestones' : 'Help us personalize your Orin workspaces'}
+          {step === 1 ? 'Compete in hackathons, assessments and showcase milestones' : 'Help us personalize your Piqo workspaces'}
         </p>
 
         {/* Step Indicator Bullets */}

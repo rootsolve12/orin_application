@@ -21,13 +21,13 @@ export default function TermsOfService() {
       <section style={{ marginBottom: '32px' }}>
         <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', color: '#1A1A1A' }}>1. Acceptance of Terms</h2>
         <p style={{ color: '#495057' }}>
-          By accessing and using the Orin platform, you agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use the platform. Orin provides an academic and event management workspace connecting students, professionals, and event organizers.
+          By accessing and using the Piqo platform, you agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use the platform. Piqo provides an academic and event management workspace connecting students, professionals, and event organizers.
         </p>
       </section>
 
       <section style={{ marginBottom: '32px' }}>
         <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', color: '#1A1A1A' }}>2. User Conduct & Academic Integrity</h2>
-        <p style={{ marginBottom: '12px', color: '#495057' }}>As a participant on Orin, you agree to uphold strict standards of academic integrity:</p>
+        <p style={{ marginBottom: '12px', color: '#495057' }}>As a participant on Piqo, you agree to uphold strict standards of academic integrity:</p>
         <ul style={{ paddingLeft: '24px', color: '#495057', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <li>You will not submit plagiarized work to any hackathon, assessment, or event.</li>
           <li>You will respect the rules set forth by individual Event Organizers.</li>
@@ -45,7 +45,7 @@ export default function TermsOfService() {
       <section style={{ marginBottom: '32px' }}>
         <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', color: '#1A1A1A' }}>4. Intellectual Property</h2>
         <p style={{ color: '#495057' }}>
-          Unless explicitly stated by an Event Organizer's specific rules, you retain the intellectual property rights to the projects and code you submit through the Orin platform. By submitting, you grant Orin and the Event Organizer a limited license to review and display your submission for evaluation purposes.
+          Unless explicitly stated by an Event Organizer's specific rules, you retain the intellectual property rights to the projects and code you submit through the Piqo platform. By submitting, you grant Piqo and the Event Organizer a limited license to review and display your submission for evaluation purposes.
         </p>
       </section>
 
@@ -59,7 +59,7 @@ export default function TermsOfService() {
       <div style={{ background: '#F8F9FA', padding: '24px', borderRadius: '16px', border: '1px solid #E9ECEF', marginTop: '48px' }}>
         <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '8px' }}>Questions?</h3>
         <p style={{ color: '#6C757D', fontSize: '14px', margin: 0 }}>
-          If you have questions about these Terms, please contact <strong style={{ color: '#7B61FF' }}>legal@orinplatform.edu</strong>.
+          If you have questions about these Terms, please contact <strong style={{ color: '#7B61FF' }}>legal@piqo.example</strong>.
         </p>
       </div>
     </div>

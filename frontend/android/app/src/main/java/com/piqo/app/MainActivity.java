@@ -1,4 +1,4 @@
-package com.example.orin_application;
+package com.piqo.app;
 
 import com.getcapacitor.BridgeActivity;
 

@@ -104,7 +104,7 @@ export const AuthProvider = ({ children }) => {
               color: 'white', fontSize: 24, fontWeight: 'bold', margin: '0 auto 16px',
               animation: 'pulse 1.5s infinite',
             }}>O</div>
-            <p style={{ color: '#6C757D', fontSize: '14px' }}>Loading Orin...</p>
+            <p style={{ color: '#6C757D', fontSize: '14px' }}>Loading Piqo...</p>
           </div>
         </div>
       ) : (

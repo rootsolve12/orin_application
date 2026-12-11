@@ -182,8 +182,8 @@ export default function Organizer() {
     }
     
     const parts = scanInputCode.split('-');
-    if (parts.length < 3 || parts[0] !== 'ORIN') {
-      setScannerFeedback('Invalid code format. Expected: ORIN-XXXX-YYYY');
+    if (parts.length < 3 || parts[0] !== 'PIQO') {
+      setScannerFeedback('Invalid code format. Expected: PIQO-XXXX-YYYY');
       return;
     }
     
@@ -471,7 +471,7 @@ export async function loginUser(email, password) {
   const handleIssueCert = async (sub) => {
     const targetEvent = events.find(e => e.id === selectedEventId);
     const participantName = sub.autoFilledProfile?.name || sub.userId;
-    if (window.confirm(`Issue Orin Verified Certificate to ${participantName}?`)) {
+    if (window.confirm(`Issue Piqo Verified Certificate to ${participantName}?`)) {
       try {
         const certId = await issueCertificate(selectedEventId, sub.userId, targetEvent.title, participantName);
         alert(`Certificate issued successfully! ID: ${certId}`);
@@ -1714,7 +1714,7 @@ export async function loginUser(email, password) {
                   if (val) {
                     const eventCode = selectedEventId.substring(0, 4).toUpperCase();
                     const userCode = val.substring(0, 4).toUpperCase();
-                    setScanInputCode(`ORIN-${eventCode}-${userCode}`);
+                    setScanInputCode(`PIQO-${eventCode}-${userCode}`);
                   }
                 }}
                 defaultValue=""
@@ -1742,7 +1742,7 @@ export async function loginUser(email, password) {
                 type="text"
                 value={scanInputCode}
                 onChange={e => setScanInputCode(e.target.value.toUpperCase())}
-                placeholder="ORIN-XXXX-YYYY"
+                placeholder="PIQO-XXXX-YYYY"
                 className="form-input"
                 style={{ fontFamily: 'monospace', letterSpacing: '1px', textTransform: 'uppercase' }}
               />

@@ -71,7 +71,7 @@ export default function MyEvents() {
     },
     {
       id: 'mock3',
-      title: 'Orin Community Hackathon',
+      title: 'Piqo Community Hackathon',
       date: new Date(Date.now() + 20 * 86400000).toISOString(),
       endDate: new Date(Date.now() + 23 * 86400000).toISOString(),
       registrationDeadline: new Date(Date.now() + 15 * 86400000).toISOString(),
@@ -199,7 +199,7 @@ export default function MyEvents() {
         time: '14:00 - 15:00',
         color: '#3B82F6',
         colorName: 'blue',
-        location: 'Orin Code Sandbox Portal',
+        location: 'Piqo Code Sandbox Portal',
         stage: 'Assessment',
         progress: 2,
         totalRounds: 9,
@@ -218,7 +218,7 @@ export default function MyEvents() {
         time: 'Before 23:59',
         color: '#F59E0B',
         colorName: 'orange',
-        location: 'Orin Submission Vault',
+        location: 'Piqo Submission Vault',
         stage: 'Submission',
         progress: 3,
         totalRounds: 9,
@@ -237,7 +237,7 @@ export default function MyEvents() {
         time: '11:00 - 12:30',
         color: '#EF4444',
         colorName: 'red',
-        location: 'Orin Panel Room Zoom',
+        location: 'Piqo Panel Room Zoom',
         stage: 'Final',
         progress: 6,
         totalRounds: 9,
@@ -256,7 +256,7 @@ export default function MyEvents() {
         time: '18:00',
         color: '#10B981',
         colorName: 'green',
-        location: 'Orin Winners Circle Feed',
+        location: 'Piqo Winners Circle Feed',
         stage: 'Results',
         progress: 7,
         totalRounds: 9,
@@ -275,7 +275,7 @@ export default function MyEvents() {
         time: '09:00 onwards',
         color: '#EAB308',
         colorName: 'gold',
-        location: 'Orin Certificates Tab',
+        location: 'Piqo Certificates Tab',
         stage: 'Certification',
         progress: 8,
         totalRounds: 9,
@@ -405,7 +405,7 @@ export default function MyEvents() {
     const calendarHeader = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//Orin Platform//Academic Planner//EN',
+      'PRODID:-//Piqo Platform//Academic Planner//EN',
       'CALSCALE:GREGORIAN'
     ];
     const calendarFooter = ['END:VCALENDAR'];
@@ -415,7 +415,7 @@ export default function MyEvents() {
       const startTimeStr = act.time.split(' - ')[0]?.replace(/:/g, '').substring(0, 4) || '0900';
       const endTimeStr = act.time.split(' - ')[1]?.replace(/:/g, '').substring(0, 4) || '1700';
       
-      const uid = `${act.id}@orin.com`;
+      const uid = `${act.id}@piqo.app`;
       const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
       
       return [
@@ -435,7 +435,7 @@ export default function MyEvents() {
     const blob = new Blob([fileContent], { type: 'text/calendar;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `orin_academic_planner.ics`;
+    link.download = `piqo_academic_planner.ics`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

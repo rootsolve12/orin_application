@@ -20,7 +20,7 @@ export default function PrivacyPolicy() {
 
       <section style={{ marginBottom: '32px' }}>
         <h2 style={{ fontSize: '20px', fontWeight: '700', marginBottom: '16px', color: '#1A1A1A' }}>1. Information We Collect</h2>
-        <p style={{ marginBottom: '12px', color: '#495057' }}>As an academic and event platform, Orin collects information to facilitate your participation in hackathons, workshops, and community events:</p>
+        <p style={{ marginBottom: '12px', color: '#495057' }}>As an academic and event platform, Piqo collects information to facilitate your participation in hackathons, workshops, and community events:</p>
         <ul style={{ paddingLeft: '24px', color: '#495057', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <li><strong>Account Data:</strong> Name, email address, university affiliation, and profile details provided during onboarding.</li>
           <li><strong>Event Registration:</strong> Responses to registration forms, resumes (if uploaded), and team formation details.</li>
@@ -56,7 +56,7 @@ export default function PrivacyPolicy() {
       <div style={{ background: '#F8F9FA', padding: '24px', borderRadius: '16px', border: '1px solid #E9ECEF', marginTop: '48px' }}>
         <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '8px' }}>Contact Us</h3>
         <p style={{ color: '#6C757D', fontSize: '14px', margin: 0 }}>
-          If you have questions about this Privacy Policy, please contact us at <strong style={{ color: '#7B61FF' }}>privacy@orinplatform.edu</strong>.
+          If you have questions about this Privacy Policy, please contact us at <strong style={{ color: '#7B61FF' }}>privacy@piqo.example</strong>.
         </p>
       </div>
     </div>

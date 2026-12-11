@@ -89,8 +89,8 @@ export default function Login() {
           {/* Logo */}
           <div style={{ position: 'relative', zIndex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '40px' }}>
-              <img src="/master_icon.png" alt="Orin Logo" style={{ width: 40, height: 40, borderRadius: 12, objectFit: 'contain' }} />
-              <span style={{ fontSize: '22px', fontWeight: '800', letterSpacing: '-0.5px' }}>Orin</span>
+              <img src="/master_icon.png" alt="Piqo Logo" style={{ width: 40, height: 40, borderRadius: 12, objectFit: 'contain' }} />
+              <span style={{ fontSize: '22px', fontWeight: '800', letterSpacing: '-0.5px' }}>Piqo</span>
             </div>
             <h2 style={{ fontSize: '28px', fontWeight: '800', marginBottom: '12px', lineHeight: '1.25' }}>
               Your Academic<br />Journey Starts Here 🚀
@@ -120,15 +120,15 @@ export default function Login() {
         <div className="auth-right">
           {/* Mobile Only Brand Header */}
           <div className="mobile-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '32px' }}>
-            <img src="/master_icon.png" alt="Orin Logo" style={{ width: 32, height: 32, borderRadius: 10, objectFit: 'contain' }} />
-            <span style={{ fontSize: '20px', fontWeight: '800', letterSpacing: '-0.5px' }}>Orin</span>
+            <img src="/master_icon.png" alt="Piqo Logo" style={{ width: 32, height: 32, borderRadius: 10, objectFit: 'contain' }} />
+            <span style={{ fontSize: '20px', fontWeight: '800', letterSpacing: '-0.5px' }}>Piqo</span>
           </div>
           <div style={{ marginBottom: '32px' }}>
             <h1 style={{ fontSize: '28px', fontWeight: '800', color: '#1A1A1A', marginBottom: '6px' }}>
               Welcome back 👋
             </h1>
             <p style={{ color: '#6C757D', fontSize: '15px' }}>
-              Sign in to continue to Orin
+              Sign in to continue to Piqo
             </p>
           </div>
 

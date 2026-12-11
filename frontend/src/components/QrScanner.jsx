@@ -18,7 +18,7 @@ export default function QrScanner({ eventId, onCheckedIn }) {
       busy = true;
       try {
         const [prefix, kind, evId, uid] = result.getText().split(':');
-        if (prefix !== 'orin' || kind !== 'checkin') throw new Error('Not an Orin pass');
+        if (prefix !== 'piqo' || kind !== 'checkin') throw new Error('Not a Piqo pass');
         if (evId !== eventId) throw new Error('Pass is for a different event');
         const reg = await getEventRegistration(eventId, uid);
         if (!reg || String(reg.status).toLowerCase() !== 'approved') throw new Error('Registration is not approved');

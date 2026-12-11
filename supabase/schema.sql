@@ -1,4 +1,4 @@
--- Orin database schema for Supabase (free plan). Idempotent where practical.
+-- Piqo database schema for Supabase (free plan). Idempotent where practical.
 create extension if not exists pgcrypto;
 
 -- ───────────── helpers ─────────────
@@ -435,7 +435,7 @@ end $$;
 -- ───────────── storage ─────────────
 insert into storage.buckets (id, name, public) values ('banners','banners',true), ('team-files','team-files',true), ('submissions','submissions',true)
   on conflict (id) do nothing;
-drop policy if exists "orin_storage_read" on storage.objects;
-drop policy if exists "orin_storage_upload" on storage.objects;
-create policy "orin_storage_read" on storage.objects for select using (bucket_id in ('banners','team-files','submissions'));
-create policy "orin_storage_upload" on storage.objects for insert to authenticated with check (bucket_id in ('banners','team-files','submissions'));
+drop policy if exists "piqo_storage_read" on storage.objects;
+drop policy if exists "piqo_storage_upload" on storage.objects;
+create policy "piqo_storage_read" on storage.objects for select using (bucket_id in ('banners','team-files','submissions'));
+create policy "piqo_storage_upload" on storage.objects for insert to authenticated with check (bucket_id in ('banners','team-files','submissions'));

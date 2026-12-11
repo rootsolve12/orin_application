@@ -167,13 +167,13 @@ export const checkInParticipant = async (eventId, userId) => { must(await supaba
 export const getUserCertificateForEvent = async (eventId, userId) => mapCert(await one(supabase.from('certificates').select('*').eq('event_id', eventId).eq('user_id', userId).limit(1)));
 export const getUserCertificates = async (userId) => must(await supabase.from('certificates').select('*').eq('user_id', userId).order('issued_at', { ascending: false })).map(mapCert);
 export const addCertificate = async (userId, certData) => {
-  const id = `ORIN-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+  const id = `PIQO-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
   const { eventId, ...rest } = certData;
   must(await supabase.from('certificates').insert({ id, user_id: userId, event_id: eventId || null, data: stripUndefined({ ...rest, isManual: true }) }));
   return id;
 };
 export const issueCertificate = async (eventId, userId, eventTitle, participantName) => {
-  const certId = `ORIN-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+  const certId = `PIQO-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
   must(await supabase.from('certificates').insert({ id: certId, user_id: userId, event_id: eventId, data: { eventTitle, participantName, verified: true } }));
   const p = await one(supabase.from('profiles').select('data').eq('id', userId));
   await addNotification(userId, { type: 'certificate_issued', title: 'Certificate issued', message: `Your certificate for ${eventTitle} is ready.`, eventId });
@@ -352,7 +352,7 @@ export const getRoundsWithFallback = async (event) => {
   return (event.rounds || []).map((name, i) => ({ id: `legacy-${i}`, name, type: 'stage', order: i, legacy: true }));
 };
 export const incrementViewOnce = async (eventId) => {
-  const key = `orin_viewed_${eventId}`;
+  const key = `piqo_viewed_${eventId}`;
   if (sessionStorage.getItem(key)) return;
   sessionStorage.setItem(key, '1');
   await supabase.rpc('increment_view', { eid: eventId });

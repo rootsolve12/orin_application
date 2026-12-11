@@ -2,7 +2,7 @@ import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { StatusBadge } from './ui';
 
-export const checkInPayload = (eventId, userId) => `orin:checkin:${eventId}:${userId}`;
+export const checkInPayload = (eventId, userId) => `piqo:checkin:${eventId}:${userId}`;
 
 export default function CheckInPass({ event, registration, user }) {
   const approved = String(registration?.status).toLowerCase() === 'approved';
