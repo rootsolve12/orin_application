@@ -22,10 +22,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { httpsCallable } from 'firebase/functions';
-import { db, storage, functions } from './config';
-
-const callFn = async (name, data) => (await httpsCallable(functions, name)(data)).data;
+import { db, storage } from './config';
 
 // ─────────────────────────────────────────────
 // USERS
@@ -468,6 +465,7 @@ export const issueCertificate = async (eventId, userId, eventTitle, participantN
     certificates: increment(1),
     earnedCertificates: arrayUnion(certId),
   });
+  await addNotification(userId, { type: 'certificate_issued', title: 'Certificate issued', message: `Your certificate for ${eventTitle} is ready.`, eventId });
   return certId;
 };
 
@@ -931,13 +929,22 @@ export const getOrganizerRequests = async (collegeId) => {
   const snap = await getDocs(collegeId ? query(base, where('collegeId', '==', collegeId)) : base);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
-// Privileged actions run in Cloud Functions (custom claims + audit log); see functions/index.js
-export const resolveOrganizerRequest = async (reqId, status) => callFn('resolveOrganizerRequest', { requestId: reqId, approve: status === 'approved' });
+// Privileged actions are enforced by Firestore security rules (no paid backend needed) and audited.
+export const resolveOrganizerRequest = async (reqId, status, actorId, userId, collegeId) => {
+  await updateDoc(doc(db, 'organizerRequests', reqId), { status, resolvedBy: actorId, resolvedAt: serverTimestamp() });
+  if (status === 'approved' && userId) {
+    await updateDoc(doc(db, 'users', userId), { role: 'organizer', ...(collegeId ? { collegeId } : {}) });
+  }
+  await logAudit({ actorId, action: `organizer_request.${status}`, targetType: 'organizerRequest', targetId: reqId });
+};
 export const getCollegeOrganizers = async (collegeId) => {
   const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'organizer'), where('collegeId', '==', collegeId)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
-export const revokeOrganizer = async (userId) => callFn('revokeOrganizer', { userId });
+export const revokeOrganizer = async (userId, actorId, collegeId) => {
+  await updateDoc(doc(db, 'users', userId), { role: 'participant', ...(collegeId ? { collegeId } : {}) });
+  await logAudit({ actorId, action: 'organizer.revoked', targetType: 'user', targetId: userId });
+};
 export const getCollegeEvents = async (collegeId) => {
   const snap = await getDocs(query(collection(db, 'events'), where('collegeId', '==', collegeId)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -946,7 +953,10 @@ export const getColleges = async () => {
   const snap = await getDocs(collection(db, 'colleges'));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
-export const setCollegeSuspended = async (collegeId, suspended) => callFn('suspendCollege', { collegeId, suspended });
+export const setCollegeSuspended = async (collegeId, suspended, actorId) => {
+  await updateDoc(doc(db, 'colleges', collegeId), { suspended });
+  await logAudit({ actorId, action: suspended ? 'college.suspended' : 'college.unsuspended', targetType: 'college', targetId: collegeId });
+};
 export const getFlaggedEvents = async () => {
   const snap = await getDocs(query(collection(db, 'events'), where('flagged', '==', true)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -963,3 +973,48 @@ export const getAllRegistrationsCount = async () => {
 
 /** Events visible to students: drafts, pending and archived stay hidden */
 export const isPublicEvent = (e) => ['published', 'registration_closed', 'in_progress', 'completed'].includes(normalizeStatus(e.status)) && !e.flagged;
+
+
+// ─────────────────────────────────────────────
+// NOTIFICATIONS WITHOUT A SERVER (free plan)
+// ─────────────────────────────────────────────
+
+/** Notify every approved participant of an event (e.g. results published) */
+export const notifyEventParticipants = async (eventId, notification) => {
+  const regs = await getEventRegistrations(eventId);
+  await Promise.all(regs.filter((r) => String(r.status).toLowerCase() === 'approved')
+    .map((r) => addNotification(r.userId, { ...notification, eventId })));
+};
+
+export const publishResults = async (eventId, title) => {
+  await updateEvent(eventId, { resultsPublished: true });
+  await notifyEventParticipants(eventId, { type: 'results_published', title: 'Results are out', message: `Results for ${title} have been published.` });
+};
+
+/**
+ * Runs when a student opens the app: creates "round opened" and "deadline in 24h" notifications
+ * for their registered events. Deterministic IDs make it idempotent, so no duplicates.
+ */
+export const syncRoundReminders = async (userId) => {
+  const regs = await getUserRegistrations(userId);
+  const now = Date.now();
+  await Promise.all(regs.map(async (r) => {
+    const eventId = r.eventId || r.id;
+    const [ev, rounds] = await Promise.all([getEvent(eventId), getEventRounds(eventId)]);
+    if (!ev) return;
+    for (const rd of rounds) {
+      const start = rd.startDate && new Date(rd.startDate).getTime();
+      const end = rd.endDate && new Date(rd.endDate).getTime();
+      const put = (key, n) => setDoc(doc(db, 'users', userId, 'notifications', key), { ...n, eventId, read: false, createdAt: serverTimestamp() }, { merge: false }).catch(() => {});
+      const exists = async (key) => (await getDoc(doc(db, 'users', userId, 'notifications', key))).exists();
+      if (start && start <= now && (!end || end > now)) {
+        const k = `open-${eventId}-${rd.id}`;
+        if (!(await exists(k))) await put(k, { type: 'round_opened', title: 'Round opened', message: `${rd.name} is now open for ${ev.title}.` });
+      }
+      if (end && end > now && end - now <= 864e5) {
+        const k = `due24-${eventId}-${rd.id}`;
+        if (!(await exists(k))) await put(k, { type: 'deadline_24h', title: 'Deadline in 24 hours', message: `${rd.name} for ${ev.title} closes within 24 hours.` });
+      }
+    }
+  }));
+};

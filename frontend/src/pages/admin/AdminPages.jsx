@@ -23,7 +23,7 @@ export function RequestsQueue({ scope }) {
   const { currentUser, userProfile } = useAuth();
   const cid = scope === 'college' ? collegeOf(userProfile) : null;
   const [rows, reload] = useLoad(async () => (await getOrganizerRequests(cid)).filter((r) => (scope === 'super' ? r.type === 'college_admin' : r.type !== 'college_admin')), [cid, scope]);
-  const act = async (r, s) => { await resolveOrganizerRequest(r.id, s, currentUser.uid, r.userId); toast.success(`Request ${s}`); reload(); };
+  const act = async (r, s) => { await resolveOrganizerRequest(r.id, s, currentUser.uid, r.userId, r.collegeId); toast.success(`Request ${s}`); reload(); };
   return (
     <PageTemplate accent={ACC[scope]} title={scope === 'super' ? 'College admin requests' : 'Organizer requests'} subtitle="Approve or reject pending requests">
       {!rows ? <Skeleton /> : <ResponsiveTable rows={rows} empty={<EmptyState icon={<Inbox />} title="Queue is empty" hint="New requests will show up here." />}
@@ -61,7 +61,7 @@ export function OrganizerDirectory() {
     <PageTemplate accent={ACC.college} title="Organizer directory" subtitle="Approved organizers at your college">
       {!rows ? <Skeleton /> : <ResponsiveTable rows={rows} empty={<EmptyState title="No organizers yet" />} columns={[
         { key: 'displayName', label: 'Name', render: (u) => u.displayName || u.email }, { key: 'email', label: 'Email' },
-        { key: 'a', label: '', render: (u) => <button style={btn('danger')} onClick={async () => { if (confirm(`Revoke ${u.displayName || u.email}?`)) { await revokeOrganizer(u.id, currentUser.uid); toast.success('Revoked'); reload(); } }}>Revoke</button> }]} />}
+        { key: 'a', label: '', render: (u) => <button style={btn('danger')} onClick={async () => { if (confirm(`Revoke ${u.displayName || u.email}?`)) { await revokeOrganizer(u.id, currentUser.uid, cid); toast.success('Revoked'); reload(); } }}>Revoke</button> }]} />}
     </PageTemplate>
   );
 }

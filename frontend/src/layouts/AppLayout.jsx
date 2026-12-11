@@ -6,10 +6,9 @@ import {
   Moon, Sun, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
-import { registerPush } from '../native/native';
 import { useAuth } from '../contexts/AuthContext';
 import { logout } from '../firebase/auth';
-import { getAllEvents, isPublicEvent, getAllUsers } from '../firebase/firestore';
+import { getAllEvents, isPublicEvent, getAllUsers, syncRoundReminders } from '../firebase/firestore';
 
 export default function AppLayout({ children }) {
   const location = useLocation();
@@ -81,7 +80,7 @@ export default function AppLayout({ children }) {
     }
   }, [isDarkMode]);
 
-  useEffect(() => { if (currentUser) registerPush(currentUser.uid); }, [currentUser]);
+  useEffect(() => { if (currentUser) syncRoundReminders(currentUser.uid).catch(() => {}); }, [currentUser]);
 
   // Close mobile menu on route change
   useEffect(() => {

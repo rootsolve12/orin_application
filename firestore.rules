@@ -27,8 +27,22 @@ service cloud.firestore {
     // Users Collection
     match /users/{userId} {
       allow read: if signedIn();
-      allow write: if isOwner(userId);
-      
+      // New accounts start as participants; users may become organizers but can never self-assign an admin role
+      allow create: if isOwner(userId) && request.resource.data.role == 'participant';
+      allow update: if isOwner(userId) && (
+        request.resource.data.role == resource.data.role ||
+        (resource.data.role == 'participant' && request.resource.data.role == 'organizer'));
+      allow delete: if isOwner(userId);
+      // Super admin: any change. College admin: only role/collegeId, only within their own college.
+      allow update: if hasRole('super_admin');
+      allow update: if hasRole('college_admin')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'collegeId'])
+        && request.resource.data.role in ['organizer', 'participant']
+        && request.resource.data.collegeId == getUserData().collegeId;
+      // Organizers may bump certificate counters when issuing certificates
+      allow update: if isOrganizer()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['certificates', 'earnedCertificates']);
+
       // Bookmarks Subcollection
       match /bookmarks/{eventId} {
         allow read, write: if isOwner(userId);
@@ -36,7 +50,9 @@ service cloud.firestore {
       
       // Notifications Subcollection
       match /notifications/{notificationId} {
-        allow read, write: if isOwner(userId);
+        allow read, update, delete: if isOwner(userId);
+        // Any signed-in user can notify another (organizers, admins); entries must start unread
+        allow create: if signedIn() && request.resource.data.read == false;
       }
     }
 
