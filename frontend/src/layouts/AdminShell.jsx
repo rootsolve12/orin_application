@@ -24,7 +24,8 @@ export default function AdminShell({ title, accent, dark, items }) {
     </nav>
   );
   return (
-    <div style={{ display: 'flex', height: '100vh', background: dark ? '#05070D' : 'var(--bg-light)', color: 'var(--text-light)' }}>
+    <div style={{ display: 'flex', height: '100vh', background: dark ? '#05070D' : 'var(--bg-light)', color: 'var(--text-light)',
+      ...(dark ? { '--surface': '#0F1420', '--bg-light': '#05070D', '--text-light': '#F3F4F6', '--muted-light': '#9CA3AF', '--border-light': '#1F2937' } : {}) }}>
       {!mobile && side}
       {mobile && open && <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex' }}>{side}<div style={{ flex: 1, background: 'rgba(0,0,0,.5)' }} onClick={() => setOpen(false)} /></div>}
       <main style={{ flex: 1, overflowY: 'auto' }}>

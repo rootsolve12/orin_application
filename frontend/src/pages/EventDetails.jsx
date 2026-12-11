@@ -5,6 +5,8 @@ import {
   ChevronRight, ArrowRight, Check, Plus, UserPlus, 
   Share2, MessageSquare, Edit3, Heart, Clock, Zap
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { shareLink } from '../native/native';
 import EventTabs from '../components/EventTabs';
 import RegistrationModal from '../components/RegistrationModal';
 import { getEvent, getEventRegistration, getUserCertificateForEvent, getEventTeams, createTeam, joinTeam, getTeam, toggleSaveEvent, incrementViewOnce, trackRecentlyViewed } from '../firebase/firestore';
@@ -148,8 +150,9 @@ export default function EventDetails() {
   };
 
   const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
-    alert('Link copied to clipboard!');
+    shareLink({ title: event.title, text: `Check out ${event.title} on Orin`, url: window.location.href })
+      .then((r) => r === 'copied' && toast.success('Link copied to clipboard'))
+      .catch(() => {});
   };
 
   return (

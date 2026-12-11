@@ -9,9 +9,10 @@ import {
   computeFunnel, normalizeStatus, STATUS_TRANSITIONS, transitionEventStatus, duplicateEvent, inviteCoOrganizer, getCoOrganizers, removeCoOrganizer,
 } from '../firebase/firestore';
 import { PageTemplate, StatusBadge, ResponsiveTable, Skeleton, EmptyState, btn } from '../components/ui';
+import QrScanner from '../components/QrScanner';
 import RoundsBuilder from '../components/RoundsBuilder';
 
-const TABS = ['Registrations', 'Rounds & Shortlisting', 'Announcements', 'Analytics', 'Certificates', 'Settings'];
+const TABS = ['Registrations', 'Rounds & Shortlisting', 'Check-in', 'Announcements', 'Analytics', 'Certificates', 'Settings'];
 const input = { padding: 10, borderRadius: 10, border: '1px solid var(--border-light)', background: 'var(--bg-light)', color: 'var(--text-light)', fontSize: 14, width: '100%', boxSizing: 'border-box' };
 const LABEL = { published: 'Publish', pending_approval: 'Submit for approval', draft: 'Move to draft', registration_closed: 'Close registration', in_progress: 'Start event', completed: 'Mark completed', archived: 'Archive' };
 
@@ -88,6 +89,11 @@ export default function OrganizerEventCenter() {
           columns={[{ key: 'userId', label: 'Participant' }, { key: 'link', label: 'Link', render: (s) => s.link ? <a href={s.link} target="_blank" rel="noreferrer">Open</a> : '—' }, { key: 'score', label: 'Score', render: (s) => s.evaluation?.total ?? '—' }]} />
         <button style={{ ...btn(), marginTop: 16 }} onClick={() => navigate('/organizer/review')}>Open 6-factor rubric evaluation →</button>
       </>)}
+
+      {tab === 'Check-in' && (<div style={{ display: 'grid', gap: 16 }}>
+        <p style={{ color: 'var(--muted-light)', margin: 0 }}>{regs.filter((r) => r.checkedIn).length} of {regs.filter((r) => String(r.status).toLowerCase() === 'approved').length} approved participants checked in. Scan each participant's pass QR.</p>
+        <QrScanner eventId={id} onCheckedIn={load} />
+      </div>)}
 
       {tab === 'Announcements' && (<div style={{ display: 'grid', gap: 16 }}>
         <textarea aria-label="Announcement" placeholder="Write an announcement (Markdown supported)" value={annText} onChange={(e) => setAnnText(e.target.value)} style={{ ...input, minHeight: 90 }} />

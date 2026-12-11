@@ -4,7 +4,7 @@ import {
   ChevronRight, ArrowRight, Eye, Bookmark, Target, Award
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { getAllEvents, getUserRegistrations } from '../firebase/firestore';
+import { getAllEvents, isPublicEvent, getUserRegistrations } from '../firebase/firestore';
 import ActivityPanel from '../components/ActivityPanel';
 import EventCard from '../components/EventCard';
 
@@ -24,7 +24,7 @@ export default function Home() {
           getAllEvents(),
           currentUser ? getUserRegistrations(currentUser.uid) : Promise.resolve([]),
         ]);
-        setDbEvents(data);
+        setDbEvents(data.filter(isPublicEvent));
         setRegistrations(regs);
       } catch (err) {
         console.error('Firebase Error:', err);

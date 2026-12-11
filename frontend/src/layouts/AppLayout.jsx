@@ -5,9 +5,11 @@ import {
   Award, Bookmark, Shield, Bell, Briefcase, HelpCircle, LogOut, BookOpen, Target, Menu, X, Plus,
   Moon, Sun, ChevronLeft, ChevronRight
 } from 'lucide-react';
+import NotificationBell from '../components/NotificationBell';
+import { registerPush } from '../native/native';
 import { useAuth } from '../contexts/AuthContext';
 import { logout } from '../firebase/auth';
-import { getAllEvents, getAllUsers } from '../firebase/firestore';
+import { getAllEvents, isPublicEvent, getAllUsers } from '../firebase/firestore';
 
 export default function AppLayout({ children }) {
   const location = useLocation();
@@ -34,7 +36,7 @@ export default function AppLayout({ children }) {
           getAllEvents(),
           getAllUsers()
         ]);
-        setSearchSource({ events: evs, users: usrs });
+        setSearchSource({ events: evs.filter(isPublicEvent), users: usrs });
       } catch (err) {
         console.error("Error loading search sources:", err);
       } finally {
@@ -79,6 +81,8 @@ export default function AppLayout({ children }) {
     }
   }, [isDarkMode]);
 
+  useEffect(() => { if (currentUser) registerPush(currentUser.uid); }, [currentUser]);
+
   // Close mobile menu on route change
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -99,7 +103,8 @@ export default function AppLayout({ children }) {
 
   const navItems = isOrganizer ? [
     { path: '/', icon: <Home size={20} />, label: 'Dashboard' },
-    { path: '/organizer', icon: <Briefcase size={20} />, label: 'Manage Events' },
+    { path: '/organizer', icon: <Briefcase size={20} />, label: 'Overview' },
+    { path: '/organizer/create', icon: <Plus size={20} />, label: 'Create Event' },
     { path: '/team', icon: <Target size={20} />, label: 'Team Workspace' },
     { path: '/profile', icon: <User size={20} />, label: 'Profile' },
   ] : [
@@ -110,6 +115,10 @@ export default function AppLayout({ children }) {
     { path: '/my-registrations', icon: <Bookmark size={20} />, label: 'My Registrations' },
     { path: '/certificates', icon: <Award size={20} />, label: 'Certificates' },
   ];
+
+  const role = userProfile?.role;
+  if (role === 'college_admin') navItems.push({ path: '/college-admin', icon: <Shield size={20} />, label: 'College Admin' });
+  if (role === 'super_admin') navItems.push({ path: '/super-admin', icon: <Shield size={20} />, label: 'Super Admin' });
 
   const secondaryItems = [
     { path: '/settings', icon: <Shield size={20} />, label: 'Settings' },
@@ -358,6 +367,7 @@ export default function AppLayout({ children }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
             {isMobile && <Search size={24} color="var(--text-light)" />}
             
+            <NotificationBell />
             {/* Theme Toggle */}
             <button 
               onClick={() => setIsDarkMode(!isDarkMode)}

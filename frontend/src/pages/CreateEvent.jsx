@@ -7,14 +7,23 @@ import {
   FileText, CheckCircle2, Shield, Settings2, Info, ArrowRight, Save, Layout
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { createEvent, uploadEventBanner, updateUserProfile } from '../firebase/firestore';
+import { createEvent, saveEventRound, uploadEventBanner, updateUserProfile } from '../firebase/firestore';
+import toast from 'react-hot-toast';
+import { WizardStep, wizardSchema } from '../components/WizardSteps';
 import EventCard from '../components/EventCard';
 
 const PHASES = [
   { id: 'identity', label: 'Identity & Vibe', icon: Sparkles, desc: 'Core details & branding' },
   { id: 'logistics', label: 'Logistics', icon: Navigation, desc: 'Time, venue & limits' },
   { id: 'rules', label: 'Rules & Roster', icon: Shield, desc: 'Eligibility & teams' },
-  { id: 'delivery', label: 'Assessments', icon: Award, desc: 'Submissions & FAQs' }
+  { id: 'delivery', label: 'Assessments', icon: Award, desc: 'Submissions & FAQs' },
+  { id: 'rounds', label: 'Rounds', icon: Calendar, desc: 'Custom round pipeline' },
+  { id: 'tracks', label: 'Theme & Tracks', icon: Layout, desc: 'Optional' },
+  { id: 'details', label: 'Details', icon: FileText, desc: 'Optional' },
+  { id: 'gallery', label: 'Gallery', icon: ImageIcon, desc: 'Optional' },
+  { id: 'contacts', label: 'Contacts', icon: User, desc: 'Optional' },
+  { id: 'rewards', label: 'Rewards', icon: Trophy, desc: 'Optional' },
+  { id: 'host', label: 'About Host', icon: Info, desc: 'Optional' }
 ];
 
 const CATEGORIES = [
@@ -109,7 +118,9 @@ export default function CreateEvent() {
     assessmentType: 'Quiz',
     assessmentGuidelines: '',
     submissionType: 'GitHub Repo & Demo Video',
-    notificationPrefs: 'Email & Push Notifications'
+    notificationPrefs: 'Email & Push Notifications',
+    wizardRounds: [{ name: 'Registration', type: 'Registration', startDate: '', endDate: '', cutoff: '', instructions: '' }],
+    themeAndTracks: [], details: '', gallery: [], contacts: [], rewards: [], aboutHost: ''
   });
 
   const handleChange = (e) => {
@@ -236,42 +247,38 @@ export default function CreateEvent() {
   const addResource = () => setFormData(prev => ({ ...prev, resources: [...prev.resources, { title: '', url: '' }] }));
   const removeResource = (index) => setFormData(prev => ({ ...prev, resources: prev.resources.filter((_, i) => i !== index) }));
 
+  const skipStep = () => setCurrentPhase((p) => Math.min(PHASES.length - 1, p + 1));
+
+  /** Validate, strip wizard-only fields, create the event, then write rounds subcollection */
+  const persist = async (status, validate) => {
+    if (validate) {
+      const r = wizardSchema.safeParse(formData);
+      if (!r.success) { toast.error(r.error.issues[0].message); return false; }
+    }
+    const { wizardRounds, gallery, ...rest } = formData;
+    const id = await createEvent(currentUser.uid, {
+      ...rest, gallery: gallery.filter((g) => g.url).map((g) => g.url),
+      themeAndTracks: formData.themeAndTracks.filter((t) => t.name),
+      contacts: formData.contacts.filter((c) => c.name || c.email),
+      rewards: formData.rewards.filter((r) => r.title),
+      hostingCollege: userProfile?.institution || '', collegeId: userProfile?.collegeId || userProfile?.college || null, status,
+    });
+    await Promise.all(wizardRounds.filter((r) => r.name.trim()).map((r, i) => saveEventRound(id, { ...r, order: i })));
+    return true;
+  };
+
   // Saving
   const handleSaveDraft = async () => {
-    if (!formData.title) return alert("Event Title is required to save a draft!");
+    if (!formData.title) return toast.error('Event title is required to save a draft');
     setIsSaving(true);
-    try {
-      await createEvent(currentUser.uid, { 
-        ...formData, 
-        hostingCollege: userProfile?.institution || '',
-        status: 'Draft' 
-      });
-      navigate('/organizer');
-    } catch (err) {
-      console.error(err);
-      alert("Error saving draft.");
-    } finally {
-      setIsSaving(false);
-    }
+    try { if (await persist('draft', false)) { toast.success('Draft saved'); navigate('/organizer'); } }
+    catch (err) { console.error(err); toast.error('Error saving draft'); } finally { setIsSaving(false); }
   };
 
   const handlePublish = async () => {
-    if (!formData.title) return alert("Event Title is required!");
-    if (!formData.date) return alert("Start Date is required!");
     setIsSaving(true);
-    try {
-      await createEvent(currentUser.uid, { 
-        ...formData, 
-        hostingCollege: userProfile?.institution || '',
-        status: 'Published' 
-      });
-      navigate('/organizer');
-    } catch (err) {
-      console.error(err);
-      alert("Error publishing event.");
-    } finally {
-      setIsSaving(false);
-    }
+    try { if (await persist('published', true)) { toast.success('Event published'); navigate('/organizer'); } }
+    catch (err) { console.error(err); toast.error('Error publishing event'); } finally { setIsSaving(false); }
   };
 
   const renderPhaseContent = () => {
@@ -574,7 +581,7 @@ export default function CreateEvent() {
           </div>
         </div>
       );
-      default: return null;
+      default: return <WizardStep id={PHASES[currentPhase].id} form={formData} setForm={setFormData} skip={skipStep} />;
     }
   };
 
@@ -606,8 +613,8 @@ export default function CreateEvent() {
         <div style={{ flex: showLivePreview ? '0 0 60%' : '1', display: 'flex', flexDirection: 'column', background: 'var(--bg-light)', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', borderRight: showLivePreview ? '1px solid var(--border-light)' : 'none' }}>
           
           {/* Horizontal Stepper Component */}
-          <div style={{ background: 'white', padding: isMobile ? '16px 12px' : '24px 32px', borderBottom: '1px solid var(--border-light)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
+          <div style={{ background: 'white', padding: isMobile ? '16px 12px' : '24px 32px', borderBottom: '1px solid var(--border-light)', overflowX: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', minWidth: isMobile ? PHASES.length * 56 : PHASES.length * 92 }}>
               <div style={{ position: 'absolute', top: isMobile ? '18px' : '24px', left: '0', right: '0', height: '2px', background: 'var(--border-light)', zIndex: 1 }} />
               <div style={{ position: 'absolute', top: isMobile ? '18px' : '24px', left: '0', height: '2px', background: 'var(--primary)', zIndex: 1, width: `${(currentPhase / (PHASES.length - 1)) * 100}%`, transition: 'width 0.3s ease' }} />
               

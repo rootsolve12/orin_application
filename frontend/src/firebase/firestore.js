@@ -22,7 +22,10 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
-import { db, storage } from './config';
+import { httpsCallable } from 'firebase/functions';
+import { db, storage, functions } from './config';
+
+const callFn = async (name, data) => (await httpsCallable(functions, name)(data)).data;
 
 // ─────────────────────────────────────────────
 // USERS
@@ -928,19 +931,13 @@ export const getOrganizerRequests = async (collegeId) => {
   const snap = await getDocs(collegeId ? query(base, where('collegeId', '==', collegeId)) : base);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
-export const resolveOrganizerRequest = async (reqId, status, actorId, userId) => {
-  await updateDoc(doc(db, 'organizerRequests', reqId), { status, resolvedBy: actorId, resolvedAt: serverTimestamp() });
-  if (status === 'approved' && userId) await updateDoc(doc(db, 'users', userId), { role: 'organizer' });
-  await logAudit({ actorId, action: `organizer_request.${status}`, targetType: 'organizerRequest', targetId: reqId });
-};
+// Privileged actions run in Cloud Functions (custom claims + audit log); see functions/index.js
+export const resolveOrganizerRequest = async (reqId, status) => callFn('resolveOrganizerRequest', { requestId: reqId, approve: status === 'approved' });
 export const getCollegeOrganizers = async (collegeId) => {
   const snap = await getDocs(query(collection(db, 'users'), where('role', '==', 'organizer'), where('collegeId', '==', collegeId)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
-export const revokeOrganizer = async (userId, actorId) => {
-  await updateDoc(doc(db, 'users', userId), { role: 'participant' });
-  await logAudit({ actorId, action: 'organizer.revoked', targetType: 'user', targetId: userId });
-};
+export const revokeOrganizer = async (userId) => callFn('revokeOrganizer', { userId });
 export const getCollegeEvents = async (collegeId) => {
   const snap = await getDocs(query(collection(db, 'events'), where('collegeId', '==', collegeId)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -949,10 +946,7 @@ export const getColleges = async () => {
   const snap = await getDocs(collection(db, 'colleges'));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 };
-export const setCollegeSuspended = async (collegeId, suspended, actorId) => {
-  await updateDoc(doc(db, 'colleges', collegeId), { suspended });
-  await logAudit({ actorId, action: suspended ? 'college.suspended' : 'college.unsuspended', targetType: 'college', targetId: collegeId });
-};
+export const setCollegeSuspended = async (collegeId, suspended) => callFn('suspendCollege', { collegeId, suspended });
 export const getFlaggedEvents = async () => {
   const snap = await getDocs(query(collection(db, 'events'), where('flagged', '==', true)));
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -966,3 +960,6 @@ export const getAllRegistrationsCount = async () => {
   const snap = await getDocs(collectionGroup(db, 'registrations'));
   return snap.size;
 };
+
+/** Events visible to students: drafts, pending and archived stay hidden */
+export const isPublicEvent = (e) => ['published', 'registration_closed', 'in_progress', 'completed'].includes(normalizeStatus(e.status)) && !e.flagged;

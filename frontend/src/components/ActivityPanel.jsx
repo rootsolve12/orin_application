@@ -38,10 +38,10 @@ export default function ActivityPanel({ tab, registrations }) {
     (async () => {
       try {
         let out = [];
-        if (tab === 'Registrations') out = registrations.map((r) => ({ key: r.id, id: r.eventId || r.id, title: r.title, sub: r.category || 'Event', image: r.image }));
-        else if (tab === 'Watchlist') out = (await getEventsByIds(userProfile?.savedEvents || [])).map((e) => ({ key: e.id, id: e.id, title: e.title, sub: e.category || 'Event', image: e.image || e.banner }));
-        else if (tab === 'Recently Viewed') out = (await getEventsByIds(userProfile?.recentlyViewed || [])).map((e) => ({ key: e.id, id: e.id, title: e.title, sub: e.category || 'Event', image: e.image || e.banner }));
-        else if (tab === 'My Rounds') out = (await getMyRounds(currentUser.uid)).map((r) => ({ key: `${r.eventId}-${r.id}`, id: r.eventId, title: r.name, sub: r.eventTitle, right: <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--primary)', whiteSpace: 'nowrap' }}><Clock size={12} /> {timeLeft(r.deadline)}</span> }));
+        if (tab === 'Registrations') out = registrations.map((r) => ({ k: r.id, id: r.eventId || r.id, title: r.title, sub: r.category || 'Event', image: r.image }));
+        else if (tab === 'Watchlist') out = (await getEventsByIds(userProfile?.savedEvents || [])).map((e) => ({ k: e.id, id: e.id, title: e.title, sub: e.category || 'Event', image: e.image || e.banner }));
+        else if (tab === 'Recently Viewed') out = (await getEventsByIds(userProfile?.recentlyViewed || [])).map((e) => ({ k: e.id, id: e.id, title: e.title, sub: e.category || 'Event', image: e.image || e.banner }));
+        else if (tab === 'My Rounds') out = (await getMyRounds(currentUser.uid)).map((r) => ({ k: `${r.eventId}-${r.id}`, id: r.eventId, title: r.name, sub: r.eventTitle, right: <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--primary)', whiteSpace: 'nowrap' }}><Clock size={12} /> {timeLeft(r.deadline)}</span> }));
         if (alive) setItems(out);
       } catch (e) { console.error(e); if (alive) setItems([]); }
     })();
@@ -59,7 +59,7 @@ export default function ActivityPanel({ tab, registrations }) {
   if (!items.length) return <EmptyState icon={empty[0]} title={empty[1]} hint={empty[2]} action={tab !== 'My Rounds' && <button className="btn-primary" style={{ padding: '8px 20px', borderRadius: 20 }} onClick={() => navigate('/explore')}>Explore events</button>} />;
   return (
     <div style={{ display: 'flex', gap: 16, overflowX: 'auto', paddingBottom: 16 }}>
-      {items.map((i) => <Row key={i.key} {...i} onClick={() => navigate(`/event/${i.id}`)} />)}
+      {items.map((i) => <Row key={i.k} {...i} onClick={() => navigate(`/event/${i.id}`)} />)}
     </div>
   );
 }

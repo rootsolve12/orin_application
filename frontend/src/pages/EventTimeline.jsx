@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { getEventRounds } from '../firebase/firestore';
+import { checkInPayload } from '../components/CheckInPass';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { 
   ArrowLeft, 
@@ -116,7 +119,8 @@ export default function EventTimeline() {
         }
 
         const eventData = await getEvent(eventId);
-        setEvent(eventData);
+        const subRounds = await getEventRounds(eventId).catch(() => []);
+        setEvent(subRounds.length ? { ...eventData, rounds: subRounds.map((r) => r.name), roundDetails: subRounds } : eventData);
 
         const regData = await getEventRegistration(eventId, currentUser.uid);
         setRegistration(regData);
@@ -160,9 +164,11 @@ export default function EventTimeline() {
     return 'Registration';
   };
 
-  const stages = ['Registration', 'Assessment', 'Submission', 'Review', 'Results', 'Certification'];
-  const currentStageName = mapRoundToStage(rounds[currentRoundIndex] || 'Registration');
-  const activeStageIndex = stages.indexOf(currentStageName);
+  // Stages come from the organizer's real rounds when defined; legacy events keep the fixed pipeline
+  const hasRealRounds = !!event.roundDetails;
+  const stages = hasRealRounds ? rounds : ['Registration', 'Assessment', 'Submission', 'Review', 'Results', 'Certification'];
+  const currentStageName = hasRealRounds ? (rounds[currentRoundIndex] || rounds[0]) : mapRoundToStage(rounds[currentRoundIndex] || 'Registration');
+  const activeStageIndex = hasRealRounds ? Math.min(currentRoundIndex, rounds.length - 1) : stages.indexOf(currentStageName);
 
   const MCQ_QUESTIONS = [
     {
@@ -446,14 +452,8 @@ export default function EventTimeline() {
               </h3>
               
               <div style={{ background: 'var(--surface)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'inline-block', marginBottom: '16px' }}>
-                {/* Styled barcode check pass */}
-                <div style={{ padding: '12px', background: 'white', border: '2px solid #1A1A1A', borderRadius: '8px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <div style={{ width: '120px', height: '120px', background: '#F8F9FA', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1.5px dashed #6C757D' }}>
-                    <span style={{ fontSize: '10px', color: '#6C757D', fontWeight: 'bold' }}>ORIN VERIFIED PASS</span>
-                  </div>
-                  <div style={{ fontSize: '10px', fontWeight: 'bold', fontFamily: 'monospace', letterSpacing: '1px', marginTop: '8px', color: '#1A1A1A' }}>
-                    ORIN-{eventId.substring(0, 4).toUpperCase()}-{currentUser.uid.substring(0, 4).toUpperCase()}
-                  </div>
+                <div style={{ padding: '12px', background: 'white', borderRadius: '8px' }}>
+                  <QRCodeSVG value={checkInPayload(eventId, currentUser.uid)} size={160} />
                 </div>
               </div>
 

@@ -1,5 +1,6 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { initNative } from './native/native';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import AppLayout from './layouts/AppLayout';
 import Home from './pages/Home';
 import Explore from './pages/Explore';
@@ -55,6 +56,12 @@ function RoleGate({ role, children }) {
   return userProfile?.role === role ? children : <Navigate to="/" replace />;
 }
 
+function NativeInit() {
+  const navigate = useNavigate();
+  useEffect(() => { initNative(navigate); }, [navigate]);
+  return null;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -62,6 +69,7 @@ export default function App() {
         <AuthProvider>
           <BrowserRouter>
             <Toaster position="top-right" />
+            <NativeInit />
             <AppLayout>
             <Routes>
               {/* ── Public / Guest-only routes ── */}

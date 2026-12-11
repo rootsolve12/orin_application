@@ -3,7 +3,7 @@ import {
   Search, SlidersHorizontal, Loader2, Calendar, MapPin, Users, Award, 
   Clock, ArrowRight, TrendingUp, ChevronRight, Bookmark 
 } from 'lucide-react';
-import { getAllEvents, getUserProfile } from '../firebase/firestore';
+import { getAllEvents, isPublicEvent, getUserProfile } from '../firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import EventCard from '../components/EventCard';
 
@@ -36,7 +36,7 @@ export default function Explore() {
           getAllEvents(),
           currentUser ? getUserProfile(currentUser.uid) : null
         ]);
-        setDbEvents(eventData);
+        setDbEvents(eventData.filter(isPublicEvent));
       } catch (err) {
         console.error("Firebase Error:", err);
       } finally {
