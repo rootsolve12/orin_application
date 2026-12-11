@@ -505,6 +505,8 @@ export const demoApi = {
       viewsCount: 0,
       currentRoundIndex: 0,
       status: 'Draft',
+      lifecycleStatus: 'draft',
+      viewCount: 0,
       coOrganizerIds: [],
       coOrganizerProfiles: [],
     });
@@ -518,10 +520,15 @@ export const demoApi = {
     writeState(s);
   },
   publishEvent(eventId) {
-    this.updateEvent(eventId, { status: 'Published' });
+    const event = this.getEvent(eventId);
+    if (event?.status === 'Paused') {
+      this.updateEventStatus(eventId, 'Published');
+    } else if (event?.status === 'Draft') {
+      this.updateEventStatus(eventId, 'Pending Approval');
+    }
   },
   updateEventStatus(eventId, status) {
-    this.updateEvent(eventId, { status });
+    this.updateEvent(eventId, { status, lifecycleStatus: status.toLowerCase().replaceAll(' ', '_') });
   },
   advanceEventRound(eventId, roundIndex = null) {
     const s = readState();
@@ -896,6 +903,15 @@ export const demoApi = {
         recordedAt: new Date().toISOString(),
       });
     };
+    const eventApproval = path.match(/^\/events\/([^/]+)\/approve$/);
+    if (eventApproval) {
+      const event = s.events.find((entry) => entry.id === eventApproval[1]);
+      if (event?.lifecycleStatus === 'pending_approval') {
+        event.status = 'Published';
+        event.lifecycleStatus = 'published';
+        log('event-approved', event.id, event.institutionScope);
+      }
+    }
     const mOrg = path.match(/^\/organizers\/([^/]+)\/(approve|reject|revoke)$/);
     if (mOrg) {
       const [, uid, action] = mOrg;

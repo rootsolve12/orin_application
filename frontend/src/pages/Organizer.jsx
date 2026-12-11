@@ -8,7 +8,7 @@ import EmptyState from '../components/ui/EmptyState';
 import { SkeletonCardGrid } from '../components/ui/SkeletonLoader';
 import { formatShortDate, normalizeRounds } from '../utils/rounds';
 
-const FILTER_TABS = ['All', 'Published', 'In Progress', 'Draft', 'Completed'];
+const FILTER_TABS = ['All', 'Published', 'In Progress', 'Draft', 'Pending Approval', 'Completed'];
 
 export default function Organizer() {
   const navigate = useNavigate();
@@ -68,7 +68,7 @@ export default function Organizer() {
 
   const getNudge = (ev) => {
     const meta = eventMeta[ev.id] || { pendingCount: 0, unreviewedSubs: 0 };
-    if (ev.status === 'Draft') return 'Draft — complete readiness check and publish';
+    if (ev.status === 'Draft') return 'Draft · complete the readiness check and submit for approval';
     if (meta.pendingCount > 0) return `${meta.pendingCount} pending ${meta.pendingCount === 1 ? 'approval' : 'approvals'}`;
     if (meta.unreviewedSubs > 0) {
       const rounds = normalizeRounds(ev.rounds);

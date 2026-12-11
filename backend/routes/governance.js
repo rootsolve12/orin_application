@@ -5,6 +5,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { requireWebSession } = require('../middleware/webSession');
 const { addNotification } = require('../lib/notifications');
 
+const { lifecycleOf, lifecycleFields, publicationIssues } = require('../lib/eventLifecycle');
 const router = express.Router();
 const idPattern = /^[\w-]{1,128}$/;
 
@@ -184,6 +185,7 @@ router.post('/overview', async (req, res) => {
       id: doc.id,
       title: data.title,
       status: data.status,
+      lifecycleStatus: lifecycleOf(data),
       registeredCount: data.registeredCount ?? 0,
       maxCapacity: data.maxCapacity ?? 0,
       institutionScope: data.institutionScope ?? null,
@@ -504,6 +506,33 @@ router.post('/colleges/:collegeId/suspension', async (req, res) => {
     return 204;
   });
   return res.sendStatus(outcome);
+});
+
+router.post('/events/:eventId/approve', async (req, res) => {
+  const { db, actor } = req.orin;
+  const { eventId } = req.params;
+  if (!idPattern.test(eventId)) return res.sendStatus(400);
+  const ref = db.collection('events').doc(eventId);
+  const result = await db.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists || (actor.role !== 'admin' && snapshot.get('institutionScope') !== actor.verifiedInstitution)) {
+      return { status: 404 };
+    }
+    const event = snapshot.data();
+    if (event.moderationStatus === 'Paused') return { status: 409 };
+    if (lifecycleOf(event) === 'published') return { status: 204 };
+    if (lifecycleOf(event) !== 'pending_approval') return { status: 409 };
+    const issues = publicationIssues(event, Date.now());
+    if (issues.length) return { status: 422, message: issues.join(' ') };
+    tx.update(ref, {
+      ...lifecycleFields('published'),
+      publishedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    txAudit(tx, db, actor, { action: 'event-approved', targetId: eventId, institution: event.institutionScope ?? null });
+    return { status: 204 };
+  });
+  return result.message ? res.status(result.status).json({ message: result.message }) : res.sendStatus(result.status);
 });
 
 // Super Admin: resolve flagged events (dismiss or unpublish/pause)

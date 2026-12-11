@@ -5,6 +5,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   addDoc,
   setDoc,
   updateDoc,
@@ -18,11 +19,14 @@ import {
   increment,
   arrayUnion,
   arrayRemove,
+  runTransaction,
+  writeBatch,
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, getBlob } from 'firebase/storage';
 import { getToken } from 'firebase/app-check';
 import { appCheck, auth, db, storage } from './config';
 import { isDemoMode, getDemoAuthUser, demoApi } from '../demo/demoStore';
+import { normalizeRounds } from '../utils/rounds';
 
 // ─────────────────────────────────────────────
 // USERS
@@ -133,42 +137,32 @@ export const getEventRounds = async (eventId) => {
   }
 };
 
-/** Save organizer-defined rounds to subcollection and event document */
-export const saveEventRounds = async (eventId, rounds) => {
-  if (isDemoMode()) return demoApi.saveEventRounds(eventId, rounds);
-  const cleanRounds = (Array.isArray(rounds) ? rounds : []).map((r, idx) => ({
-    id: r.id || `round-${idx + 1}`,
-    name: String(r.name || `Round ${idx + 1}`).trim(),
-    type: r.type || 'General',
-    startDate: r.startDate || '',
-    endDate: r.endDate || '',
-    instructions: r.instructions || '',
-    cutoffCount: r.cutoffCount ? Number(r.cutoffCount) : null,
-    quizUrl: r.quizUrl || '',
-    meetingUrl: r.meetingUrl || '',
-    order: idx,
-  }));
-
-  const existingSnap = await getDocs(collection(db, 'events', eventId, 'rounds')).catch(() => null);
-  const keepIds = new Set(cleanRounds.map((r) => r.id));
-  if (existingSnap) {
-    await Promise.all(
-      existingSnap.docs
-        .filter((d) => !keepIds.has(d.id))
-        .map((d) => deleteDoc(d.ref))
-    );
-  }
-  await Promise.all(
-    cleanRounds.map((r) =>
-      setDoc(doc(db, 'events', eventId, 'rounds', r.id), { ...r, updatedAt: serverTimestamp() })
-    )
-  );
-  await updateDoc(doc(db, 'events', eventId), {
-    rounds: cleanRounds,
-    updatedAt: serverTimestamp(),
+// Keep the embedded projection for event lists and older clients.
+function prepareEventRounds(rounds) {
+  const cleanRounds = rounds.flatMap((round, order) => {
+    const [normalized] = normalizeRounds([round]);
+    if (!normalized) return [];
+    const fields = typeof round === 'object' ? { ...round } : {};
+    delete fields.updatedAt;
+    return [{
+      ...fields,
+      ...normalized,
+      id: fields.id || `round-${order + 1}`,
+      cutoffCount: normalized.cutoffCount === '' ? null : normalized.cutoffCount,
+      order,
+    }];
   });
+  if (new Set(cleanRounds.map((round) => round.id)).size !== cleanRounds.length) {
+    throw new Error('Each round must have a unique ID.');
+  }
   return cleanRounds;
-};
+}
+
+function writeRoundDocuments(writer, eventRef, rounds) {
+  for (const round of rounds) {
+    writer.set(doc(eventRef, 'rounds', round.id), { ...round, updatedAt: serverTimestamp() });
+  }
+}
 
 /** Fetch events created by or co-organized by a specific organizer */
 export const getOrganizerEvents = async (organizerId) => {
@@ -194,19 +188,36 @@ export const getOrganizerEvents = async (organizerId) => {
   return [...map.values()];
 };
 
+function eventContent(data) {
+  const aboutText = data.description ?? data.aboutText ?? '';
+  const themeAndTracks = {
+    intro: data.themeIntro ?? data.themeAndTracks?.intro ?? '',
+    tracks: data.tracks ?? data.themeAndTracks?.tracks ?? [],
+  };
+  return {
+    aboutText, themeAndTracks,
+    description: aboutText, themeIntro: themeAndTracks.intro, tracks: themeAndTracks.tracks,
+    details: data.details ?? '', gallery: data.gallery ?? [], contacts: data.contacts ?? [],
+    rewards: data.rewards ?? [], aboutHost: data.aboutHost ?? '',
+  };
+}
+
 /** Create a new event */
 export const createEvent = async (organizerId, eventData) => {
+  eventData = { ...eventData, ...eventContent(eventData) };
   if (isDemoMode()) return demoApi.createEvent(organizerId, eventData);
   const { claims } = await auth.currentUser.getIdTokenResult();
-  const initialRounds = Array.isArray(eventData.rounds) && eventData.rounds.length > 0
-    ? eventData.rounds.map((r, idx) =>
-        typeof r === 'string'
-          ? { id: `round-${idx + 1}`, name: r, type: 'General', startDate: '', endDate: '', instructions: '', cutoffCount: null, order: idx }
-          : { ...r, id: r.id || `round-${idx + 1}`, order: idx }
-      )
-    : [{ id: 'round-1', name: 'Registration & Screening', type: 'Registration', startDate: eventData.date || '', endDate: eventData.registrationDeadline || eventData.date || '', instructions: '', cutoffCount: null, order: 0 }];
-
-  const eventRef = await addDoc(collection(db, 'events'), {
+  const initialRounds = prepareEventRounds(Array.isArray(eventData.rounds) && eventData.rounds.length
+    ? eventData.rounds
+    : [{
+        name: 'Registration & Screening',
+        type: 'Registration',
+        startDate: eventData.date || '',
+        endDate: eventData.registrationDeadline || eventData.date || '',
+      }]);
+  const eventRef = doc(collection(db, 'events'));
+  const batch = writeBatch(db);
+  batch.set(eventRef, {
     ...eventData,
     organizerId,
     institutionScope: claims.verifiedInstitution ?? null,
@@ -214,47 +225,68 @@ export const createEvent = async (organizerId, eventData) => {
     rounds: initialRounds,
     registeredCount: 0,
     viewsCount: 0,
+    viewCount: 0,
     status: 'Draft',
+    lifecycleStatus: 'draft',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  await Promise.all(
-    initialRounds.map((r) =>
-      setDoc(doc(db, 'events', eventRef.id, 'rounds', r.id), { ...r, updatedAt: serverTimestamp() })
-    )
-  );
+  writeRoundDocuments(batch, eventRef, initialRounds);
+  await batch.commit();
   return eventRef.id;
 };
 
 /** Update event data */
 export const updateEvent = async (eventId, data) => {
+  const lockedFields = new Set([
+    'id', 'status', 'lifecycleStatus', 'viewCount', 'viewsCount', 'createdAt',
+    'updatedAt', 'organizerId', 'institutionScope', 'registeredCount', 'publishedAt',
+    'approvalRequestedAt', 'resultsPublishedAt', 'moderationStatus', 'coOrganizerIds',
+    'coOrganizerProfiles', 'currentRoundIndex',
+  ]);
+  data = Object.fromEntries(Object.entries(data).filter(([key]) => !lockedFields.has(key)));
+  if (Array.isArray(data.rounds)) data = { ...data, ...eventContent(data) };
   if (isDemoMode()) {
     demoApi.updateEvent(eventId, data);
     return;
   }
-  await updateDoc(doc(db, 'events', eventId), {
-    ...data,
-    updatedAt: serverTimestamp(),
+  const eventRef = doc(db, 'events', eventId);
+  if (!Array.isArray(data.rounds)) {
+    await updateDoc(eventRef, { ...data, updatedAt: serverTimestamp() });
+    return;
+  }
+
+  const rounds = prepareEventRounds(data.rounds);
+  const keepIds = new Set(rounds.map((round) => round.id));
+  // Include older subcollection documents that were never mirrored on the parent.
+  const existing = await getDocsFromServer(collection(eventRef, 'rounds'));
+  await runTransaction(db, async (transaction) => {
+    const event = await transaction.get(eventRef);
+    if (!event.exists()) throw new Error('This event no longer exists.');
+
+    // Reading the parent serializes concurrent edits. Its current mirror can
+    // contain rounds added since the subcollection query above.
+    const oldIds = new Set([
+      ...existing.docs.map((entry) => entry.id),
+      ...normalizeRounds(event.data().rounds).map((round) => round.id),
+    ]);
+    for (const id of oldIds) {
+      if (!keepIds.has(id)) transaction.delete(doc(eventRef, 'rounds', id));
+    }
+    writeRoundDocuments(transaction, eventRef, rounds);
+    transaction.update(eventRef, { ...data, rounds, updatedAt: serverTimestamp() });
   });
 };
 
-/** Advance event to next round (server-side with participant notifications, fallback to Firestore) */
+/** Advance event to next round (server-side with participant notifications) */
 export const advanceEventRound = async (eventId, roundIndex = null) => {
   if (isDemoMode()) return demoApi.advanceEventRound(eventId, roundIndex);
-  try {
-    const response = await postOrinAction(
-      `/api/event-publication/${encodeURIComponent(eventId)}/advance-round`,
-      roundIndex !== null ? { roundIndex } : {},
-      true
-    );
-    return response.json();
-  } catch {
-    await updateDoc(doc(db, 'events', eventId), {
-      currentRoundIndex: roundIndex !== null ? roundIndex : increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    return null;
-  }
+  const response = await postOrinAction(
+    `/api/event-publication/${encodeURIComponent(eventId)}/advance-round`,
+    roundIndex !== null ? { roundIndex } : {},
+    true
+  );
+  return response.json();
 };
 
 // ─────────────────────────────────────────────
@@ -1101,10 +1133,20 @@ export const trackRecentlyViewed = async (userId, eventId) => {
   }
 };
 
+let eventViewSessionId;
+
 export const recordEventView = async (eventId) => {
   if (isDemoMode()) return;
   try {
-    await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, {});
+    if (!eventViewSessionId) {
+      try {
+        eventViewSessionId = sessionStorage.getItem('orin-event-view-session') || crypto.randomUUID();
+        sessionStorage.setItem('orin-event-view-session', eventViewSessionId);
+      } catch {
+        eventViewSessionId ||= crypto.randomUUID();
+      }
+    }
+    await postOrinAction(`/api/event-publication/${encodeURIComponent(eventId)}/view`, { sessionId: eventViewSessionId });
   } catch {
     // Non-blocking
   }

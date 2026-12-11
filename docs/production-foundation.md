@@ -28,6 +28,20 @@ Firebase Auth owns credentials, email verification, and role claims. Firestore o
 4. Review users whose legacy Firestore profile says `role: organizer`. Treat that field as untrusted and reapprove verified organizers individually. An authorized operator can run `node scripts/approveOrganizer.js PROJECT_ID USER_UID` from `backend`. The user must refresh the session afterward. Bootstrap institution and administrator accounts with `node scripts/grantGovernanceRole.js PROJECT_ID USER_UID admin|institution [INSTITUTION]`.
 5. Apply Firestore rules and indexes to staging with `firebase deploy --only firestore,storage --project STAGING_PROJECT_ID`. Verify legacy dates and counters on staged data. Coordinate the frontend, API, native release, and rules rollout before applying it to production. Older clients write registration directly and need the new client to submit requests.
 
+### Cloud Run option for the existing Node API
+
+Use Cloud Run when ORIN needs a host for its Node API. If ORIN already uses Cloud Run, use the existing service name and region so the deploy updates that service and keeps its URL.
+
+Sign in with `gcloud auth login` using a deployer that can build and deploy a Cloud Run service and act as its runtime service account. The target project needs Cloud Run, Cloud Build, and Artifact Registry enabled. Supply a dedicated runtime service account with Firestore access and the Firebase Auth, App Check, Storage, or Messaging permissions required by the features enabled for that deployment. Cloud Run supplies Application Default Credentials through this identity.
+
+Run from the release checkout with Bash, or Git Bash on Windows. Each argument in angle brackets is a value to replace.
+
+```bash
+bash backend/scripts/deployCloudRun.sh <firebase-project-id> <region> <runtime-service-account-email> <firebase-web-app-id> <https-web-origin> <service-name>
+```
+
+The service accepts HTTPS requests from the web and Android clients. The API continues to check Firebase identity and App Check on protected operations. The deploy script checks `/health` and a Firestore-backed read through `/api/public-events`, then prints the `VITE_ORIN_API_URL` value for the frontend build. Set that origin in `frontend/.env.local` or your frontend hosting environment before building. Deploy the frontend and Firestore rules from the same release to complete the rollout.
+
 ## Feature completion
 
 | Area | Status in this branch |

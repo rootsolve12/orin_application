@@ -58,12 +58,15 @@ service cloud.firestore {
         && request.resource.data.organizerId == request.auth.uid
         && request.resource.data.registeredCount == 0
         && request.resource.data.status == 'Draft'
-        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt'])
+        && request.resource.data.get('lifecycleStatus', 'draft') == 'draft'
+        && request.resource.data.get('viewCount', 0) == 0
+        && request.resource.data.get('viewsCount', 0) == 0
+        && !request.resource.data.keys().hasAny(['resultsPublishedAt', 'moderationStatus', 'publishedAt', 'approvalRequestedAt'])
         && request.resource.data.get('institutionScope', null) == request.auth.token.get('verifiedInstitution', null);
       allow update: if isOrganizer()
         && (resource.data.organizerId == request.auth.uid || request.auth.uid in resource.data.get('coOrganizerIds', []))
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'coOrganizerIds'])
-        && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['organizerId', 'registeredCount', 'resultsPublishedAt', 'institutionScope', 'moderationStatus', 'publishedAt', 'coOrganizerIds', 'lifecycleStatus', 'viewCount', 'viewsCount', 'approvalRequestedAt'])
+        && (request.resource.data.status == resource.data.status || request.resource.data.status in ['Paused', 'Archived'] && !resource.data.keys().hasAny(['lifecycleStatus']))
         && (resource.data.status == 'Completed') == (request.resource.data.status == 'Completed')
         && (resource.data.get('moderationStatus', null) != 'Paused' || request.resource.data.status == 'Paused');
       allow delete: if isOrganizer() && resource.data.organizerId == request.auth.uid;
@@ -71,7 +74,10 @@ service cloud.firestore {
       // Organizer-defined Rounds Subcollection
       match /rounds/{roundId} {
         allow read: if signedIn();
-        allow write: if ownsEvent(eventId);
+        allow create: if ownsEvent(eventId) || (isOrganizer()
+          && !exists(/databases/$(database)/documents/events/$(eventId))
+          && getAfter(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
+        allow update, delete: if ownsEvent(eventId);
       }
 
       // Registrations Subcollection

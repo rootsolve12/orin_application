@@ -7,6 +7,7 @@ const { requireWebOrganizer, requireWebSession } = require('../middleware/webSes
 const { isEventOrganizer, resolveRoundName, resolveRoundType } = require('../lib/eventAccess');
 const { addNotification } = require('../lib/notifications');
 
+const { lifecycleOf, lifecycleFields } = require('../lib/eventLifecycle');
 const router = express.Router();
 const idPattern = /^[\w-]{1,128}$/;
 const criterionKeys = ['innovation', 'technicalDepth', 'problemSolving', 'feasibility', 'impact', 'presentation'];
@@ -321,6 +322,7 @@ router.post('/:eventId/publish-results', requireWebOrganizer, async (req, res) =
     const eventDoc = await tx.get(event);
     if (!eventDoc.exists || !isEventOrganizer(eventDoc.data(), actor.uid)) return 404;
     if (eventDoc.get('resultsPublishedAt')) return 204;
+    if (eventDoc.get('lifecycleStatus') && !['in_progress', 'completed'].includes(lifecycleOf(eventDoc.data()))) return 409;
     const snapshot = await tx.get(event.collection('submissions').where('isFinalLock', '==', true).limit(401));
     if (snapshot.size > 400 || snapshot.docs.some(doc =>
       !Number.isInteger(doc.get('totalScore')) || !doc.get('evaluatedAt') || !doc.get('evaluatorId')
@@ -352,7 +354,7 @@ router.post('/:eventId/publish-results', requireWebOrganizer, async (req, res) =
         })
       : 0;
     tx.update(event, {
-      status: 'Completed',
+      ...lifecycleFields('completed'),
       currentRoundIndex: Math.max(0, lastResultIdx),
       resultsPublishedAt: publishedAt,
     });

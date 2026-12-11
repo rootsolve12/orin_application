@@ -116,10 +116,10 @@ export default function EventDetails() {
 
   const title = event.title || 'Untitled Opportunity';
   const category = event.category || 'Event';
-  const description = event.description || '';
+  const description = event.aboutText ?? event.description ?? '';
   const format = event.mode || event.format || 'Online';
   const registeredCount = event.registeredCount || 0;
-  const viewsCount = event.viewsCount || 0;
+  const viewsCount = event.viewCount ?? event.viewsCount ?? 0;
   const organizer = event.organizerName || event.organizer || 'Orin Organizer';
   const eligibility = event.eligibility || 'Open to All';
   const teamSize = event.isTeamEvent
@@ -128,7 +128,9 @@ export default function EventDetails() {
   const isOnline = format.toLowerCase().includes('online');
   const displayStatus = deriveEventDisplayStatus(event);
   const rounds = normalizeRounds(event.rounds, subRounds);
-  const tracks = Array.isArray(event.tracks) ? event.tracks.filter((t) => t?.name || t?.title) : [];
+  const themeIntro = event.themeAndTracks?.intro ?? event.themeIntro ?? '';
+  const trackEntries = event.themeAndTracks?.tracks ?? event.tracks;
+  const tracks = Array.isArray(trackEntries) ? trackEntries.filter((t) => t?.name || t?.title) : [];
   const gallery = Array.isArray(event.gallery) ? event.gallery.filter((g) => typeof g === 'string' ? g.trim() : g?.url) : [];
   const contacts = Array.isArray(event.contacts) ? event.contacts.filter((c) => c?.name || c?.email || c?.phone) : [];
   const rewards = Array.isArray(event.rewards) ? event.rewards.filter((r) => r?.position || r?.prize) : [];
@@ -142,7 +144,7 @@ export default function EventDetails() {
   const availableTabs = [
     { id: 'overview', label: 'Overview', visible: true },
     { id: 'rounds', label: `Rounds (${rounds.length})`, visible: rounds.length > 0 },
-    { id: 'tracks', label: 'Theme & Tracks', visible: Boolean(event.themeIntro) || tracks.length > 0 },
+    { id: 'tracks', label: 'Theme & Tracks', visible: Boolean(themeIntro) || tracks.length > 0 },
     { id: 'details', label: 'Details & Rules', visible: hasDetails },
     { id: 'gallery', label: 'Gallery', visible: gallery.length > 0 },
     { id: 'contacts', label: 'Contacts', visible: contacts.length > 0 },
@@ -423,7 +425,7 @@ export default function EventDetails() {
             {resolvedTab === 'tracks' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0 }}>Theme & Problem Tracks</h2>
-                {event.themeIntro && <MarkdownRenderer content={event.themeIntro} />}
+                {themeIntro && <MarkdownRenderer content={themeIntro} />}
                 {tracks.length > 0 && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>
                     {tracks.map((track, idx) => (

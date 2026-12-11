@@ -51,7 +51,8 @@ fun DocumentSnapshot.toOrinEvent(subcollectionRounds: List<Map<String, Any?>> = 
         is String -> rawTags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
         else -> emptyList()
     }
-    val tracks = (get("tracks") as? List<*>)?.mapNotNull { entry ->
+    val theme = get("themeAndTracks") as? Map<*, *>
+    val tracks = ((theme?.get("tracks") ?: get("tracks")) as? List<*>)?.mapNotNull { entry ->
         val m = entry as? Map<*, *> ?: return@mapNotNull null
         val t = (m["name"] ?: m["title"])?.toString()?.trim().orEmpty()
         val d = m["description"]?.toString()?.trim().orEmpty()
@@ -97,7 +98,7 @@ fun DocumentSnapshot.toOrinEvent(subcollectionRounds: List<Map<String, Any?>> = 
     return Event(
         id = id,
         title = safeStr("title").trim().ifEmpty { "Untitled event" },
-        description = safeStr("description"),
+        description = safeStr("aboutText", safeStr("description")),
         status = safeStr("status").ifEmpty { "Published" },
         category = safeStr("category"),
         mode = safeStr("mode"),
@@ -134,7 +135,7 @@ fun DocumentSnapshot.toOrinEvent(subcollectionRounds: List<Map<String, Any?>> = 
         assessmentGuidelines = safeStr("assessmentGuidelines"),
         rewardsSummary = rewardsSummary,
         phase = extractPhase(rounds, roundIdx),
-        viewsCount = safeLong("viewsCount", 0L) ?: 0L,
+        viewsCount = safeLong("viewCount") ?: safeLong("viewsCount", 0L) ?: 0L,
         resultsPublished = get("resultsPublishedAt") != null,
         createdAtMs = extractMillis(get("createdAt")),
     )

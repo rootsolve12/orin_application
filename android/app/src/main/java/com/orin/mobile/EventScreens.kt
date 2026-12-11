@@ -65,6 +65,8 @@ import org.json.JSONObject
 private data class EmergencyAlert(val id: String, val message: String, val createdMs: Long)
 private data class AnnouncementEntry(val id: String, val message: String, val pinned: Boolean, val createdMs: Long)
 
+private val eventViewSessionId = java.util.UUID.randomUUID().toString()
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EventDetailScreen(
@@ -97,7 +99,7 @@ fun EventDetailScreen(
             if (snap.exists()) detailedEvent = snap.toOrinEvent(subRounds)
         }
         // Best-effort recentlyViewed + view telemetry mirroring Web EventDetails.
-        runCatching { api.post("/api/event-publication/${initialEvent.id}/view", JSONObject()) }
+        runCatching { api.post("/api/event-publication/${initialEvent.id}/view", JSONObject().put("sessionId", eventViewSessionId)) }
         runCatching {
             val userRef = db.collection("users").document(uid)
             val snap = userRef.get().await()
