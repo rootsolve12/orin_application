@@ -50,8 +50,10 @@ service cloud.firestore {
       
       // Registrations Subcollection
       match /registrations/{userId} {
-        allow read: if signedIn() && (request.auth.uid == userId || resource.data.organizerId == request.auth.uid);
+        allow read: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
         allow create, update: if signedIn() && request.auth.uid == userId;
+        // the event's organizer manages status and check-in
+        allow update: if isOrganizer() && get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid;
         allow delete: if signedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/events/$(eventId)).data.organizerId == request.auth.uid);
       }
       
