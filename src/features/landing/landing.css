@@ -1,0 +1,191 @@
+/* Landing page visual system. Dark theme, flat backgrounds, one typeface (Geist). */
+.landing {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Same tokens as the student app shell, so the front door and the app read as one product. */
+  --bg: #fbf4ea;
+  --surface: #fffcf7;
+  --surface-2: #f6ecdd;
+  --surface-3: #efe2cf;
+  --line: #eadcc8;
+  --text: #2d241d;
+  --muted: #6f6254;
+  --accent: #5a3fc4;
+  --on-primary: #ffffff;
+  --primary: #7a5af0;
+  --primary-hover: #6847dc;
+  --nav-bg: rgb(251 244 234 / 0.82);
+  --panel-bg: rgb(250 250 252 / 0.96);
+  --grad-from: #14131f;
+  --grad-to: #14131f;
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Geist Sans', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+/* Device set to dark: the dark version of the same tokens the app uses. */
+[data-theme='dark'] .landing {
+  --bg: #25201c;
+  --surface: #2e2822;
+  --surface-2: #383029;
+  --surface-3: #252330;
+  --line: #272533;
+  --text: #edecf3;
+  --muted: #a09cb5;
+  --accent: #b5a7ff;
+  --on-primary: #ffffff;
+  --primary: #6d52f0;
+  --primary-hover: #8f7bff;
+  --nav-bg: rgb(21 20 29 / 0.72);
+  --panel-bg: rgb(13 12 20 / 0.95);
+  --grad-from: #edecf3;
+  --grad-to: #edecf3;
+  color-scheme: dark;
+}
+
+/* Text styles, built from the Tailwind type scale. */
+.landing .heading-1 { font-size: 3.75rem; line-height: 1; font-weight: 600; text-wrap: balance; }
+.landing .heading-2 { font-size: 3rem; line-height: 1; font-weight: 600; text-wrap: balance; }
+.landing .heading-3 { font-size: 2.25rem; line-height: 2.5rem; font-weight: 600; text-wrap: balance; }
+.landing .heading-4 { font-size: 1.875rem; line-height: 2.25rem; font-weight: 600; text-wrap: balance; }
+.landing .heading-5 { font-size: 1.5rem; line-height: 2rem; font-weight: 600; text-wrap: balance; }
+.landing .heading-6 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; text-wrap: balance; }
+.landing .title-1 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
+.landing .title-2 { font-size: 1.125rem; line-height: 1.75rem; font-weight: 500; }
+.landing .title-3 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
+.landing .title-4 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; }
+.landing .body-1 { font-size: 1rem; line-height: 1.5rem; font-weight: 600; text-wrap: pretty; }
+.landing .body-2 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; text-wrap: pretty; }
+.landing .body-3 { font-size: 1rem; line-height: 1.5rem; font-weight: 400; text-wrap: pretty; }
+.landing .body-5 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; text-wrap: pretty; }
+.landing .body-6 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; text-wrap: pretty; }
+.landing .button-lg { font-size: 1.125rem; line-height: 1.75rem; font-weight: 600; }
+.landing .button-md { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+.landing .button-sm { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+.landing .caption-1 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; }
+.landing .caption-2 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; }
+.landing .caption-4 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
+.landing .caption-5 { font-size: 0.75rem; line-height: 1rem; font-weight: 400; }
+
+@media (max-width: 767px) {
+  .landing .heading-1 { font-size: 1.875rem; line-height: 2.25rem; }
+  .landing .heading-2 { font-size: 1.875rem; line-height: 2.25rem; }
+  .landing .heading-3 { font-size: 1.5rem; line-height: 2rem; }
+}
+
+.landing .muted { color: var(--muted); }
+
+/* Hero heading: the one place a gradient is used, and only on text. */
+.landing .hero-title {
+  background-image: linear-gradient(to right, var(--grad-from), var(--grad-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.landing .hero-measure { max-width: 680px; margin-inline: auto; }
+.landing p.hero-measure.heading-2 { text-align: left; }
+
+/* Buttons: 8px vertical, 12px horizontal. */
+.landing .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  transition: transform 500ms var(--ease), opacity 300ms var(--ease), background-color 300ms var(--ease);
+  cursor: pointer;
+  text-decoration: none;
+}
+.landing .btn-primary { background: var(--primary); color: var(--on-primary); }
+.landing .btn-primary:hover { background: var(--primary-hover); transform: translateY(-1px); }
+.landing .btn-ghost { color: var(--text); }
+.landing .btn-ghost:hover { background: var(--surface-3); }
+.landing .btn:active { transform: scale(0.98); }
+.landing a:focus-visible,
+.landing button:focus-visible,
+.landing summary:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.landing .link { color: var(--muted); text-decoration: none; transition: color 300ms var(--ease); }
+.landing .link:hover { color: var(--text); }
+
+/* Floating navigation. */
+.landing .nav {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 8px;
+  background: var(--nav-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.landing .menu-bars { position: relative; width: 20px; height: 20px; }
+.landing .menu-bars span {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 2px;
+  transition: transform 500ms var(--ease), opacity 300ms var(--ease);
+}
+.landing .menu-bars span:nth-child(1) { top: 5px; }
+.landing .menu-bars span:nth-child(2) { top: 13px; }
+.landing .menu-open .menu-bars span:nth-child(1) { transform: translateY(4px) rotate(45deg); }
+.landing .menu-open .menu-bars span:nth-child(2) { transform: translateY(-4px) rotate(-45deg); }
+
+.landing .mobile-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 500ms var(--ease), visibility 0s var(--ease) 500ms;
+}
+.landing .mobile-panel.open { opacity: 1; visibility: visible; transition: opacity 500ms var(--ease), visibility 0s; }
+.landing .mobile-link {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 500ms var(--ease), transform 500ms var(--ease);
+}
+.landing .mobile-panel.open .mobile-link { opacity: 1; transform: none; }
+
+/* Scroll reveal: rise 32px and fade in once. */
+.landing .reveal {
+  opacity: 0;
+  transform: translateY(32px);
+  transition: opacity 700ms var(--ease), transform 700ms var(--ease);
+}
+.landing .reveal.is-in { opacity: 1; transform: none; }
+
+/* Cards and FAQ. */
+.landing .card { background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; }
+.landing .card-hover { transition: transform 500ms var(--ease); }
+.landing .card-hover:hover { transform: translateY(-4px); }
+.landing details > summary { list-style: none; cursor: pointer; }
+.landing details > summary::-webkit-details-marker { display: none; }
+.landing details .faq-icon { transition: transform 500ms var(--ease); }
+.landing details[open] .faq-icon { transform: rotate(45deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .landing .reveal { transform: none; transition: opacity 300ms var(--ease); }
+  .landing .mobile-link { transform: none; }
+  .landing .btn, .landing .card-hover, .landing .menu-bars span, .landing details .faq-icon { transition: none; }
+}

@@ -1,0 +1,11 @@
+{
+  // Second Worker for the staff address. Same built site as the main Worker (./dist);
+  // the staff-only behaviour is switched on by VITE_STAFF_HOST (see docs/launch/staff-address.md).
+  "name": "orin-staff",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "previews": {}
+}

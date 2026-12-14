@@ -1,0 +1,213 @@
+/*
+ * Orin motion kit. Every effect is gated on prefers-reduced-motion: no-preference, so people who ask for
+ * less motion get the plain static version. Effects only animate transform, opacity and filter, which keeps
+ * them cheap on phones. Components live in src/components/motion; global rules below apply everywhere.
+ */
+:root {
+  --m-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Native checkboxes (20): the box fills, then the tick draws itself left to right. */
+input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 0.3rem;
+  background: var(--surface);
+  cursor: pointer;
+  vertical-align: middle;
+}
+input[type='checkbox']::after {
+  content: '';
+  width: 0.7rem;
+  height: 0.7rem;
+  background: #fff;
+  clip-path: inset(0 100% 0 0);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+input[type='checkbox']:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+input[type='checkbox']:checked::after {
+  clip-path: inset(0 0 0 0);
+}
+input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+input[type='checkbox']:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Static skeleton colour for everyone; animation is added below. */
+.m-skeleton {
+  background-color: var(--surface-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 20 checkbox tick draw */
+  input[type='checkbox'] {
+    transition: background-color 160ms var(--m-ease), border-color 160ms var(--m-ease), transform 160ms var(--m-spring);
+  }
+  input[type='checkbox']::after {
+    transition: clip-path 260ms var(--m-ease) 60ms;
+  }
+  input[type='checkbox']:active {
+    transform: scale(0.88);
+  }
+
+  /* 10 error shake: any field flagged invalid shakes once when it becomes invalid */
+  [aria-invalid='true'] {
+    animation: m-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  @keyframes m-shake {
+    10%, 90% { transform: translateX(-1px); }
+    20%, 80% { transform: translateX(3px); }
+    30%, 50%, 70% { transform: translateX(-5px); }
+    40%, 60% { transform: translateX(5px); }
+  }
+  .m-shake { animation: m-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+
+  /* 12 + 15 skeleton: a soft sheen sweeps across, and a blurred blob drifts underneath (organic) */
+  .m-skeleton {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .m-skeleton::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, color-mix(in oklab, var(--surface) 75%, transparent) 50%, transparent 80%);
+    transform: translateX(-100%);
+    animation: m-sheen 1.7s ease-in-out infinite;
+  }
+  .m-skeleton::after {
+    content: '';
+    position: absolute;
+    width: 60%;
+    height: 220%;
+    top: -60%;
+    left: -10%;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--primary) 9%, transparent);
+    filter: blur(18px);
+    animation: m-blob 4.8s ease-in-out infinite alternate;
+    z-index: -1;
+  }
+  @keyframes m-sheen { to { transform: translateX(100%); } }
+  @keyframes m-blob {
+    0% { transform: translate(0, 0) scale(1); border-radius: 50% 40% 60% 50%; }
+    50% { transform: translate(55%, 8%) scale(1.15); border-radius: 40% 60% 45% 55%; }
+    100% { transform: translate(110%, -6%) scale(0.95); border-radius: 55% 45% 50% 60%; }
+  }
+
+  /* 12 reveal: content eases in once it has loaded */
+  .m-reveal { animation: m-rise 420ms var(--m-ease) both; animation-delay: var(--m-delay, 0ms); }
+  @keyframes m-rise { from { opacity: 0; transform: translateY(10px); } }
+
+  /* 13 text reveal: words rise out of a mask one after another */
+  .m-words > span { display: inline-block; overflow: hidden; vertical-align: bottom; }
+  .m-words > span > span { display: inline-block; animation: m-word 560ms var(--m-ease) both; animation-delay: calc(var(--i) * 55ms); }
+  @keyframes m-word { from { transform: translateY(110%); } }
+
+  /* 14 shimmer text */
+  .m-shimmer-text {
+    background: linear-gradient(100deg, currentColor 35%, color-mix(in oklab, var(--primary) 55%, #fff) 50%, currentColor 65%) 0 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: var(--foreground);
+    animation: m-text-sheen 3.2s linear infinite;
+  }
+  @keyframes m-text-sheen { to { background-position: -250% 0; } }
+
+  /* 2 number pop-in */
+  .m-pop { display: inline-block; animation: m-pop 420ms var(--m-spring) both; }
+  @keyframes m-pop { 0% { transform: scale(0.6) translateY(35%); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+  /* 3 text state swap */
+  .m-swap-in { display: inline-block; animation: m-swap-in 260ms var(--m-ease) both; }
+  @keyframes m-swap-in { from { transform: translateY(0.6em); opacity: 0; filter: blur(3px); } }
+
+  /* 6 icon swap */
+  .m-icon-swap { position: relative; display: inline-grid; place-items: center; }
+  .m-icon-swap > * { grid-area: 1 / 1; transition: transform 260ms var(--m-spring), opacity 180ms ease, filter 220ms ease; }
+  .m-icon-swap > [data-hidden='true'] { opacity: 0; transform: scale(0.4) rotate(-80deg); filter: blur(3px); pointer-events: none; }
+
+  /* 7 success check: circle pops, tick draws */
+  .m-check circle { stroke-dasharray: 64; stroke-dashoffset: 64; animation: m-draw 420ms var(--m-ease) forwards; }
+  .m-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: m-draw 340ms var(--m-ease) 280ms forwards; }
+  @keyframes m-draw { to { stroke-dashoffset: 0; } }
+
+  /* 4 confetti */
+  .m-confetti { position: fixed; z-index: 100; width: 8px; height: 12px; border-radius: 2px; pointer-events: none; animation: m-confetti 950ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards; }
+  @keyframes m-confetti {
+    0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
+  }
+
+  /* 18 like button */
+  .m-like[data-on='true'] svg { animation: m-like 460ms var(--m-spring); }
+  @keyframes m-like { 0% { transform: scale(1); } 35% { transform: scale(1.45) rotate(-8deg); } 100% { transform: scale(1); } }
+
+  /* 8 avatar group + 9 card stack */
+  .m-avatars > * { transition: transform 240ms var(--m-spring), margin 240ms var(--m-spring); }
+  .m-avatars:hover > * + *, .m-avatars:focus-within > * + * { margin-left: 0.25rem; }
+  .m-avatars > *:hover { transform: translateY(-4px) scale(1.08); z-index: 2; }
+  .m-stack > * { transition: transform 320ms var(--m-ease); }
+  :is(.m-stack:hover, .m-stack:focus-within, .group:hover .m-stack, .group:focus-visible .m-stack) > :nth-child(1) { transform: translate(-12px, 5px) rotate(-5deg); }
+  :is(.m-stack:hover, .m-stack:focus-within, .group:hover .m-stack, .group:focus-visible .m-stack) > :nth-child(2) { transform: translate(12px, 5px) rotate(5deg); }
+  :is(.m-stack:hover, .m-stack:focus-within, .group:hover .m-stack, .group:focus-visible .m-stack) > :nth-child(3) { transform: translateY(-6px); }
+
+  /* 19 learn-more hover: underline grows and the arrow slides */
+  .m-more { position: relative; display: inline-flex; align-items: center; gap: 0.3rem; }
+  .m-more::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 1.5px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 260ms var(--m-ease); }
+  .m-more:hover::after, .m-more:focus-visible::after { transform: scaleX(1); }
+  .m-more > svg { transition: transform 260ms var(--m-ease); }
+  .m-more:hover > svg, .m-more:focus-visible > svg { transform: translateX(4px); }
+
+  /* 19b every arrow-right icon inside a link or button nudges forward on hover */
+  svg.lucide-arrow-right, svg.m-arrow { transition: transform 260ms var(--m-ease); }
+  a:hover > svg.lucide-arrow-right, button:hover > svg.lucide-arrow-right, a:hover > svg.m-arrow { transform: translateX(4px); }
+
+  /* 1 tilt: pointer position sets --rx and --ry (see Tilt) */
+  .m-tilt { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 180ms ease-out, box-shadow 200ms ease; will-change: transform; }
+  .m-tilt[data-idle='true'] { transition: transform 500ms var(--m-ease), box-shadow 200ms ease; }
+
+  /* 5 gooey plus reveal */
+  .m-goo-item { transition: transform 420ms var(--m-spring), opacity 260ms ease; transition-delay: calc(var(--i) * 45ms); }
+  .m-goo[data-open='false'] .m-goo-item { transform: translate(0, 0) scale(0.3); opacity: 0; pointer-events: none; }
+  .m-goo[data-open='true'] .m-goo-item { transform: translate(var(--x), var(--y)); opacity: 1; }
+  .m-goo-plus { transition: transform 360ms var(--m-spring); }
+  .m-goo[data-open='true'] .m-goo-plus { transform: rotate(135deg); }
+
+  /* 11 input clear dissolve */
+  input[data-dissolving='true'] { animation: m-dissolve 220ms ease-out forwards; }
+  @keyframes m-dissolve { to { filter: blur(6px); opacity: 0.1; letter-spacing: 0.25em; } }
+
+  /* 16 dropdown, select and popover menus morph out of their trigger */
+  [data-radix-popper-content-wrapper] > [data-state='open'] { animation: m-menu-in 220ms var(--m-spring) both; transform-origin: var(--radix-popper-transform-origin); }
+  [data-radix-popper-content-wrapper] > [data-state='closed'] { animation: m-menu-out 130ms ease-in both; transform-origin: var(--radix-popper-transform-origin); }
+  @keyframes m-menu-in { from { opacity: 0; transform: scale(0.82, 0.55); border-radius: 22px; filter: blur(3px); } }
+  @keyframes m-menu-out { to { opacity: 0; transform: scale(0.9, 0.7); } }
+
+  /* 17 toasts: slide in with a small overshoot, leave with a shrink */
+  [data-sonner-toast] { transition: transform 420ms var(--m-spring), opacity 260ms ease, height 300ms ease !important; }
+  [data-sonner-toast][data-mounted='true'] { animation: m-toast-in 460ms var(--m-spring) both; }
+  [data-sonner-toast][data-removed='true'] { scale: 0.92; }
+  @keyframes m-toast-in { from { opacity: 0; transform: translateY(-14px) scale(0.92); } }
+
+  /* Cards lift a little on hover everywhere they opt in */
+  .m-lift { transition: transform 220ms var(--m-ease), box-shadow 220ms ease; }
+  .m-lift:hover { transform: translateY(-3px); }
+}

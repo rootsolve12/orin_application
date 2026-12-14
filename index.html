@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Orin gives colleges one place to host events, run each round, judge entries without names and issue certificates anyone can verify." />
+    <meta name="theme-color" content="#25201c" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fbf4ea" media="(prefers-color-scheme: light)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Orin" />
+    <meta property="og:title" content="Orin: run college events without spreadsheets" />
+    <meta property="og:description" content="One place to host events, run each round, judge entries without names and issue certificates anyone can verify." />
+    <meta property="og:image" content="/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Set the theme before first paint so there is no flash. Mirrors src/lib/theme.ts.
+      try {
+        var p = localStorage.getItem('orin_theme')
+        var dark = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
+    <title>Orin: run college events without spreadsheets</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

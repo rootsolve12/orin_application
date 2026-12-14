@@ -1,0 +1,26 @@
+{
+  "name": "orin-selenium-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Selenium WebDriver end-to-end tests for the Orin web app, with Excel and HTML reports",
+  "scripts": {
+    "test": "node scripts/run.js",
+    "test:chrome": "cross-env BROWSER=chrome node scripts/run.js",
+    "test:edge": "cross-env BROWSER=edge node scripts/run.js",
+    "test:firefox": "cross-env BROWSER=firefox node scripts/run.js",
+    "test:headed": "cross-env HEADLESS=false node scripts/run.js",
+    "test:parallel": "cross-env PARALLEL=true node scripts/run.js",
+    "report:excel": "node scripts/generate-excel.js",
+    "routes": "node -e \"console.log(JSON.stringify(require('./utilities/routeDiscovery').discoverRoutes(), null, 2))\""
+  },
+  "dependencies": {
+    "chai": "^4.5.0",
+    "cross-env": "^7.0.3",
+    "exceljs": "^4.4.0",
+    "mocha": "^10.8.2",
+    "mocha-multi-reporters": "^1.5.1",
+    "mochawesome": "^7.1.3",
+    "selenium-webdriver": "^4.27.0",
+    "winston": "^3.17.0"
+  }
+}

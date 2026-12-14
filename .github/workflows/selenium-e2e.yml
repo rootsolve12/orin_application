@@ -1,0 +1,54 @@
+name: Selenium E2E
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  selenium:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, edge, firefox]
+    env:
+      BROWSER: ${{ matrix.browser }}
+      HEADLESS: 'true'
+      TEST_ENV: local
+      # Optional: a real test account enables the sign-in, session and logout tests. Add them as repository secrets.
+      E2E_USER_EMAIL: ${{ secrets.E2E_USER_EMAIL }}
+      E2E_USER_PASSWORD: ${{ secrets.E2E_USER_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install app dependencies and build
+        run: |
+          npm ci
+          npm run build
+      - name: Start the app
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+      - name: Install test dependencies
+        working-directory: apium-testing
+        run: npm ci
+      # Chrome, Edge and Firefox come preinstalled on the ubuntu runner; Selenium Manager fetches the matching drivers.
+      - name: Run Selenium tests
+        working-directory: apium-testing
+        run: npm test
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-report-${{ matrix.browser }}
+          path: |
+            apium-testing/excel/*.xlsx
+            apium-testing/reports/E2E_Report.xlsx
+            apium-testing/reports/html
+            apium-testing/reports/failures
+            apium-testing/screenshots
+            apium-testing/logs
+          if-no-files-found: warn

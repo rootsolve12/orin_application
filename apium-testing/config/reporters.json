@@ -1,0 +1,12 @@
+{
+  "reporterEnabled": "spec, mochawesome",
+  "mochawesomeReporterOptions": {
+    "reportDir": "reports/html",
+    "reportFilename": "mochawesome",
+    "reportTitle": "Orin end-to-end report",
+    "overwrite": true,
+    "html": true,
+    "json": true,
+    "quiet": true
+  }
+}

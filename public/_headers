@@ -1,0 +1,13 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  # Report-Only first: it logs violations in the browser console but blocks nothing, so the
+  # Razorpay checkout and Google sign-in cannot break. After a full pass through sign-in,
+  # a paid registration and an upload with an empty console, rename this header to
+  # Content-Security-Policy to enforce it. The sha256 is the theme script in index.html;
+  # recompute it if that script changes (see docs/launch/security-headers.md).
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-sqBqTQ5YK8OaGrIlyfxWSd3UU+5QsWWHdAf4w6/03cE=' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://*.razorpay.com; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'

@@ -1,0 +1,13 @@
+{
+  // Cloudflare Workers Builds deploys the built site (dist) as static assets.
+  // The name must match the Worker/project name chosen in the Cloudflare dashboard.
+  "name": "orin",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Send every unknown address to index.html so refreshing /sign-in etc. works.
+    "not_found_handling": "single-page-application"
+  },
+  // Lets Workers Builds publish a preview for pull request branches.
+  "previews": {}
+}
