@@ -54,7 +54,13 @@ function record(entry) {
  * One browser per spec file. Each test is logged to the Excel report, and a failing test also leaves
  * a screenshot, the console output, the URL and the stack under reports/failures/.
  */
+// MAX_PER_SUITE (for example 25) keeps only the first N tests of each suite, so a core run stays near 100 to 125 tests.
+const MAX_PER_SUITE = Number(process.env.MAX_PER_SUITE || 0)
+let registered = 0
+const allowed = () => !MAX_PER_SUITE || ++registered <= MAX_PER_SUITE
+
 function suite(moduleName, body) {
+  registered = 0
   describe(moduleName, function () {
     const ctx = { driver: null, module: moduleName }
     let started = 0
@@ -113,6 +119,7 @@ function suite(moduleName, body) {
 
 /** A test with an ID that shows up in the report, e.g. tc('AUTH-001', 'Empty email shows an error', async () => {...}). */
 function tc(id, title, fn) {
+  if (!allowed()) return undefined
   return it(`${id} ${title}`, async function () {
     await fn.call(this)
   })
@@ -120,6 +127,7 @@ function tc(id, title, fn) {
 
 /** Same, but skipped with a clear reason when something it needs (such as a test account) is missing. */
 function tcIf(condition, reason, id, title, fn) {
+  if (!allowed()) return undefined
   return it(`${id} ${title}`, async function () {
     if (!condition) {
       step(`Skipped: ${reason}`, 'SKIP')

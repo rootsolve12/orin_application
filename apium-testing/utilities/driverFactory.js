@@ -12,7 +12,21 @@ function chromiumArgs() {
 }
 
 /** Builds a browser from config. Selenium Manager downloads the matching driver, so nothing else needs installing. */
+/** Starts the browser, trying a few times: a browser that exits on its first start is a known flake, not a test failure. */
 async function createDriver() {
+  let last
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await startDriver()
+    } catch (e) {
+      last = e
+      await new Promise((r) => setTimeout(r, 1500 * attempt))
+    }
+  }
+  throw last
+}
+
+async function startDriver() {
   const prefs = new logging.Preferences()
   prefs.setLevel(logging.Type.BROWSER, logging.Level.ALL)
   let builder = new Builder()

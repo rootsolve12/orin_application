@@ -5,6 +5,7 @@
   "description": "Selenium WebDriver end-to-end tests for the Orin web app, with Excel and HTML reports",
   "scripts": {
     "test": "node scripts/run.js",
+    "test:core": "cross-env MAX_PER_SUITE=25 node scripts/run.js",
     "test:chrome": "cross-env BROWSER=chrome node scripts/run.js",
     "test:edge": "cross-env BROWSER=edge node scripts/run.js",
     "test:firefox": "cross-env BROWSER=firefox node scripts/run.js",
