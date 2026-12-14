@@ -1,8 +1,21 @@
 package app.orin.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import app.orin.data.activeRound
+import app.orin.data.formatClock
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -43,8 +56,9 @@ internal fun timeLeft(e: EventSummary, now: OffsetDateTime = OffsetDateTime.now(
 
 /** Everything happening right now, with how long is left. */
 @Composable
-internal fun LiveNowScreen(api: OrinApi, onEvent: (String) -> Unit, onFind: () -> Unit) {
+internal fun LiveNowScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, String) -> Unit, onWorkspace: (String, String, String) -> Unit, onFind: () -> Unit) {
     val events = load(Unit) { api.events("") }
+    val mine = load(Unit) { runCatching { api.myRegistrations() }.getOrDefault(emptyList()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         ScreenHeader("Live now", "Events happening this minute")
         val list = events.value
@@ -61,7 +75,10 @@ internal fun LiveNowScreen(api: OrinApi, onEvent: (String) -> Unit, onFind: () -
                 } else {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         live.forEach { e ->
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val reg = mine.value.orEmpty().firstOrNull { it.eventId == e.id && it.status == "approved" }
+                            if (reg != null) {
+                                MyLiveCard(api, e, reg.id, onTicket, onWorkspace)
+                            } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Chip(listOfNotNull("Live", timeLeft(e)).joinToString(" · "), SuccessBg, SuccessFg)
                                 EventListCard(e) { onEvent(e.id) }
                             }
@@ -71,4 +88,54 @@ internal fun LiveNowScreen(api: OrinApi, onEvent: (String) -> Unit, onFind: () -
             }
         }
     }
+}
+
+/** An event I am in, running now: the clock for the open round, the agenda, the latest news, and the way in. */
+@Composable
+private fun MyLiveCard(api: OrinApi, e: EventSummary, regId: String, onTicket: (String, String) -> Unit, onWorkspace: (String, String, String) -> Unit) {
+    val rounds = load(e.id) { runCatching { api.rounds(e.id) }.getOrDefault(emptyList()) }
+    val news = load(e.id) { runCatching { api.announcements(e.id) }.getOrDefault(emptyList()) }
+    var now by remember { mutableStateOf(OffsetDateTime.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); now = OffsetDateTime.now() } }
+    val list = rounds.value.orEmpty()
+    val open = activeRound(list, now)
+    val end = (open?.endsAt ?: e.endsAt)?.let { parse(it) }
+    val left = end?.let { Duration.between(now, it).seconds }
+
+    OrinCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Chip("LIVE", SuccessBg, SuccessFg)
+                Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            }
+            Text(if (open != null) "Time left in ${open.name}" else "Time left in the event", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+            Text(left?.let { formatClock(it) } ?: "No end time set", fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    OrinCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Agenda", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            if (list.isEmpty()) Text("The organizer has not added rounds yet.", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+            list.forEach { r ->
+                val ended = parse(r.endsAt)?.isBefore(now) == true
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(r.name, style = MaterialTheme.typography.bodyMedium, color = mutedColor())
+                    Text(if (ended) "Done" else r.endsAt?.let { shortWhen(it) } ?: "No deadline", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+    OrinCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Announcements", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            val items = news.value.orEmpty().take(3)
+            if (items.isEmpty()) Text("No announcements yet.", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+            items.forEach { a ->
+                Text(a.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(a.body, style = MaterialTheme.typography.bodySmall, color = mutedColor(), maxLines = 3)
+            }
+        }
+    }
+    PillButton("Show check-in pass", { onTicket(regId, e.title) })
+    PillOutlined("Open workspace", { onWorkspace(e.id, regId, e.title) })
 }

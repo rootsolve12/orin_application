@@ -202,6 +202,7 @@ data class SubmissionRow(
     @SerialName("round_id") val roundId: String,
     val content: String? = null,
     val files: List<SubmittedFile> = emptyList(),
+    val links: List<String> = emptyList(),
 )
 
 @Serializable
@@ -222,10 +223,11 @@ data class NewSubmission(
     @SerialName("round_id") val roundId: String,
     @SerialName("registration_id") val registrationId: String,
     val content: String,
+    val links: List<String> = emptyList(),
 )
 
 @Serializable
-data class SubmissionPatch(val content: String)
+data class SubmissionPatch(val content: String, val links: List<String> = emptyList())
 
 @Serializable
 data class CertificateRow(

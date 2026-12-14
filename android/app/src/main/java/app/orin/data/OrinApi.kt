@@ -357,11 +357,12 @@ class OrinApi(context: Context) {
         return json.decodeFromString(ListSerializer(SubmissionRow.serializer()), text)
     }
 
-    suspend fun saveSubmission(registrationId: String, roundId: String, existingId: String?, content: String) {
+    suspend fun saveSubmission(registrationId: String, roundId: String, existingId: String?, content: String, link: String = "") {
+        val links = if (link.isBlank()) emptyList() else listOf(link.trim())
         if (existingId != null) {
-            call { request(rest("submissions", "id" to "eq.$existingId"), json.encodeToString(SubmissionPatch.serializer(), SubmissionPatch(content)), patch = true) }
+            call { request(rest("submissions", "id" to "eq.$existingId"), json.encodeToString(SubmissionPatch.serializer(), SubmissionPatch(content, links)), patch = true) }
         } else {
-            call { request(rest("submissions"), json.encodeToString(NewSubmission.serializer(), NewSubmission(roundId, registrationId, content))) }
+            call { request(rest("submissions"), json.encodeToString(NewSubmission.serializer(), NewSubmission(roundId, registrationId, content, links))) }
         }
     }
 

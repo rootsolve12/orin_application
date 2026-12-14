@@ -220,7 +220,7 @@ fun OrinApp(api: OrinApi, oauth: OAuthResult? = null, onOAuthHandled: () -> Unit
             ReviewScreen(api, a.getString("sub")!!, a.getString("round")!!, a.getString("label").orEmpty(), onBack = { nav.popBackStack() })
         }
         composable("ticket/{id}/{title}") {
-            TicketScreen(it.arguments!!.getString("id")!!, it.arguments!!.getString("title").orEmpty(), onBack = { nav.popBackStack() })
+            TicketScreen(api, it.arguments!!.getString("id")!!, it.arguments!!.getString("title").orEmpty(), onBack = { nav.popBackStack() })
         }
     }
 }

@@ -10,6 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import app.orin.data.cleanLink
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -268,7 +275,7 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
                 TAB_APPROVE -> ApprovalsTab(api)
                 TAB_SETTINGS -> SettingsTab(api, onSignOut, onLegal = { onStaff("legal") })
                 TAB_COMPARE -> CompareTab(api, onEvent)
-                TAB_LIVE -> LiveNowScreen(api, onEvent, onFind = { findInner = 0; tab = TAB_EXPLORE })
+                TAB_LIVE -> LiveNowScreen(api, onEvent, onTicket, onWorkspace, onFind = { findInner = 0; tab = TAB_EXPLORE })
                 TAB_ORGANIZER -> BecomeOrganizerScreen(api, onRepresent = { tab = TAB_COLLEGE })
                 TAB_COLLEGE -> RepresentCollegeScreen(api)
                 TAB_HELP -> Column(Modifier.fillMaxSize()) { ScreenHeader("Help & support"); HelpSection(api) }
@@ -319,25 +326,11 @@ internal fun EventListCard(e: EventSummary, onClick: () -> Unit) {
     }
 }
 
-private fun qrBitmap(content: String, size: Int = 640): Bitmap {
+internal fun qrBitmap(content: String, size: Int = 640): Bitmap {
     val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size)
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
     for (x in 0 until size) for (y in 0 until size) bmp.setPixel(x, y, if (matrix[x, y]) AColor.BLACK else AColor.WHITE)
     return bmp
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TicketScreen(registrationId: String, title: String, onBack: () -> Unit) {
-    // Same payload the web Live Arena shows, so organizers can scan either.
-    val bitmap = remember(registrationId) { qrBitmap("orin:checkin:$registrationId") }
-    Scaffold(topBar = { TopAppBar(title = { Text("Check-in") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 20.dp))
-            Image(bitmap.asImageBitmap(), contentDescription = "Check-in QR code", modifier = Modifier.size(280.dp))
-            Text("Show this code to the organizer at the door.", modifier = Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
 }
 
 @Composable
@@ -375,6 +368,7 @@ fun WorkspaceScreen(api: OrinApi, eventId: String, registrationId: String, title
             list == null -> Column(Modifier.padding(pad)) { Loading() }
             list.isEmpty() -> Column(Modifier.padding(pad)) { Message("The organizer hasn’t set up rounds yet.") }
             else -> LazyColumn(Modifier.padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { RoundStepper(list, subs) }
                 if (news.isNotEmpty()) {
                     item { Text("Announcements", style = MaterialTheme.typography.titleMedium) }
                     items(news.take(3), key = { "n" + it.id }) { a ->
@@ -395,9 +389,33 @@ fun WorkspaceScreen(api: OrinApi, eventId: String, registrationId: String, title
     }
 }
 
+/** Registered, then one step per round: a tick once you have submitted, a number until then. */
+@Composable
+private fun RoundStepper(rounds: List<RoundSummary>, subs: List<SubmissionRow>) {
+    val steps = listOf("Registered" to true) + rounds.map { r -> r.name to (r.type != "quiz" && subs.any { it.roundId == r.id } || r.type == "quiz" && subs.any { it.roundId == r.id }) }
+    OrinCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            steps.forEachIndexed { i, (name, done) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                    Box(
+                        Modifier.size(34.dp).background(if (done) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                            .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (done) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                        else Text("${i}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RoundCard(api: OrinApi, registrationId: String, round: RoundSummary, existing: SubmissionRow?, onQuiz: (String, String) -> Unit, onSaved: () -> Unit) {
     var text by remember(existing?.id) { mutableStateOf(existing?.content.orEmpty()) }
+    var link by remember(existing?.id) { mutableStateOf(existing?.links?.firstOrNull().orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -407,10 +425,11 @@ private fun RoundCard(api: OrinApi, registrationId: String, round: RoundSummary,
             Text("Due ${whenText(round.endsAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             round.instructions?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
             if (round.type == "quiz") {
-                Button(onClick = { onQuiz(round.id, round.name) }, modifier = Modifier.padding(top = 12.dp)) { Text("Open quiz") }
+                Button(onClick = { onQuiz(round.id, round.name) }, modifier = Modifier.padding(top = 12.dp)) { Text("Open quiz round") }
                 return@Column
             }
-            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Your submission") }, minLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Your submission") }, placeholder = { Text("Describe what you are submitting") }, minLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            OutlinedTextField(value = link, onValueChange = { link = it }, label = { Text("Link (repo, demo, slides)") }, placeholder = { Text("https://") }, singleLine = true, isError = cleanLink(link) == null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
             message?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
             existing?.files?.forEach { f -> Text("Attached: ${f.name}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
             val context = androidx.compose.ui.platform.LocalContext.current
@@ -436,11 +455,11 @@ private fun RoundCard(api: OrinApi, registrationId: String, round: RoundSummary,
             }
             androidx.compose.material3.OutlinedButton(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.padding(top = 8.dp)) { Text("Attach a file (max 25 MB)") }
             Button(
-                enabled = !busy && text.isNotBlank(),
+                enabled = !busy && text.isNotBlank() && cleanLink(link) != null,
                 onClick = {
                     busy = true; message = null
                     scope.launch {
-                        try { api.saveSubmission(registrationId, round.id, existing?.id, text); message = "Saved"; onSaved() } catch (e: Exception) { message = friendly(e) }
+                        try { api.saveSubmission(registrationId, round.id, existing?.id, text, link); message = "Saved"; onSaved() } catch (e: Exception) { message = friendly(e) }
                         busy = false
                     }
                 },
