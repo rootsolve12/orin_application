@@ -177,5 +177,5 @@ internal fun SubScreen(title: String, onBack: () -> Unit, actions: @Composable a
 
 @Composable
 internal fun LoadedText(l: Loaded<*>) {
-    if (l.value == null) { if (l.error != null) Text(l.error, color = MaterialTheme.colorScheme.error) else androidx.compose.material3.CircularProgressIndicator() }
+    if (l.value == null) { if (l.error != null) Text(l.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp) }
 }

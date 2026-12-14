@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -67,6 +68,7 @@ private sealed interface OScreen {
     data object Scan : OScreen
     data class Round(val eventId: String, val round: RoundSummary) : OScreen
     data class Quiz(val round: RoundSummary) : OScreen
+    data class Impact(val eventId: String) : OScreen
 }
 
 /** The organizer side of the app: my events, one event's control room, the create-event wizard. */
@@ -81,11 +83,12 @@ fun OrganizerApp(api: OrinApi, onExit: () -> Unit, onOpenEvent: (String) -> Unit
     StaffTheme {
         when (val s = stack.last()) {
             OScreen.Home -> OrganizerHome(api, staff, onBack = onExit, onManage = { push(OScreen.Manage(it)) }, onNew = { push(OScreen.Wizard(null)) }, onScan = { push(OScreen.Scan) })
-            is OScreen.Manage -> ManageEvent(api, staff, s.eventId, onBack = { pop() }, onEdit = { push(OScreen.Wizard(s.eventId)) }, onScan = { push(OScreen.Scan) }, onRound = { r -> push(OScreen.Round(s.eventId, r)) }, onQuiz = { r -> push(OScreen.Quiz(r)) }, onPublic = onOpenEvent, onOpenOther = { stack = listOf(OScreen.Home, OScreen.Manage(it)) })
+            is OScreen.Manage -> ManageEvent(api, staff, s.eventId, onBack = { pop() }, onEdit = { push(OScreen.Wizard(s.eventId)) }, onScan = { push(OScreen.Scan) }, onRound = { r -> push(OScreen.Round(s.eventId, r)) }, onQuiz = { r -> push(OScreen.Quiz(r)) }, onPublic = onOpenEvent, onOpenOther = { stack = listOf(OScreen.Home, OScreen.Manage(it)) }, onImpact = { push(OScreen.Impact(s.eventId)) })
             is OScreen.Wizard -> EventWizard(staff, s.eventId, onBack = { pop() }, onSaved = { id -> stack = listOf(OScreen.Home, OScreen.Manage(id)) })
             OScreen.Scan -> Scaffold(topBar = { TopAppBar(title = { Text("Check-in") }, navigationIcon = { IconButton(onClick = { pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad -> Box(Modifier.padding(pad)) { ScanTab(api) } }
             is OScreen.Round -> RoundScreen(staff, s.round, onBack = { pop() }, onQuiz = { push(OScreen.Quiz(s.round)) })
             is OScreen.Quiz -> QuizEditor(staff, s.round, onBack = { pop() })
+            is OScreen.Impact -> ImpactScreen(api, staff, s.eventId, onBack = { pop() })
         }
     }
 }
@@ -135,7 +138,7 @@ private val TABS = listOf("Readiness", "Sign-ups", "Attendance", "Rounds", "Judg
 @Composable
 private fun ManageEvent(
     api: OrinApi, staff: StaffApi, eventId: String, onBack: () -> Unit, onEdit: () -> Unit, onScan: () -> Unit,
-    onRound: (RoundSummary) -> Unit, onQuiz: (RoundSummary) -> Unit, onPublic: (String) -> Unit, onOpenOther: (String) -> Unit,
+    onRound: (RoundSummary) -> Unit, onQuiz: (RoundSummary) -> Unit, onPublic: (String) -> Unit, onOpenOther: (String) -> Unit, onImpact: () -> Unit,
 ) {
     val ev = load(eventId) { staff.organizedEvent(eventId) }
     val rounds = load(eventId) { api.rounds(eventId) }
@@ -144,7 +147,7 @@ private fun ManageEvent(
     Scaffold(
         topBar = { TopAppBar(title = { Text(e?.title ?: "Event", maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, actions = { e?.let { StatusChip(it.status) }; Box(Modifier.width(12.dp)) }) },
     ) { pad ->
-        if (e == null) { Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { if (ev.error != null) Message(ev.error) else CircularProgressIndicator() }; return@Scaffold }
+        if (e == null) { Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { if (ev.error != null) Message(ev.error) else SkeletonList(2, 84.dp) }; return@Scaffold }
         Column(Modifier.padding(pad).fillMaxSize()) {
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp, containerColor = MaterialTheme.colorScheme.background) {
                 TABS.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1, softWrap = false) }) }
@@ -152,7 +155,7 @@ private fun ManageEvent(
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val rs = rounds.value.orEmpty()
                 when (tab) {
-                    0 -> ReadinessTab(staff, e, rs, onEdit, onPublic, reload = { ev.reload(); rounds.reload() }, onDuplicated = onOpenOther)
+                    0 -> ReadinessTab(staff, e, rs, onEdit, onPublic, reload = { ev.reload(); rounds.reload() }, onDuplicated = onOpenOther, onImpact = onImpact)
                     1 -> SignupsTab(staff, e)
                     2 -> AttendanceTab(api, staff, e, onScan)
                     3 -> RoundsTab(staff, rs, onRound, onQuiz)
@@ -169,7 +172,7 @@ private fun ManageEvent(
 }
 
 @Composable
-private fun ReadinessTab(staff: StaffApi, e: EventSummary, rounds: List<RoundSummary>, onEdit: () -> Unit, onPublic: (String) -> Unit, reload: () -> Unit, onDuplicated: (String) -> Unit) {
+private fun ReadinessTab(staff: StaffApi, e: EventSummary, rounds: List<RoundSummary>, onEdit: () -> Unit, onPublic: (String) -> Unit, reload: () -> Unit, onDuplicated: (String) -> Unit, onImpact: () -> Unit) {
     val checks = listOf(
         "One-line summary" to !e.summary.isNullOrBlank(),
         "Full description" to ((e.about?.trim()?.length ?: 0) >= 80),
@@ -193,6 +196,13 @@ private fun ReadinessTab(staff: StaffApi, e: EventSummary, rounds: List<RoundSum
                     Icon(if (ok) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, null, Modifier.width(20.dp), tint = if (ok) MaterialTheme.colorScheme.primary else mutedColor())
                     Text(label, style = MaterialTheme.typography.bodyMedium, color = if (ok) MaterialTheme.colorScheme.onSurface else mutedColor())
                 }
+            }
+            Row(Modifier.fillMaxWidth().clickable(onClick = onImpact).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Impact report", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("After the event", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = mutedColor())
             }
             OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text("Edit event details") }
         }
@@ -230,7 +240,7 @@ private fun SignupsTab(staff: StaffApi, e: EventSummary) {
     var query by remember { mutableStateOf("") }
     val context = LocalContext.current
     val all = regs.value
-    if (all == null) { if (regs.error != null) Text(regs.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator(); return }
+    if (all == null) { if (regs.error != null) Text(regs.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp); return }
     val counts = all.groupingBy { it.status }.eachCount()
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("all", "pending", "approved", "waitlisted", "rejected").forEach { f ->
@@ -278,7 +288,7 @@ private fun AttendanceTab(api: OrinApi, staff: StaffApi, e: EventSummary, onScan
     val regs = load(e.id) { staff.registrations(e.id) }
     val run = rememberRunner()
     val approved = regs.value?.filter { it.status == "approved" }
-    if (approved == null) { if (regs.error != null) Text(regs.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator(); return }
+    if (approved == null) { if (regs.error != null) Text(regs.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp); return }
     val inCount = approved.count { it.checkedInAt != null }
     OrinCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,7 +340,7 @@ private fun RoundScreen(staff: StaffApi, round: RoundSummary, onBack: () -> Unit
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (round.type == "quiz") OutlinedButton(onClick = onQuiz, modifier = Modifier.fillMaxWidth()) { Text("Quiz questions") }
             when {
-                list == null -> if (entries.error != null) Text(entries.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator()
+                list == null -> if (entries.error != null) Text(entries.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp)
                 list.isEmpty() -> Text("No submissions in this round yet.", color = mutedColor())
                 else -> {
                     var topN by remember { mutableStateOf("3") }
@@ -444,7 +454,7 @@ private fun JudgesTab(staff: StaffApi, e: EventSummary) {
 private fun ResultsTab(api: OrinApi, e: EventSummary) {
     val board = load(e.id) { api.leaderboard(e.id) }
     val rows = board.value
-    if (rows == null) { if (board.error != null) Text(board.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator(); return }
+    if (rows == null) { if (board.error != null) Text(board.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp); return }
     if (rows.isEmpty()) { Text("No scores yet. The leaderboard fills in as evaluators score submissions.", color = mutedColor()); return }
     rows.forEachIndexed { i, r ->
         OrinCard(Modifier.fillMaxWidth()) {
@@ -493,7 +503,7 @@ private fun StatsTab(staff: StaffApi, e: EventSummary, rounds: List<RoundSummary
     val regs = load(e.id) { staff.registrations(e.id) }
     val subs = load(rounds.map { it.id }) { staff.submissionCounts(rounds.map { it.id }) }
     val all = regs.value
-    if (all == null) { if (regs.error != null) Text(regs.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator(); return }
+    if (all == null) { if (regs.error != null) Text(regs.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp); return }
     val by = all.groupingBy { it.status }.eachCount()
     val approved = by["approved"] ?: 0
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -536,7 +546,7 @@ private fun ImpactSection(staff: StaffApi, e: EventSummary, rounds: List<RoundSu
     val paidCount = paid.value?.size
     if (certCount == null || paidCount == null || subs == null) {
         val err = certs.error ?: paid.error
-        if (err != null) Text(err, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator()
+        if (err != null) Text(err, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp)
         return
     }
     val last = rounds.lastOrNull()?.let { subs[it.id] }

@@ -56,7 +56,7 @@ internal fun FeedbackPanel(api: OrinApi, eventId: String) {
     }
     val rows = data.value
     when {
-        rows == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { if (data.error != null) Text(data.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator() }
+        rows == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { if (data.error != null) Text(data.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp) }
         rows.isEmpty() -> Text("No feedback yet. Scores and comments show up here after a round is judged and the organizer publishes it.", style = MaterialTheme.typography.bodyMedium, color = mutedColor())
         else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             rows.forEach { r ->
@@ -122,7 +122,7 @@ internal fun SavedListsSection(api: OrinApi, onEvent: (String) -> Unit) {
             FilledTonalButton(onClick = { creating = true }) { Icon(Icons.Default.Add, null, Modifier.padding(end = 4.dp)); Text("New list") }
         }
         when {
-            all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (lists.error != null) Text(lists.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator() }
+            all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (lists.error != null) Text(lists.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp) }
             all.isEmpty() -> EmptyState(Icons.Default.Bookmark, "No lists yet", "Make one for what you are aiming at, like “Summer goals”.", "New list") { creating = true }
             else -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(all, key = { it.id }) { l ->
@@ -166,7 +166,7 @@ private fun SavedListDetail(api: OrinApi, staff: StaffApi, list: SavedList, onCh
         if (adding) {
             val choices = saved.value?.filter { it.id !in list.eventIds }
             when {
-                choices == null -> CircularProgressIndicator()
+                choices == null -> SkeletonList(2, 84.dp)
                 choices.isEmpty() -> Text("Everything you saved is already in this list. Bookmark more events to add them.", style = MaterialTheme.typography.bodySmall, color = mutedColor())
                 else -> choices.forEach { e ->
                     OrinCard(Modifier.fillMaxWidth().clickable { run.run(after = onChanged) { staff.insert("saved_list_items", "list_id" to list.id, "event_id" to e.id) } }) {

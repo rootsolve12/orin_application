@@ -350,7 +350,7 @@ internal fun SettingsTab(api: OrinApi, onSignOut: () -> Unit, onLegal: () -> Uni
         OrinCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             val current = muted
             if (current == null) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                SkeletonList(2, 84.dp)
             } else {
                 NOTIFICATION_ROWS.forEachIndexed { i, (key, label) ->
                     if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(MaterialTheme.colorScheme.outline))

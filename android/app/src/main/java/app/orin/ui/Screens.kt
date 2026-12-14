@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -148,7 +149,8 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
     var collegeAdmin by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(PlatformStatus()) }
     var account by remember { mutableStateOf<AccountRow?>(null) }
-    LaunchedEffect(Unit) {
+    var recheck by remember { mutableIntStateOf(0) }
+    LaunchedEffect(recheck) {
         status = runCatching { api.platformStatus() }.getOrDefault(PlatformStatus())
         account = runCatching { api.account() }.getOrNull()
         organizer = runCatching { api.isOrganizer() }.getOrDefault(false)
@@ -231,11 +233,11 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
     }
     val suspendedReason = account?.takeIf { it.suspendedAt != null }
     if (suspendedReason != null) {
-        Blocked("Your account is suspended", "You can’t use Orin right now." + (suspendedReason.suspendedReason?.let { " Reason given: $it" } ?: "") + " If you think this is a mistake, contact your college admin.", onSignOut)
+        Blocked(Icons.Default.Person, "Your account is suspended", "You can’t use Orin right now." + (suspendedReason.suspendedReason?.let { " Reason given: $it" } ?: "") + " If you think this is a mistake, contact your college admin.", null, onSignOut)
         return
     }
     if (status.maintenance && account?.role != "super_admin") {
-        Blocked("Orin is down for maintenance", status.message?.takeIf { it.isNotBlank() } ?: "We’ll be back shortly. Your work is saved.", onSignOut)
+        Blocked(Icons.Default.Schedule, "Orin is down for maintenance", status.message?.takeIf { it.isNotBlank() } ?: "We’ll be back soon. Your data is safe.", "Check again" to { recheck++ }, onSignOut)
         return
     }
     // The bar steps aside while the keyboard is up, so typing never squeezes the screen.
@@ -256,7 +258,7 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             when (tab) {
-                TAB_HOME -> HomeTab(api, onEvent, onWorkspace, onTab = { go(it) }, onProfile = onProfile)
+                TAB_HOME -> HomeTab(api, onEvent, onWorkspace, onTab = { go(it) }, onProfile = onProfile, onTicket = onTicket)
                 TAB_EXPLORE -> FindHub(api, status.flags.circles, findInner, { findInner = it }, onEvent)
                 TAB_TICKETS -> MyEventsHub(api, eventsInner, { eventsInner = it }, onEvent, onWorkspace, onTicket, onTeam, onFind = { findInner = 0; tab = TAB_EXPLORE })
                 TAB_ALERTS -> AlertsTab(api, onSettings = { tab = TAB_SETTINGS })
@@ -277,18 +279,13 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
 }
 
 @Composable
-private fun Blocked(title: String, body: String, onSignOut: () -> Unit) = Column(
-    Modifier.fillMaxSize().padding(24.dp),
-    verticalArrangement = Arrangement.Center,
-    horizontalAlignment = Alignment.CenterHorizontally,
-) {
-    Text(title, style = MaterialTheme.typography.headlineSmall)
-    Text(body, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-    androidx.compose.material3.OutlinedButton(onClick = onSignOut) { Text("Sign out") }
+private fun Blocked(icon: ImageVector, title: String, body: String, check: Pair<String, () -> Unit>?, onSignOut: () -> Unit) {
+    // Maintenance offers "Check again" first; a suspended account only has Sign out.
+    StateCard(icon, title, body, primary = check ?: ("Sign out" to onSignOut), secondary = if (check != null) "Sign out" to onSignOut else null)
 }
 
 @Composable
-internal fun Loading() = Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
+internal fun Loading() = SkeletonList(4, 120.dp)
 
 @Composable
 internal fun Message(text: String) = Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

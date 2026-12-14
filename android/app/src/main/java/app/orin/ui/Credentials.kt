@@ -128,7 +128,7 @@ internal fun WalletTab(api: OrinApi) {
             val list = items
             when {
                 error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
-                list == null -> androidx.compose.material3.CircularProgressIndicator()
+                list == null -> SkeletonList(2, 84.dp)
                 list.isEmpty() -> EmptyState(Icons.Default.WorkspacePremium, "No certificates yet", "They appear here when an organizer issues them.")
                 else -> list.forEach { c ->
                     OrinCard(Modifier.fillMaxWidth().clickable { open = c }) {

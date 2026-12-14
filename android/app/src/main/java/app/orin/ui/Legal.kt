@@ -2,6 +2,15 @@ package app.orin.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,67 +43,98 @@ private val PRACTICES = listOf(
     "Staff sessions time out" to "Organizer, college admin and platform admin accounts are signed out after a stretch of inactivity.",
 )
 
-/** Terms, privacy, cookies, refunds, contact and trust, in one place with tabs. */
+/** Terms, privacy, cookies and refunds as chips, then contact details and a way into Trust and status. */
 @Composable
 fun LegalScreen(api: OrinApi, onBack: () -> Unit) {
-    val tabs = listOf("Terms", "Privacy", "Cookies", "Refunds", "Contact", "Trust")
+    val chips = listOf("Terms", "Privacy", "Cookies", "Refunds")
     var tab by remember { mutableStateOf(0) }
+    var trust by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val staff = remember { StaffApi(api) }
-    val status = load(tab == 5) { if (tab == 5) runCatching { staff.rpcRows("platform_status").firstOrNull() }.getOrNull() else null }
-    val incidents = load(tab == 5) { if (tab == 5) runCatching { staff.rows("platform_incidents", "select" to "id,title,severity,status,started_at", "order" to "started_at.desc", "limit" to "10") }.getOrDefault(emptyList()) else emptyList() }
+    val status = load(trust) { if (trust) runCatching { staff.rpcRows("platform_status").firstOrNull() }.getOrNull() else null }
+    val incidents = load(trust) { if (trust) runCatching { staff.rows("platform_incidents", "select" to "id,title,severity,status,started_at", "order" to "started_at.desc", "limit" to "10") }.getOrDefault(emptyList()) else emptyList() }
     fun open(path: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WEB + path)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-    SubScreen("Terms and privacy", onBack) {
-        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp, containerColor = MaterialTheme.colorScheme.background) {
-            tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1, softWrap = false) }) }
+    androidx.activity.compose.BackHandler(enabled = trust) { trust = false }
+
+    if (trust) {
+        SubScreen("Trust and status", onBack = { trust = false }) {
+            val s = status.value
+            val down = s?.s("maintenance") == "true"
+            val openIncidents = incidents.value.orEmpty().filter { it.s("status") != "resolved" }
+            OrinCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Current status", style = MaterialTheme.typography.labelLarge, color = mutedColor())
+                    Text(
+                        if (status.value == null && status.error == null) "Checking…" else if (down) "Down for maintenance" else if (openIncidents.isNotEmpty()) "Open: ${openIncidents[0].s("title")}" else "All systems working",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (down || openIncidents.isNotEmpty()) WarningFg else SuccessFg,
+                    )
+                    if (down) s?.s("maintenance_message")?.takeIf { it.isNotBlank() }?.let { Text(it, color = mutedColor()) }
+                }
+            }
+            OrinCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    PRACTICES.forEachIndexed { i, (t, _) ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider()
+                        Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 14.dp))
+                    }
+                }
+            }
+            Heading("How we protect you")
+            PRACTICES.forEach { (t, b) -> OrinCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); Text(b, style = MaterialTheme.typography.bodyMedium, color = mutedColor()) } } }
+            Heading("Incident history")
+            val inc = incidents.value.orEmpty()
+            if (inc.isEmpty()) EmptyBox("No incidents recorded", "When something breaks, it is posted here with times.")
+            inc.forEach { i -> OrinCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Text(i.s("title").orEmpty(), style = MaterialTheme.typography.titleSmall); Text("${label(i.s("status").orEmpty())} · ${shortWhen(i.s("started_at"))}", style = MaterialTheme.typography.bodySmall, color = mutedColor()) } } }
         }
-        when (tab) {
-            0, 1, 3 -> {
-                val (name, path, blurb) = when (tab) {
-                    0 -> Triple("Terms of use", "/terms", "The rules for using Orin as a student, organizer, evaluator or college admin.")
-                    1 -> Triple("Privacy policy", "/privacy", "What Orin collects, why, who can see it, and how to download or delete your data from Settings.")
-                    else -> Triple("Refund policy", "/refunds", "How refunds work for paid events. Paid registrations are handled through Razorpay.")
+        return
+    }
+
+    SubScreen("Terms & privacy", onBack) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            chips.forEachIndexed { i, c -> FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(c) }) }
+        }
+        val (name, path, blurb) = when (tab) {
+            0 -> Triple("Terms of use", "/terms", "The rules for using Orin as a student, organizer, evaluator or college admin.")
+            1 -> Triple("Privacy policy", "/privacy", "What Orin collects, why, who can see it, and how to download or delete your data from Settings.")
+            2 -> Triple("Cookies", "/cookies", PRACTICES[0].second)
+            else -> Triple("Refund policy", "/refunds", "How refunds work for paid events. Paid registrations are handled through Razorpay.")
+        }
+        OrinCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(blurb, color = mutedColor())
+                OutlinedButton(onClick = { open(path) }, modifier = Modifier.fillMaxWidth()) { Text("Read the full text") }
+            }
+        }
+        OrinCard(Modifier.fillMaxWidth()) {
+            Column {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Contact", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Orinfounder · Sriperumbudur 602105", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+                    Text(
+                        "team.orin.support@gmail.com", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:team.orin.support@gmail.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                    )
                 }
-                OrinCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(blurb, color = mutedColor())
-                        Button(onClick = { open(path) }, modifier = Modifier.fillMaxWidth()) { Text("Read the full text") }
+                androidx.compose.material3.HorizontalDivider()
+                Row(Modifier.fillMaxWidth().clickable { trust = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Trust and status", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("How Orin handles accounts and data", style = MaterialTheme.typography.bodySmall, color = mutedColor())
                     }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = mutedColor())
                 }
             }
-            2 -> OrinCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("No ad or tracking cookies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(PRACTICES[0].second, color = mutedColor())
-                    OutlinedButton(onClick = { open("/cookies") }, modifier = Modifier.fillMaxWidth()) { Text("Cookie policy on the web") }
-                }
-            }
-            4 -> OrinCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Orinfounder", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Sriperumbudur 602105", color = mutedColor())
-                    Text("team.orin.support@gmail.com", color = MaterialTheme.colorScheme.primary)
-                    Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:team.orin.support@gmail.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, modifier = Modifier.fillMaxWidth()) { Text("Email the team") }
-                }
-            }
-            else -> {
-                val s = status.value
-                val down = s?.s("maintenance") == "true"
-                val open = incidents.value.orEmpty().filter { it.s("status") != "resolved" }
-                OrinCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (down) "Down for maintenance" else if (open.isNotEmpty()) "Open: ${open[0].s("title")}" else "All systems working", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (down || open.isNotEmpty()) WarningFg else SuccessFg)
-                        if (down) s?.s("maintenance_message")?.takeIf { it.isNotBlank() }?.let { Text(it, color = mutedColor()) }
-                    }
-                }
-                Heading("How we protect you")
-                PRACTICES.forEach { (t, b) -> OrinCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); Text(b, style = MaterialTheme.typography.bodyMedium, color = mutedColor()) } } }
-                Heading("Incident history")
-                val inc = incidents.value.orEmpty()
-                if (inc.isEmpty()) Text("No incidents recorded.", color = mutedColor())
-                inc.forEach { i -> OrinCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { Text(i.s("title").orEmpty(), style = MaterialTheme.typography.titleSmall); Text("${label(i.s("status").orEmpty())} · ${shortWhen(i.s("started_at"))}", style = MaterialTheme.typography.bodySmall, color = mutedColor()) } } }
-            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyBox(title: String, body: String) {
+    OrinCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = mutedColor(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }

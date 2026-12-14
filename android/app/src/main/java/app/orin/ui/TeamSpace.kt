@@ -118,7 +118,7 @@ fun TeamSpaceScreen(api: OrinApi, teamId: String, title: String, onBack: () -> U
             val team = info.value
             if (team == null) {
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    if (info.error != null) Text(info.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator()
+                    if (info.error != null) Text(info.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp)
                 }
             } else when (tab) {
                 0 -> OverviewTab(api, staff, teamId, team, tasks.value, onOpenTasks = { tab = 1 })
@@ -210,7 +210,7 @@ private fun TasksTab(uid: String?, staff: StaffApi, teamId: String, team: TeamIn
                 }
             }
             when {
-                list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (tasks.error != null) Text(tasks.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator() }
+                list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (tasks.error != null) Text(tasks.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp) }
                 list.isEmpty() -> EmptyState(Icons.Default.Add, "No tasks yet", "Split the work. Add a task and give it an owner and a due date.", "New task") { creating = true }
                 else -> {
                     val shown = list.filter { filter == "all" || it.status == filter }
@@ -346,7 +346,7 @@ private fun ChatTab(api: OrinApi, staff: StaffApi, teamId: String, team: TeamInf
         val list = messages
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator() }
+                list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp) }
                 list.isEmpty() -> EmptyState(Icons.AutoMirrored.Filled.Send, "No messages yet", "Say hello to your team. Everyone on the team sees this chat.")
                 else -> LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(list, key = { it.id }) { m ->
@@ -418,7 +418,7 @@ private fun FilesTab(api: OrinApi, staff: StaffApi, teamId: String, team: TeamIn
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = mutedColor(), modifier = Modifier.padding(horizontal = 16.dp)) }
         val list = files.value
         when {
-            list == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { if (files.error != null) Text(files.error, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator() }
+            list == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { if (files.error != null) Text(files.error, color = MaterialTheme.colorScheme.error) else SkeletonList(2, 84.dp) }
             list.isEmpty() -> Box(Modifier.weight(1f)) { EmptyState(Icons.Default.Folder, "No files yet", "Upload briefs, slides and drafts so everyone has the latest.") }
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(list, key = { it.id }) { f ->

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
@@ -92,7 +93,11 @@ internal fun HomeTab(
     onWorkspace: (String, String, String) -> Unit,
     onTab: (Int) -> Unit,
     onProfile: () -> Unit,
+    onTicket: (String, String) -> Unit = { _, _ -> },
 ) {
+    val online = rememberOnline()
+    val prefs = androidx.compose.ui.platform.LocalContext.current.let { c -> remember { c.getSharedPreferences("orin_cache", android.content.Context.MODE_PRIVATE) } }
+    val cachedPasses = remember { app.orin.data.decodePasses(prefs.getString("passes", null)) }
     var regs by remember { mutableStateOf<List<MyRegistration>?>(null) }
     var certs by remember { mutableStateOf<Int?>(null) }
     var unread by remember { mutableStateOf<Int?>(null) }
@@ -105,7 +110,12 @@ internal fun HomeTab(
 
     LaunchedEffect(Unit) {
         coroutineScope {
-            launch { try { regs = api.myRegistrations() } catch (e: Exception) { error = friendly(e) } }
+            launch {
+                try {
+                    regs = api.myRegistrations()
+                    prefs.edit().putString("passes", app.orin.data.encodePasses(app.orin.data.passesFrom(regs.orEmpty()))).apply()
+                } catch (e: Exception) { error = friendly(e) }
+            }
             launch { runCatching { certs = api.certificates().size } }
             launch { runCatching { unread = api.notifications().count { it.readAt == null } } }
             launch { runCatching { profile = api.profileEdit() } }
@@ -146,9 +156,15 @@ internal fun HomeTab(
             }
         }
 
+        if (!online) OfflineBanner(Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         when {
-            error != null -> Text(error!!, modifier = Modifier.padding(20.dp), color = DangerFg)
-            list == null -> Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            error != null -> {
+                // With no connection the saved entry pass still opens; any other failure shows its message.
+                val saved = cachedPasses.firstOrNull()
+                if (!online && saved != null) PassCard(saved, offline = true) { onTicket(saved.registrationId, saved.title) }
+                else Text(error!!, modifier = Modifier.padding(20.dp), color = DangerFg)
+            }
+            list == null -> SkeletonList(3, 100.dp)
             else -> {
                 val now = OffsetDateTime.now()
                 val next = list
@@ -156,6 +172,7 @@ internal fun HomeTab(
                     .mapNotNull { r -> startAt(r.events?.startsAt)?.takeIf { it.isAfter(now.minusHours(3)) }?.let { r to it } }
                     .minByOrNull { it.second }
                 UpNextCard(next, onEvent, onWorkspace, onFind = { onTab(0) })
+                app.orin.data.passesFrom(list).firstOrNull()?.let { p -> PassCard(p, offline = !online) { onTicket(p.registrationId, p.title) } }
 
                 // Stat tiles
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,6 +197,22 @@ internal fun HomeTab(
                         items(picks, key = { it.id }) { e -> PickCard(e) { onEvent(e.id) } }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The entry pass, one tap away. The pass is drawn on the phone from the registration, so it works with no internet. */
+@Composable
+private fun PassCard(pass: app.orin.data.CachedPass, offline: Boolean, onOpen: () -> Unit) {
+    OrinCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clickable(onClick = onOpen)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Entry pass · ${pass.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (offline) "Works without internet" else "Show it at the check-in desk", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+            }
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.QrCode2, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
     }
@@ -345,7 +378,7 @@ private fun HomeLists(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 0 -> when {
-                    rounds == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    rounds == null -> SkeletonList(2, 84.dp)
                     rounds.isEmpty() -> Muted("Once you are in an event, upcoming rounds and deadlines appear here.")
                     else -> rounds.take(6).forEach { r ->
                         RoundRow(r) { if (r.approved) onWorkspace(r.eventId, r.regId, r.eventTitle) else onEvent(r.eventId) }
@@ -371,12 +404,12 @@ private fun HomeLists(
                     }
                 }
                 2 -> when {
-                    saved == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    saved == null -> SkeletonList(2, 84.dp)
                     saved.isEmpty() -> Muted("Tap the bookmark on an event to keep it here.")
                     else -> saved.take(5).forEach { e -> EventListCard(e) { onEvent(e.id) } }
                 }
                 else -> when {
-                    recent == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    recent == null -> SkeletonList(2, 84.dp)
                     recent.isEmpty() -> Muted("Events you open show up here.")
                     else -> recent.take(5).forEach { e -> EventListCard(e) { onEvent(e.id) } }
                 }
