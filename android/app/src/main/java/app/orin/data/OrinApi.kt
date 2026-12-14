@@ -209,13 +209,18 @@ class OrinApi(context: Context) {
         return json.decodeFromString(ListSerializer(CollegeRow.serializer()), text)
     }
 
-    suspend fun completeOnboarding(fullName: String, collegeId: String?) {
+    suspend fun departments(collegeId: String): List<DepartmentRow> {
+        val text = call { request(rest("departments", "select" to "id,name", "college_id" to "eq.$collegeId", "order" to "name")) }
+        return json.decodeFromString(ListSerializer(DepartmentRow.serializer()), text)
+    }
+
+    suspend fun completeOnboarding(fullName: String, collegeId: String?, departmentId: String? = null, yearOfStudy: String? = null) {
         val uid = userId ?: throw ApiException("Sign in first.")
         call { request("$base/rest/v1/rpc/accept_terms", "{}") }
         call {
             request(
                 rest("profiles", "id" to "eq.$uid"),
-                json.encodeToString(OnboardPatch.serializer(), OnboardPatch(fullName.trim(), collegeId, java.time.Instant.now().toString())),
+                json.encodeToString(OnboardPatch.serializer(), OnboardPatch(fullName.trim(), collegeId, java.time.Instant.now().toString(), departmentId, yearOfStudy)),
                 patch = true,
             )
         }

@@ -124,23 +124,33 @@ fun OrinApp(api: OrinApi, oauth: OAuthResult? = null, onOAuthHandled: () -> Unit
     }
     NavHost(navController = nav, startDestination = start) {
         composable("welcome") {
-            WelcomeScreen {
-                ui.edit().putBoolean("welcome_seen", true).apply()
-                nav.navigate("sign-in") { popUpTo("welcome") { inclusive = true } }
-            }
-        }
-        composable("sign-in") {
-            AuthScreen(
-                api,
-                onGoogle = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.googleAuthUrl()))) }
-                        .onFailure { Toast.makeText(context, "No browser found to open Google sign-in.", Toast.LENGTH_LONG).show() }
+            WelcomeScreen(
+                onGetStarted = {
+                    ui.edit().putBoolean("welcome_seen", true).apply()
+                    nav.navigate("sign-up") { popUpTo("welcome") { inclusive = true } }
                 },
-                onDone = {
-                    signedIn = true
-                    nav.navigate("gate") { popUpTo("sign-in") { inclusive = true } }
+                onHaveAccount = {
+                    ui.edit().putBoolean("welcome_seen", true).apply()
+                    nav.navigate("sign-in") { popUpTo("welcome") { inclusive = true } }
                 },
             )
+        }
+        for (route in listOf("sign-in", "sign-up")) {
+            composable(route) {
+                AuthScreen(
+                    api,
+                    onGoogle = {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.googleAuthUrl()))) }
+                            .onFailure { Toast.makeText(context, "No browser found to open Google sign-in.", Toast.LENGTH_LONG).show() }
+                    },
+                    onDone = {
+                        signedIn = true
+                        nav.navigate("gate") { popUpTo(route) { inclusive = true } }
+                    },
+                    startAtSignUp = route == "sign-up",
+                    onLegal = { nav.navigate("staff/legal") },
+                )
+            }
         }
         composable("gate") {
             GateScreen(

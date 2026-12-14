@@ -123,7 +123,12 @@ data class OnboardPatch(
     @SerialName("full_name") val fullName: String,
     @SerialName("college_id") val collegeId: String?,
     @SerialName("onboarded_at") val onboardedAt: String,
+    @SerialName("department_id") val departmentId: String? = null,
+    @SerialName("year_of_study") val yearOfStudy: String? = null,
 )
+
+@Serializable
+data class DepartmentRow(val id: String, val name: String)
 
 @Serializable
 data class SignInBody(val email: String, val password: String)
