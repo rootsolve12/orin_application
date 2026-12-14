@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -213,6 +214,7 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
             if (account?.role == "student" || account?.role == "organizer") add(MoreItem(TAB_COLLEGE, Icons.Default.School, "Represent your college", "Ask to manage your college"))
         }
         add(MoreSection("Tools", listOf(
+            MoreItem(TAB_LIVE, Icons.Default.Sensors, "Live now", "Events happening this minute"),
             MoreItem(TAB_COMPARE, Icons.Default.CompareArrows, "Compare events", "Put saved events side by side"),
             MoreItem(TAB_SETTINGS, Icons.Default.Settings, "Settings", "Appearance, notifications, privacy and data"),
             MoreItem(TAB_HELP, Icons.AutoMirrored.Filled.HelpOutline, "Help & support", "Ask a question or report a problem"),
@@ -220,7 +222,7 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
         if (grow.isNotEmpty()) add(MoreSection("Grow", grow))
     }
     // Back goes up one level: a screen opened from Profile returns to Profile, anything else returns Home.
-    val fromProfile = setOf(TAB_SCAN, TAB_JUDGE, TAB_APPROVE, TAB_SETTINGS, TAB_COMPARE, TAB_ORGANIZER, TAB_COLLEGE, TAB_HELP)
+    val fromProfile = setOf(TAB_LIVE, TAB_SCAN, TAB_JUDGE, TAB_APPROVE, TAB_SETTINGS, TAB_COMPARE, TAB_ORGANIZER, TAB_COLLEGE, TAB_HELP)
     androidx.activity.compose.BackHandler(enabled = tab != TAB_HOME) {
         val steps = trail.split(',').filter { it.isNotBlank() }.map { it.toInt() }
         popping = true
@@ -264,6 +266,7 @@ fun HomeScreen(api: OrinApi, onEvent: (String) -> Unit, onTicket: (String, Strin
                 TAB_APPROVE -> ApprovalsTab(api)
                 TAB_SETTINGS -> SettingsTab(api, onSignOut, onLegal = { onStaff("legal") })
                 TAB_COMPARE -> CompareTab(api, onEvent)
+                TAB_LIVE -> LiveNowScreen(api, onEvent, onFind = { findInner = 0; tab = TAB_EXPLORE })
                 TAB_ORGANIZER -> BecomeOrganizerScreen(api, onRepresent = { tab = TAB_COLLEGE })
                 TAB_COLLEGE -> RepresentCollegeScreen(api)
                 TAB_HELP -> Column(Modifier.fillMaxSize()) { ScreenHeader("Help & support"); HelpSection(api) }

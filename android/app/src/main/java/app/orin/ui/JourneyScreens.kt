@@ -130,7 +130,14 @@ private fun JourneyCard(r: JourneyReg, bucket: JourneyBucket, onOpen: () -> Unit
                 Chip(regStatusLabel(r.status), bg, fg)
             }
             r.events?.startsAt?.let { Text(shortWhen(it), style = MaterialTheme.typography.bodySmall, color = mutedColor()) }
-            Text(if (r.teamId == null) "Solo" else "Team entry", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (r.teamId == null) "Solo" else "Team entry", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+                when (r.paymentStatus) {
+                    "paid" -> Chip("Paid", SuccessBg, SuccessFg)
+                    "awaiting" -> if (r.status != "rejected" && r.status != "cancelled") Chip("Payment due", WarningBg, WarningFg)
+                    "refunded" -> Chip("Refunded", NeutralBg, NeutralFg)
+                }
+            }
             when {
                 bucket == JourneyBucket.Completed && r.status == "approved" ->
                     OutlinedButton(onClick = onResults) {

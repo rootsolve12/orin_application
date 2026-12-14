@@ -97,6 +97,7 @@ internal const val TAB_HELP = 20
 const val TAB_STAFF_ORG = 21
 const val TAB_STAFF_COLLEGE = 22
 const val TAB_STAFF_ADMIN = 23
+internal const val TAB_LIVE = 24
 
 internal data class MoreItem(val tab: Int, val icon: ImageVector, val title: String, val subtitle: String)
 internal data class MoreSection(val title: String, val items: List<MoreItem>)

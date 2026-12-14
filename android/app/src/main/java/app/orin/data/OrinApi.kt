@@ -655,7 +655,7 @@ class OrinApi(context: Context) {
     suspend fun journey(): List<JourneyReg> {
         val uid = userId ?: return emptyList()
         val text = call {
-            request(rest("registrations", "select" to "id,event_id,status,team_id,checked_in_at,created_at,events(title,starts_at,ends_at,status)", "user_id" to "eq.$uid", "order" to "created_at.desc"))
+            request(rest("registrations", "select" to "id,event_id,status,team_id,checked_in_at,created_at,payment_status,events(title,starts_at,ends_at,status)", "user_id" to "eq.$uid", "order" to "created_at.desc"))
         }
         return json.decodeFromString(ListSerializer(JourneyReg.serializer()), text)
     }

@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.orin.data.EventSummary
+import app.orin.data.impactReport
+import app.orin.data.impactText
 import app.orin.data.OrinApi
 import app.orin.data.OrgCert
 import app.orin.data.OrgReg
@@ -520,6 +522,38 @@ private fun StatsTab(staff: StaffApi, e: EventSummary, rounds: List<RoundSummary
             }
         }
     }
+    ImpactSection(staff, e, rounds, all.size, approved, all.count { it.checkedInAt != null }, subs.value)
+}
+
+/** The after-event numbers in one place, with a button that shares them as text. */
+@Composable
+private fun ImpactSection(staff: StaffApi, e: EventSummary, rounds: List<RoundSummary>, signUps: Int, approved: Int, checkedIn: Int, subs: Map<String, Int>?) {
+    val certs = load(e.id) { staff.rows("certificates", "select" to "id", "event_id" to "eq.${e.id}") }
+    val paid = load(e.id) { staff.rows("registrations", "select" to "id", "event_id" to "eq.${e.id}", "payment_status" to "eq.paid") }
+    val context = LocalContext.current
+    Heading("Impact report")
+    val certCount = certs.value?.size
+    val paidCount = paid.value?.size
+    if (certCount == null || paidCount == null || subs == null) {
+        val err = certs.error ?: paid.error
+        if (err != null) Text(err, color = MaterialTheme.colorScheme.error) else CircularProgressIndicator()
+        return
+    }
+    val last = rounds.lastOrNull()?.let { subs[it.id] }
+    val lines = impactReport(signUps, approved, checkedIn, last, certCount, paidCount, e.feeAmount)
+    lines.forEach { l ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(l.label, style = MaterialTheme.typography.bodyMedium)
+            Text(l.value, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+    OutlinedButton(
+        onClick = {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, impactText(e.title, lines))
+            context.startActivity(Intent.createChooser(send, "Share impact report"))
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Share this report") }
 }
 
 @Composable

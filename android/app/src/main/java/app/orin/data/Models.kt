@@ -587,6 +587,7 @@ data class JourneyReg(
     @SerialName("team_id") val teamId: String? = null,
     @SerialName("checked_in_at") val checkedInAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("payment_status") val paymentStatus: String = "not_required",
     val events: JourneyEvent? = null,
 )
 
