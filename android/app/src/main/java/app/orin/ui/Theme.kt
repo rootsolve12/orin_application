@@ -1,6 +1,7 @@
 package app.orin.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -55,5 +56,8 @@ val LocalThemeController = compositionLocalOf { ThemeController("system") {} }
 @Composable
 fun OrinTheme(mode: String = "system", content: @Composable () -> Unit) {
     val dark = mode == "dark" || (mode == "system" && isSystemInDarkTheme())
-    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, content = content)
+    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme) {
+        // Paint the app background once, so screens without a Scaffold are not left on the light window colour.
+        androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background, modifier = androidx.compose.ui.Modifier.fillMaxSize(), content = content)
+    }
 }
