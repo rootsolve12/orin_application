@@ -86,7 +86,7 @@ internal fun JourneyTab(api: OrinApi, onEvent: (String) -> Unit, onWorkspace: (S
         val rows = grouped[bucket].orEmpty()
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             rows.isEmpty() -> EmptyState(
                 Icons.Default.Route,
                 when (bucket) {
@@ -202,7 +202,7 @@ internal fun ResultsScreen(api: OrinApi, eventId: String, title: String, onBack:
                 FeedbackPanel(api, eventId)
                 Text("Certificates for this event appear under Profile, then Certificates, once the organizer issues them.", style = MaterialTheme.typography.bodySmall, color = mutedColor())
             }
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list.isEmpty() -> EmptyState(Icons.Default.EmojiEvents, "Results aren’t out yet", "The leaderboard appears once the organizers mark this event completed.")
             else -> {
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -287,7 +287,7 @@ internal fun CompareTab(api: OrinApi, onEvent: (String) -> Unit, only: List<Stri
         val list = saved
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list.size < 2 -> EmptyState(Icons.Default.CompareArrows, "Save at least two events", "Tap the bookmark on events you like, then come back to compare them.")
             else -> {
                 var loading by remember { mutableStateOf(false) }

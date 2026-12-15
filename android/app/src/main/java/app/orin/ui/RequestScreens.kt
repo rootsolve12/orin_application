@@ -85,7 +85,7 @@ internal fun BecomeOrganizerScreen(api: OrinApi, onRepresent: () -> Unit) {
         val reqs = requests
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            reqs == null || role == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            reqs == null || role == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             role != "student" -> EmptyState(Icons.Default.Business, "You can already host events", "Your account has organizer tools on the web.")
             collegeId == null -> EmptyState(
                 Icons.Default.School,
@@ -160,7 +160,7 @@ internal fun RepresentCollegeScreen(api: OrinApi) {
         val reqs = requests
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            reqs == null || role == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            reqs == null || role == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             role != "student" && role != "organizer" -> EmptyState(Icons.Default.School, "You already manage a college", "College admin tools are on your account.")
             else -> Column(Modifier.verticalScroll(rememberScrollState()).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 reqs.firstOrNull()?.let { RequestBanner(it) }

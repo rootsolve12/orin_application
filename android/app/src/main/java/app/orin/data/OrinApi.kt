@@ -431,6 +431,31 @@ class OrinApi(context: Context) {
         }
     }
 
+    /** The entry as a judge sees it: the written answer and any links, never a name. */
+    suspend fun entryContent(id: String): EntryContent {
+        val text = call { request(rest("submissions", "select" to "content,links", "id" to "eq.$id")) }
+        return json.decodeFromString(ListSerializer(EntryContent.serializer()), text).firstOrNull() ?: EntryContent()
+    }
+
+    /** My saved draft for an entry, or my final score when I already submitted. Null when neither exists. */
+    suspend fun myScoreSheet(submissionId: String): ScoreSheet? {
+        val uid = userId ?: return null
+        val final = call { request(rest("scores", "select" to "criteria,comment", "submission_id" to "eq.$submissionId", "judge_id" to "eq.$uid")) }
+        json.decodeFromString(ListSerializer(ScoreSheet.serializer()), final).firstOrNull()?.let { return it }
+        val draft = call { request(rest("score_drafts", "select" to "criteria,comment", "submission_id" to "eq.$submissionId", "judge_id" to "eq.$uid")) }
+        return json.decodeFromString(ListSerializer(ScoreSheet.serializer()), draft).firstOrNull()
+    }
+
+    suspend fun saveScoreDraft(submissionId: String, criteria: Map<String, Double>, comment: String) {
+        val uid = userId ?: throw ApiException("Sign in again to save.")
+        val body = DraftBody(submissionId, uid, criteria, comment.ifBlank { null }, java.time.Instant.now().toString())
+        call { request(rest("score_drafts", "on_conflict" to "submission_id,judge_id"), json.encodeToString(DraftBody.serializer(), body), upsert = true) }
+    }
+
+    suspend fun declareConflict(submissionId: String, reason: String) {
+        call { request("$base/rest/v1/rpc/declare_conflict", json.encodeToString(ConflictBody.serializer(), ConflictBody(submissionId, reason.trim()))) }
+    }
+
     suspend fun isCollegeAdmin(): Boolean {
         val uid = userId ?: return false
         val text = call { request(rest("profiles", "select" to "role", "id" to "eq.$uid")) }
@@ -736,6 +761,24 @@ class OrinApi(context: Context) {
     suspend fun projectFiles(id: String): List<ProjectFileRow> {
         val text = call { request(rest("project_files", "select" to "id,name,path,size_bytes,mime", "project_id" to "eq.$id", "order" to "created_at.desc")) }
         return json.decodeFromString(ListSerializer(ProjectFileRow.serializer()), text)
+    }
+
+    /** Uploads an event banner to the public event-media bucket and returns its public link. Only the event's organizers may. */
+    suspend fun uploadEventImage(eventId: String, bytes: ByteArray): String {
+        if (bytes.size > MAX_IMAGE_BYTES) throw ApiException("That photo is over 5 MB even after shrinking.")
+        val path = "$eventId/${java.util.UUID.randomUUID()}.jpg"
+        withContext(Dispatchers.IO) {
+            val send = {
+                val b = Request.Builder().url("$base/storage/v1/object/event-media/$path")
+                    .header("apikey", BuildConfig.SUPABASE_KEY)
+                    .header("Authorization", "Bearer ${session?.accessToken ?: BuildConfig.SUPABASE_KEY}")
+                    .post(bytes.toRequestBody("image/jpeg".toMediaType()))
+                    .build()
+                execute(b)
+            }
+            try { send() } catch (e: ApiException) { if (e.code == 401 && refresh()) send() else throw e }
+        }
+        return "$base/storage/v1/object/public/event-media/$path"
     }
 
     suspend fun uploadProjectFile(projectId: String, fileName: String, mime: String, bytes: ByteArray) {

@@ -168,7 +168,7 @@ internal fun SavedTab(api: OrinApi, onEvent: (String) -> Unit) {
         val list = if (mode == 0) saved else recent
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list.isEmpty() -> EmptyState(
                 if (mode == 0) Icons.Default.Bookmark else Icons.Default.History,
                 if (mode == 0) "Nothing saved yet" else "Nothing viewed yet",
@@ -232,7 +232,7 @@ internal fun CalendarTab(api: OrinApi, onEvent: (String) -> Unit) {
         val list = entries
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             else -> {
                 val zone = ZoneId.systemDefault()
                 val byDay = list.groupBy { it.start.atZoneSameInstant(zone).toLocalDate() }

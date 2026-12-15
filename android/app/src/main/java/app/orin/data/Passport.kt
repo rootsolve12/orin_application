@@ -37,3 +37,15 @@ fun buildPassport(claimed: List<String>, certs: List<CertWithEvent>): List<Passp
         PassportSkill(skill, levelFor(evidence.size), evidence)
     }.sortedWith(compareByDescending<PassportSkill> { it.evidence.size }.thenBy { it.skill })
 }
+
+/** Which of the four levels a skill is at, 0 for Claimed up to 3 for Advanced. */
+fun levelStep(level: String): Int = when (level) { "Verified" -> 1; "Proficient" -> 2; "Advanced" -> 3; else -> 0 }
+
+/** What the next level needs, in words, or null when the skill is already Advanced. */
+fun nextLevelHint(count: Int): String? = when {
+    count == 0 -> "Finish one certified event that builds this skill to get it verified."
+    count == 1 -> "Two more certified events make this skill Proficient."
+    count == 2 -> "One more certified event makes this skill Proficient."
+    count == 3 -> "One more certified event makes this skill Advanced."
+    else -> null
+}

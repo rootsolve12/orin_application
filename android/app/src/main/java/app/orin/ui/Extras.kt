@@ -180,7 +180,7 @@ private fun SavedListDetail(api: OrinApi, staff: StaffApi, list: SavedList, onCh
         }
         val items = events.value
         when {
-            items == null -> if (list.eventIds.isNotEmpty()) CircularProgressIndicator()
+            items == null -> if (list.eventIds.isNotEmpty()) SkeletonList(2, 100.dp)
             items.isEmpty() -> if (!adding) Text("Empty so far. Use Add from saved.", color = mutedColor())
             else -> items.forEach { e ->
                 Column {

@@ -42,6 +42,7 @@ fun ProfileEditScreen(api: OrinApi, onBack: () -> Unit) {
     var headline by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
     var collegeId by remember { mutableStateOf<String?>(null) }
+    var switchTo by remember { mutableStateOf<CollegeRow?>(null) }
     var colleges by remember { mutableStateOf<List<CollegeRow>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -101,17 +102,28 @@ fun ProfileEditScreen(api: OrinApi, onBack: () -> Unit) {
             OutlinedTextField(query, { query = it }, label = { Text("Search for your college") }, singleLine = true, enabled = loaded, modifier = Modifier.fillMaxWidth())
             matches.forEach { c ->
                 Column(
-                    Modifier.fillMaxWidth().clickable(enabled = !busy) {
-                        busy = true; error = null; status = null
-                        scope.launch {
-                            try { api.changeCollege(c.id); collegeId = c.id; query = ""; status = "College changed to ${c.name}." } catch (e: Exception) { error = friendly(e) }
-                            busy = false
-                        }
-                    }.padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().clickable(enabled = !busy) { error = null; status = null; switchTo = c }.padding(vertical = 8.dp),
                 ) {
                     Text(c.name)
                     c.city?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
+            }
+            switchTo?.let { c ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { switchTo = null },
+                    title = { Text("Change college?") },
+                    text = { Text("Your profile will show ${c.name}, and that college’s admin will be able to see the study and contact details you share below.") },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            switchTo = null; busy = true
+                            scope.launch {
+                                try { api.changeCollege(c.id); collegeId = c.id; query = ""; status = "College changed to ${c.name}." } catch (e: Exception) { error = friendly(e) }
+                                busy = false
+                            }
+                        }) { Text("Change") }
+                    },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { switchTo = null }) { Text("Keep ${current?.name ?: "current"}") } },
+                )
             }
             if (query.isNotBlank() && matches.isEmpty()) {
                 Text("No match. If your college isn’t listed, ask support on the Orin website.", style = MaterialTheme.typography.bodySmall)

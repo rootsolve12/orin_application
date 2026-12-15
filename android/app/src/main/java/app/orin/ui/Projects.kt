@@ -84,7 +84,7 @@ internal fun ProjectsTab(api: OrinApi) {
             val list = projects
             when {
                 error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-                list == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
                 list.isEmpty() -> Box(Modifier.weight(1f)) { EmptyState(Icons.Default.Folder, "No projects yet", "Create one to keep files, versions and submissions in one place.") }
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(list, key = { it.id }) { p ->
@@ -180,7 +180,7 @@ private fun ProjectDetail(api: OrinApi, id: String, onBack: () -> Unit) {
         val p = project
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            p == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             else -> when (section) {
                 0 -> OverviewSection(api, p, onSaved = { reload++ })
                 1 -> FilesSection(api, p)
@@ -299,7 +299,7 @@ private fun FilesSection(api: OrinApi, p: ProjectRow) {
         val list = files
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = mutedColor(), modifier = Modifier.padding(start = 20.dp, top = 8.dp)) }
         when {
-            list == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list.isEmpty() -> Box(Modifier.weight(1f)) { EmptyState(Icons.Default.Folder, "No files yet", "Attach a demo video, slides or documents.") }
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(list, key = { it.id }) { f ->
@@ -368,7 +368,7 @@ private fun VersionsSection(api: OrinApi, p: ProjectRow, onRestored: () -> Unit)
         }
         val list = versions
         when {
-            list == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list.isEmpty() -> Box(Modifier.weight(1f)) { EmptyState(Icons.Default.Folder, "No versions yet", "Save one before you change something big.") }
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(list, key = { it.id }) { v ->

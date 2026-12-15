@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import app.orin.data.CertificateRow
 import app.orin.data.OrinApi
 import app.orin.data.PassportSkill
+import app.orin.data.levelStep
+import app.orin.data.nextLevelHint
 import app.orin.data.StaffApi
 import kotlinx.serialization.json.JsonObject
 import java.time.OffsetDateTime
@@ -120,9 +122,8 @@ internal fun WalletTab(api: OrinApi) {
             }
             if (skills.isNotEmpty()) {
                 Heading("Skill passport")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    skills.take(8).forEach { sk -> Chip("${sk.skill} · ${sk.level}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) }
-                }
+                Text("A skill is Verified by certified events, not by claiming it.", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+                skills.forEach { sk -> SkillCard(sk) }
             }
             Heading("Certificates")
             val list = items
@@ -167,6 +168,22 @@ private fun CertificateSheet(staff: StaffApi, c: CertificateRow, onClose: () -> 
                 runCatching { context.startActivity(Intent.createChooser(send, "Share verification link").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Share, null, Modifier.padding(end = 8.dp)); Text("Share verification link") }
             OutlinedButton(enabled = d != null, onClick = { d?.let { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(linkedInUrl(it, c.code))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Link, null, Modifier.padding(end = 8.dp)); Text("Add to LinkedIn") }
+        }
+    }
+}
+
+@Composable
+private fun SkillCard(sk: PassportSkill) {
+    val step = levelStep(sk.level)
+    OrinCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(sk.skill, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (step == 0) Chip(sk.level, NeutralBg, NeutralFg) else Chip(sk.level, SuccessBg, SuccessFg)
+            }
+            androidx.compose.material3.LinearProgressIndicator(progress = { (step + 1) / 4f }, modifier = Modifier.fillMaxWidth())
+            if (sk.evidence.isNotEmpty()) Text("Earned at: ${sk.evidence.take(3).joinToString(", ")}${if (sk.evidence.size > 3) " and ${sk.evidence.size - 3} more" else ""}", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+            nextLevelHint(sk.evidence.size)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = mutedColor()) }
         }
     }
 }

@@ -77,6 +77,8 @@ class StaffApi(private val api: OrinApi) {
     private inline fun <reified T> parse(text: String): List<T> = j.decodeFromString(ListSerializer(serializer<T>()), text)
     private fun inList(ids: Collection<String>) = "in.(${ids.joinToString(",")})"
 
+    suspend fun uploadEventImage(eventId: String, bytes: ByteArray): String = api.uploadEventImage(eventId, bytes)
+
     // ---- Events I run ----
     suspend fun organized(): List<EventSummary> {
         val uid = api.userId ?: return emptyList()

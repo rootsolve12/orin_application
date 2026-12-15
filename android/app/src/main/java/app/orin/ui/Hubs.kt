@@ -143,7 +143,7 @@ internal fun TeamsTab(api: OrinApi, onTeam: (String, String) -> Unit) {
         val list = teams
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (list.isEmpty()) item { EmptyHint(Icons.Default.Groups, "No teams yet", "Register for a team event, or join one with a code.") }
                 items(list, key = { it.first }) { (id, name, event) ->

@@ -74,7 +74,7 @@ internal fun CirclesSection(api: OrinApi) {
     val list = circles
     when {
         error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-        list == null -> Text("Loading…", modifier = Modifier.padding(16.dp))
+        list == null -> SkeletonList(3, 90.dp, Modifier.padding(16.dp))
         list.isEmpty() -> Text("No groups yet.", modifier = Modifier.padding(16.dp))
         else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(list, key = { it.id }) { c ->
@@ -140,7 +140,7 @@ private fun CircleDetail(api: OrinApi, circle: CircleRow, joined: Boolean, onBac
         }
         error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
         when {
-            shown == null -> item { Text("Loading…") }
+            shown == null -> item { SkeletonList(3, 90.dp) }
             shown.isEmpty() -> item { Text(if (sort == "questions") "No questions yet. Ask the first one." else "No posts yet.", color = mutedColor()) }
             else -> items(shown, key = { it.id }) { p ->
                 PostCard(api, p, joined, p.id in voted, onChanged = { version++ }, onError = { error = it })
@@ -235,7 +235,7 @@ internal fun HelpSection(api: OrinApi) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Button(onClick = { composing = true }) { Text("Contact support") } }
         error?.let { e -> item { Text(e, color = MaterialTheme.colorScheme.error) } }
-        if (list == null) item { Text("Loading…") }
+        if (list == null) item { SkeletonList(3, 90.dp) }
         else if (list.isEmpty()) item { Text("No tickets yet.") }
         else items(list, key = { it.id }) { t ->
             OrinCard(Modifier.fillMaxWidth().clickable { open = t }) {

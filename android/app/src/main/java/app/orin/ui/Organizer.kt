@@ -103,7 +103,7 @@ private fun OrganizerHome(api: OrinApi, staff: StaffApi, onBack: () -> Unit, onM
         topBar = { TopAppBar(title = { Text("Organizer") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }, actions = { IconButton(onClick = onScan) { Icon(Icons.Default.QrCodeScanner, "Scan check-in") } }) },
     ) { pad ->
         when {
-            list == null && events.error == null -> Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null && events.error == null -> SkeletonList(4, 100.dp, Modifier.padding(pad).padding(horizontal = 16.dp))
             list == null -> Box(Modifier.padding(pad).fillMaxSize()) { Message(events.error ?: "Couldn’t load your events.") }
             else -> Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val c = counts.value.orEmpty()

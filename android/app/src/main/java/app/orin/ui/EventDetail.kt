@@ -220,7 +220,7 @@ fun EventDetailScreen(api: OrinApi, id: String, onBack: () -> Unit, onOrganizer:
         },
     ) { pad ->
         when {
-            !loaded -> Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            !loaded -> SkeletonList(4, 100.dp, Modifier.padding(pad).padding(horizontal = 16.dp))
             e == null -> Box(Modifier.padding(pad).fillMaxSize()) { Message(error ?: "This event isn’t available.") }
             else -> Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Hero(e)
@@ -508,7 +508,7 @@ fun OrganizerProfileScreen(api: OrinApi, userId: String, onEvent: (String) -> Un
     }
     Scaffold(topBar = { TopAppBar(title = { Text("Organizer") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { pad ->
         val list = events
-        if (list == null) { Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Scaffold }
+        if (list == null) { SkeletonList(4, 100.dp, Modifier.padding(pad).padding(horizontal = 16.dp)); return@Scaffold }
         val live = list.filter { !isPast(it.endsAt ?: it.startsAt) }
         val past = list.filter { isPast(it.endsAt ?: it.startsAt) }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

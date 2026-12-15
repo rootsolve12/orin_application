@@ -113,7 +113,7 @@ internal fun PortfolioScreen(api: OrinApi, userId: String, mine: Boolean, onBack
         }
         val p = data
         when {
-            !loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            !loaded -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
             p == null -> EmptyState(Icons.Default.Person, "This portfolio is private", "Its owner has chosen not to share it.")
             else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -261,7 +261,7 @@ internal fun PeopleTab(api: OrinApi, onOpen: (String) -> Unit) {
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
             query.trim().length < 2 -> EmptyState(Icons.Default.School, "Find your people", "Type at least two letters of a name, a college or a skill.")
-            busy && list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            busy && list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list != null && list.isEmpty() -> EmptyState(Icons.Default.Search, "No one found", "Try a different name or skill.")
             list != null -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(list, key = { it.id }) { person ->
@@ -303,7 +303,7 @@ internal fun AchievementsTab(api: OrinApi) {
         val list = items
         when {
             error != null -> Text(error!!, color = DangerFg, modifier = Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            list == null -> SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
             list.isEmpty() -> EmptyState(Icons.Default.EmojiEvents, "No achievements yet", "Add a scholarship, publication or award. Once your college verifies it, it shows on your portfolio.", "Add achievement") { adding = true }
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(list, key = { it.id }) { a ->

@@ -281,5 +281,5 @@ fun GateScreen(api: OrinApi, onOnboard: () -> Unit, onHome: () -> Unit) {
         val needs = runCatching { api.needsOnboarding() }.getOrDefault(false)
         if (needs) onOnboard() else onHome()
     }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    SkeletonList(4, 100.dp, Modifier.padding(horizontal = 16.dp))
 }

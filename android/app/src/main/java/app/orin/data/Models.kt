@@ -751,3 +751,21 @@ data class HostProfile(
 
 @Serializable
 data class CollegeName(val id: String, val name: String)
+
+@Serializable
+data class ScoreSheet(val criteria: Map<String, Double> = emptyMap(), val comment: String? = null)
+
+@Serializable
+data class EntryContent(val content: String? = null, val links: List<String> = emptyList())
+
+@Serializable
+data class DraftBody(
+    @SerialName("submission_id") val submissionId: String,
+    @SerialName("judge_id") val judgeId: String,
+    val criteria: Map<String, Double>,
+    val comment: String? = null,
+    @SerialName("updated_at") val updatedAt: String,
+)
+
+@Serializable
+data class ConflictBody(@SerialName("p_submission") val submission: String, @SerialName("p_reason") val reason: String)

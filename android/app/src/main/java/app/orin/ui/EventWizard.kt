@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -87,6 +91,25 @@ fun EventWizard(staff: StaffApi, eventId: String?, onBack: () -> Unit, onSaved: 
     var contacts by remember { mutableStateOf(listOf<Pair2>()) }
     var rounds by remember { mutableStateOf(listOf(RoundDraft())) }
     val run = rememberRunner()
+    var uploading by remember { mutableStateOf(false) }
+    var uploadError by remember { mutableStateOf<String?>(null) }
+    val pickScope = androidx.compose.runtime.rememberCoroutineScope()
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    val bannerPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && eventId != null) {
+            uploading = true; uploadError = null
+            pickScope.launch {
+                try {
+                    val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { resolver.openInputStream(uri)?.use { it.readBytes() } }
+                        ?: throw ApiException("Could not read that photo.")
+                    val small = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.orin.data.shrinkImage(raw) }
+                        ?: throw ApiException("That file is not a photo.")
+                    banner = staff.uploadEventImage(eventId, small)
+                } catch (e: Exception) { uploadError = friendly(e) }
+                uploading = false
+            }
+        }
+    }
 
     LaunchedEffect(eventId) {
         if (eventId == null) return@LaunchedEffect
@@ -162,7 +185,7 @@ fun EventWizard(staff: StaffApi, eventId: String?, onBack: () -> Unit, onSaved: 
             navigationIcon = { IconButton(onClick = { if (step > 0) step-- else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
     }) { pad ->
-        if (!loaded) { Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return@Scaffold }
+        if (!loaded) { SkeletonList(4, 100.dp, Modifier.padding(pad).padding(horizontal = 16.dp)); return@Scaffold }
         Column(Modifier.padding(pad).fillMaxSize()) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Step ${step + 1} of ${STEPS.size} · ${STEPS[step]}${if (step in 2..7) " (optional)" else ""}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -221,7 +244,14 @@ fun EventWizard(staff: StaffApi, eventId: String?, onBack: () -> Unit, onSaved: 
                         Field("About the host", host, { host = it }, lines = 3)
                     }
                     7 -> {
-                        Field("Banner image link", banner, { banner = it }, hint = "A link to a wide photo. Events with a banner stand out.")
+                        if (banner.isNotBlank()) Banner(banner, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)))
+                        OutlinedButton(
+                            onClick = { if (eventId != null) bannerPicker.launch("image/*") },
+                            enabled = eventId != null && !uploading, modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (uploading) "Uploading…" else if (banner.isBlank()) "Upload banner photo" else "Replace banner photo") }
+                        if (eventId == null) Text("Save the event once, then reopen it to add a photo. You can paste a link below in the meantime.", style = MaterialTheme.typography.bodySmall, color = mutedColor())
+                        uploadError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        Field("Or paste a banner link", banner, { banner = it }, hint = "A wide photo works best. Events with a banner stand out.")
                         Field("Gallery image links", gallery, { gallery = it }, lines = 4, hint = "One link per line")
                     }
                     else -> {
